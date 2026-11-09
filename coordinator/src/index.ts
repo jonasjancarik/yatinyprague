@@ -1,6 +1,9 @@
 // Pixel Praha coordinator: hands out map frames to volunteers' painting clients,
 // collects their paintings, and shows progress.
 
+import PAGE from "./page.html";
+import { cleanName, randomName } from "./names";
+
 export interface Env {
   DB: D1Database;
   BUCKET: R2Bucket;
@@ -16,6 +19,7 @@ export interface Env {
 type Volunteer = { id: number; name: string; blocked: number };
 
 const MAX_RESULT_BYTES = 6 * 1024 * 1024;
+const REGISTRATIONS_PER_HOUR = 5;
 const now = () => Math.floor(Date.now() / 1000);
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -168,6 +172,81 @@ async function adminVerdict(req: Request, env: Env, resultId: number): Promise<R
   return json({ ok: true });
 }
 
+// ------------------------------------------------------------ public extras
+
+async function createVolunteer(env: Env, wanted: string): Promise<Response> {
+  let name: string;
+  if (wanted.trim()) {
+    const c = cleanName(wanted);
+    if (!c.name) return err(400, c.problem!);
+    name = c.name;
+  } else {
+    name = randomName();
+    for (let k = 0; k < 5 && (await nameTaken(env, name)); k++) name = randomName();
+  }
+  if (await nameTaken(env, name)) return err(409, `Someone is already painting as "${name}". Pick another name.`);
+  const token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await env.DB.prepare("INSERT INTO volunteers (name, token_hash, created) VALUES (?, ?, ?)").bind(name, await sha256(token), now()).run();
+  return json({ name, token });
+}
+
+async function nameTaken(env: Env, name: string): Promise<boolean> {
+  return !!(await env.DB.prepare("SELECT 1 FROM volunteers WHERE name = ? COLLATE NOCASE").bind(name).first());
+}
+
+async function register(req: Request, env: Env): Promise<Response> {
+  const ip = req.headers.get("cf-connecting-ip") || "local";
+  const ipHash = await sha256("pixel-praha:" + ip);
+  const t = now();
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM registrations WHERE ip_hash = ? AND created > ?")
+    .bind(ipHash, t - 3600).first<{ n: number }>();
+  if ((recent?.n ?? 0) >= REGISTRATIONS_PER_HOUR)
+    return err(429, "Too many new painters from this address in the last hour. Try again later, or reuse the key you already have.");
+  const body = (await req.json().catch(() => ({}))) as { name?: string };
+  const res = await createVolunteer(env, typeof body.name === "string" ? body.name : "");
+  if (res.ok) await env.DB.prepare("INSERT INTO registrations (ip_hash, created) VALUES (?, ?)").bind(ipHash, t).run();
+  return res;
+}
+
+async function overview(env: Env): Promise<Response> {
+  const t = now();
+  const [counts, lastHour, last3h, active, compute, painters, recent] = await env.DB.batch([
+    env.DB.prepare("SELECT COUNT(*) AS total, SUM(status = 'accepted') AS accepted FROM frames"),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM results WHERE kind = 'paint' AND verdict = 'accepted' AND created > ?").bind(t - 3600),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM results WHERE kind = 'paint' AND verdict = 'accepted' AND created > ?").bind(t - 3 * 3600),
+    env.DB.prepare("SELECT COUNT(DISTINCT volunteer_id) AS n FROM leases WHERE (done = 0 AND expires > ?1) OR created > ?2").bind(t, t - 900),
+    env.DB.prepare("SELECT COALESCE(SUM(seconds), 0) AS s FROM results WHERE verdict IN ('accepted', 'match')"),
+    env.DB.prepare(
+      `SELECT v.name, v.accepted AS frames, MAX(r.created) AS last FROM volunteers v JOIN results r ON r.volunteer_id = v.id
+       WHERE v.accepted > 0 AND v.blocked = 0 GROUP BY v.id ORDER BY v.accepted DESC, last DESC LIMIT 20`),
+    env.DB.prepare(
+      `SELECT r.frame_id, v.name, r.created AS at FROM results r JOIN volunteers v ON v.id = r.volunteer_id
+       WHERE r.kind = 'paint' AND r.verdict = 'accepted' ORDER BY r.id DESC LIMIT 12`),
+  ]);
+  const c = counts.results[0] as { total: number; accepted: number | null };
+  const accepted = c.accepted ?? 0;
+  const rate = (last3h.results[0] as { n: number }).n / 3;
+  return json({
+    total: c.total,
+    accepted,
+    last_hour: (lastHour.results[0] as { n: number }).n,
+    active_painters: (active.results[0] as { n: number }).n,
+    eta_hours: rate > 0 ? (c.total - accepted) / rate : null,
+    compute_hours: (compute.results[0] as { s: number }).s / 3600,
+    painters: painters.results,
+    recent: recent.results,
+  });
+}
+
+/** The volunteer client, with this server filled in as its default. */
+async function clientScript(req: Request, env: Env): Promise<Response> {
+  const obj = await env.BUCKET.get("assets/paint_client.py");
+  if (!obj) return err(404, "The painting client hasn't been published yet");
+  const origin = new URL(req.url).origin;
+  const text = (await obj.text()).replace('DEFAULT_SERVER = None', `DEFAULT_SERVER = ${JSON.stringify(origin)}`);
+  return new Response(text, { headers: { "content-type": "text/x-python; charset=utf-8", "cache-control": "no-cache" } });
+}
+
 // --------------------------------------------------------------------- router
 
 async function serveObject(env: Env, key: string, cache = "public, max-age=3600"): Promise<Response> {
@@ -181,18 +260,20 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname;
     const m = req.method;
+    let mm0: RegExpMatchArray | null;
 
     // public
     if (m === "GET" && p === "/") return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (m === "GET" && p === "/api/frames") {
-      const { results } = await env.DB.prepare("SELECT id, i, j, status, accepted_result AS r FROM frames").all();
+      const { results } = await env.DB.prepare(
+        `SELECT f.id, f.i, f.j, f.status, f.accepted_result AS r, v.name AS painter
+         FROM frames f LEFT JOIN results r ON r.id = f.accepted_result LEFT JOIN volunteers v ON v.id = r.volunteer_id`).all();
       return json(results);
     }
-    if (m === "GET" && p === "/api/stats") {
-      const { results: byStatus } = await env.DB.prepare("SELECT status, COUNT(*) AS n FROM frames GROUP BY status").all();
-      const { results: people } = await env.DB.prepare("SELECT name, accepted FROM volunteers WHERE accepted > 0 ORDER BY accepted DESC LIMIT 20").all();
-      return json({ frames: byStatus, volunteers: people });
-    }
+    if (m === "GET" && p === "/api/overview") return overview(env);
+    if (m === "POST" && p === "/api/register") return register(req, env);
+    if (m === "GET" && p === "/paint_client.py") return clientScript(req, env);
+    if (m === "GET" && (mm0 = p.match(/^\/api\/thumb\/([\w-]+)$/))) return serveObject(env, `thumbs/${mm0[1]}.webp`, "public, max-age=86400");
     let mm = p.match(/^\/api\/painting\/(\d+)$/);
     if (m === "GET" && mm) {
       const r = await env.DB.prepare("SELECT r2_key FROM results WHERE id = ?").bind(+mm[1]).first<{ r2_key: string }>();
@@ -204,10 +285,12 @@ export default {
       if (!isAdmin(req, env)) return err(401, "Admin token required");
       if (m === "POST" && p === "/admin/frames") return adminFrames(req, env);
       if (m === "POST" && p === "/admin/volunteers") {
-        const { name } = (await req.json()) as { name: string };
-        const token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
-        await env.DB.prepare("INSERT INTO volunteers (name, token_hash, created) VALUES (?, ?, ?)").bind(name, await sha256(token), now()).run();
-        return json({ name, token });
+        const { name } = (await req.json()) as { name?: string };
+        return createVolunteer(env, name || "");
+      }
+      if ((mm = p.match(/^\/admin\/thumb\/([\w-]+)$/)) && m === "PUT") {
+        await env.BUCKET.put(`thumbs/${mm[1]}.webp`, await req.arrayBuffer(), { httpMetadata: { contentType: "image/webp" } });
+        return json({ ok: true });
       }
       if (m === "GET" && p === "/admin/submitted") {
         const { results } = await env.DB.prepare(
@@ -241,61 +324,3 @@ export default {
     return err(404, "Not found");
   },
 } satisfies ExportedHandler<Env>;
-
-// ---------------------------------------------------------------------- page
-
-const PAGE = /* html */ `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pixel Praha</title>
-<style>
-  :root { --bg:#f6f4ef; --ink:#1d1c1a; --muted:#6b675f; --line:#d9d4c9; --pending:#e4dfd3; --claimed:#f2c14e; --submitted:#7fb3d5; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#151515; --ink:#ece8df; --muted:#9a958b; --line:#333; --pending:#2a2824; --claimed:#b8892a; --submitted:#3d6e8f; } }
-  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, sans-serif; }
-  main { max-width:1100px; margin:0 auto; padding:24px 16px; }
-  h1 { margin:0 0 4px; font-size:26px; }
-  p { margin:0 0 16px; color:var(--muted); }
-  .stats { display:flex; flex-wrap:wrap; gap:8px 20px; margin-bottom:16px; }
-  .stats b { font-size:20px; display:block; color:var(--ink); }
-  .stats span { color:var(--muted); font-size:13px; }
-  .map { overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--pending); }
-  canvas { display:block; image-rendering:pixelated; }
-  .key { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin:10px 0 24px; }
-  .key i { display:inline-block; width:11px; height:11px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
-  ol { padding-left:20px; margin:0; }
-</style></head><body><main>
-<h1>Pixel Praha</h1>
-<p>Prague inside the Městský okruh, repainted as an isometric pixel-art map by volunteers' computers. Each square is one frame. Finished frames appear as they come in.</p>
-<div class="stats" id="stats"></div>
-<div class="map"><canvas id="c"></canvas></div>
-<div class="key"><span><i style="background:var(--pending)"></i>Waiting for a painter</span><span><i style="background:var(--claimed)"></i>Being painted</span><span><i style="background:var(--submitted)"></i>Painted, waiting for a check</span></div>
-<h2 style="font-size:17px;margin:0 0 6px">Top painters</h2><ol id="people"></ol>
-<p style="margin-top:24px;font-size:13px">3D city model © IPR Praha (CC BY 4.0). Painting model: FLUX.2 klein with Marcelo Eduardo's pixel-map LoRA.</p>
-</main><script>
-const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-async function load() {
-  const [frames, stats] = await Promise.all([fetch('/api/frames').then(r => r.json()), fetch('/api/stats').then(r => r.json())]);
-  const count = Object.fromEntries(stats.frames.map(s => [s.status, s.n]));
-  const total = frames.length, done = count.accepted || 0;
-  document.getElementById('stats').innerHTML =
-    [[done + ' / ' + total, 'frames finished'], [(count.claimed || 0), 'being painted now'], [(count.submitted || 0), 'waiting for a check'], [stats.volunteers.length, 'people painting']]
-    .map(([a, b]) => '<div><b>' + a + '</b><span>' + b + '</span></div>').join('');
-  document.getElementById('people').innerHTML = stats.volunteers.map(v => '<li>' + v.name.replace(/[<&]/g, '') + ' · ' + v.accepted + ' frames</li>').join('') || '<li>No finished frames yet</li>';
-  if (!frames.length) return;
-  const is = frames.map(f => f.i), js = frames.map(f => f.j);
-  const i0 = Math.min(...is), j0 = Math.min(...js), cols = Math.max(...is) - i0 + 1, rows = Math.max(...js) - j0 + 1;
-  const cell = Math.max(12, Math.min(48, Math.floor(1060 / cols)));
-  const c = document.getElementById('c'), g = c.getContext('2d');
-  c.width = cols * cell; c.height = rows * cell;
-  for (const f of frames) {
-    const x = (f.i - i0) * cell, y = (f.j - j0) * cell;
-    g.fillStyle = css('--' + (f.status === 'claimed' ? 'claimed' : f.status === 'submitted' ? 'submitted' : 'pending'));
-    g.fillRect(x, y, cell, cell);
-    if (f.status === 'accepted' && f.r) {
-      const im = new Image();
-      im.onload = () => g.drawImage(im, 128, 128, 768, 768, x, y, cell, cell);   // the 768 px block this frame owns
-      im.src = '/api/painting/' + f.r;
-    }
-  }
-}
-load(); setInterval(load, 60000);
-</script></body></html>`;

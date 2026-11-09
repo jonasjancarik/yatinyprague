@@ -53,3 +53,13 @@ CREATE TABLE IF NOT EXISTS results (
   scores TEXT
 );
 CREATE INDEX IF NOT EXISTS results_verdict ON results(verdict);
+
+-- names are unique regardless of case ("Jonas" and "jonas" are the same painter)
+CREATE UNIQUE INDEX IF NOT EXISTS volunteers_name ON volunteers(name COLLATE NOCASE);
+
+-- self-registration rate limit, per hashed IP address
+CREATE TABLE IF NOT EXISTS registrations (
+  ip_hash TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS registrations_ip ON registrations(ip_hash, created);

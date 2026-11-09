@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Praha</title>
+<meta name="description" content="Prague inside the Městský okruh, repainted as an isometric pixel-art map by volunteers' computers.">
+<style>
+  :root {
+    --bg: #f5f2ec; --card: #fffdf9; --ink: #1f1d1a; --muted: #6d685f; --line: #e2dcd0;
+    --accent: #c4501c; --accent-soft: #f4dccd; --map: #2a2723;
+    --s-wait: #34312d; --s-pending: #7d7466; --s-claimed: #e3a52d; --s-submitted: #4f8fb8; --s-accepted: #6fa35a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141312; --card: #1d1b19; --ink: #ece7de; --muted: #9c968b; --line: #2f2c28;
+      --accent: #e8763f; --accent-soft: #3a2519; --map: #0f0e0d;
+    }
+  }
+  * { box-sizing: border-box; }
+  a { color: var(--accent); }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 48px; }
+  header h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 60ch; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .progress { margin: 28px 0 16px; }
+  .progress .row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .progress .pct { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .progress .of { color: var(--muted); }
+  .bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 10px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .6s; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .tile b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .mapcard { padding: 0; overflow: hidden; position: relative; }
+  .mapwrap { background: var(--map); overflow: auto; max-height: 78vh; }
+  canvas { display: block; margin: 0 auto; cursor: crosshair; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 12px 20px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .tip { position: fixed; pointer-events: none; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.18); display: none; z-index: 5; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .feed { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+  .feed li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
+  .feed .when { color: var(--muted); white-space: nowrap; }
+  .empty { color: var(--muted); font-size: 14px; }
+  .join { margin-top: 16px; }
+  .join ol { margin: 0 0 16px; padding-left: 20px; }
+  .join li { margin-bottom: 6px; }
+  .cmd { display: flex; gap: 8px; align-items: stretch; margin: 8px 0 4px; }
+  .cmd code { flex: 1; font: 13px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 8px 14px; background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: var(--accent-soft); color: var(--ink); }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  input { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 220px; flex: 1; max-width: 320px; }
+  .note { color: var(--muted); font-size: 13px; }
+  .msg { margin-top: 10px; font-size: 14px; }
+  .msg.bad { color: var(--accent); }
+  dialog { border: 0; border-radius: 14px; padding: 0; background: var(--card); color: var(--ink); max-width: min(92vw, 820px); }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog img { display: block; width: min(92vw, 820px, calc(100vh - 110px)); aspect-ratio: 1; height: auto; margin: 0 auto; }
+  dialog .cap { padding: 10px 16px; display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+  footer { margin-top: 32px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Pixel Praha</h1>
+    <p>Prague inside the Městský okruh, repainted as an isometric pixel-art map. Every square below is one frame of the map, painted on a volunteer's computer.</p>
+  </header>
+
+  <section class="progress">
+    <div class="row"><span class="pct" id="pct">0%</span><span class="of" id="of">Loading…</span></div>
+    <div class="bar"><i id="bar"></i></div>
+  </section>
+
+  <section class="tiles">
+    <div class="card tile"><b id="t-active">–</b><span>computers painting now</span></div>
+    <div class="card tile"><b id="t-rate">–</b><span>frames painted in the last hour</span></div>
+    <div class="card tile"><b id="t-eta">–</b><span>to finish at this pace</span></div>
+    <div class="card tile"><b id="t-hours">–</b><span>hours of computer time given</span></div>
+  </section>
+
+  <section class="card mapcard">
+    <div class="mapwrap" id="mapwrap"><canvas id="map"></canvas></div>
+    <div class="legend">
+      <span><i style="background:var(--s-accepted)"></i>Painted (click to see it)</span>
+      <span><i style="background:var(--s-claimed)"></i>Being painted</span>
+      <span><i style="background:var(--s-submitted)"></i>Painted, waiting for a check</span>
+      <span><i style="background:var(--s-pending)"></i>Ready to paint</span>
+      <span><i style="background:var(--s-wait)"></i>Not rendered yet</span>
+      <span style="margin-left:auto">The top of the map faces east-northeast: Malá Strana and the Vltava are along the bottom, Žižkov is at the top, Holešovice is on the left and Pankrác on the right.</span>
+    </div>
+  </section>
+  <div class="tip" id="tip"></div>
+
+  <section class="cols">
+    <div class="card">
+      <h2>Top painters</h2>
+      <table><thead><tr><th>#</th><th>Name</th><th style="text-align:right">Frames</th><th>Last painted</th></tr></thead><tbody id="people"></tbody></table>
+    </div>
+    <div class="card">
+      <h2>Latest frames</h2>
+      <ul class="feed" id="feed"></ul>
+    </div>
+  </section>
+
+  <section class="card join" id="join">
+    <h2>Help paint the map</h2>
+    <ol>
+      <li>You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</li>
+      <li>Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</li>
+      <li>Run this in a terminal and leave it running. Put your name in, or leave it out to get a random one.</li>
+    </ol>
+    <div class="cmd"><code id="cmd"></code><button class="ghost" data-copy="cmd">Copy</button></div>
+    <p class="note">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
+
+    <h2 style="margin-top:20px">Painting on several computers?</h2>
+    <p class="note" style="margin:0">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
+    <form id="reg">
+      <input id="regname" name="name" maxlength="32" placeholder="Your name (optional)" autocomplete="nickname">
+      <button type="submit">Get my key</button>
+    </form>
+    <div class="msg" id="regmsg"></div>
+  </section>
+
+  <footer>3D city model © IPR Praha (CC BY 4.0). Painted with FLUX.2 klein by Black Forest Labs and Marcelo Eduardo's pixel-map LoRA.</footer>
+</main>
+
+<dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><button class="ghost" id="dlgclose">Close</button></div></dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const origin = location.origin;
+const clientUrl = origin + "/paint_client.py";
+
+function ago(t) {
+  const s = Math.max(1, Math.floor(Date.now() / 1000 - t));
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return Math.floor(s / 86400) + " days ago";
+}
+function duration(hours) {
+  if (hours == null) return "–";
+  if (hours < 1) return Math.max(1, Math.round(hours * 60)) + " min";
+  if (hours < 48) return Math.round(hours) + " h";
+  return Math.round(hours / 24) + " days";
+}
+
+// ---- command and registration
+function setCommand(extra) { $("cmd").textContent = "uv run " + clientUrl + " " + extra; }
+setCommand('--name "Your name"');
+document.addEventListener("click", (e) => {
+  const id = e.target.dataset && e.target.dataset.copy;
+  if (!id) return;
+  navigator.clipboard.writeText($(id).textContent).then(() => { e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy"), 1500); });
+});
+$("reg").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("regmsg");
+  msg.className = "msg"; msg.textContent = "…";
+  const r = await fetch("/api/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: $("regname").value }) });
+  const d = await r.json();
+  if (!r.ok) { msg.className = "msg bad"; msg.textContent = d.error; return; }
+  msg.innerHTML = "You're <b>" + esc(d.name) + "</b>. Keep this key private; it's shown only once. Use this command on each of your computers:" +
+    '<div class="cmd"><code id="cmdkey"></code><button class="ghost" data-copy="cmdkey">Copy</button></div>';
+  $("cmdkey").textContent = "uv run " + clientUrl + " --token " + d.token;
+});
+
+// ---- map
+const canvas = $("map"), g = canvas.getContext("2d");
+let frames = [], grid = null, imgs = new Map();
+const colour = { waiting_input: "--s-wait", pending: "--s-pending", claimed: "--s-claimed", submitted: "--s-submitted", accepted: "--s-accepted" };
+
+function layout() {
+  if (!frames.length) return;
+  const is = frames.map((f) => f.i), js = frames.map((f) => f.j);
+  const i0 = Math.min(...is), j0 = Math.min(...js);
+  const cols = Math.max(...is) - i0 + 1, rows = Math.max(...js) - j0 + 1;
+  const width = $("mapwrap").clientWidth;
+  const cell = Math.max(10, Math.min(64, Math.floor(width / cols)));
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = cols * cell * dpr; canvas.height = rows * cell * dpr;
+  canvas.style.width = cols * cell + "px"; canvas.style.height = rows * cell + "px";
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  grid = { i0, j0, cols, rows, cell };
+}
+function drawFrame(f) {
+  const { i0, j0, cell } = grid, x = (f.i - i0) * cell, y = (f.j - j0) * cell;
+  const im = imgs.get(f.id);
+  if (f.status === "accepted" && im && im.complete && im.naturalWidth) {
+    if (im.dataset.fallback) g.drawImage(im, 128, 128, 768, 768, x, y, cell, cell);  // full painting: draw the block this frame owns
+    else g.drawImage(im, x, y, cell, cell);
+  } else {
+    g.fillStyle = css(colour[f.status] || "--s-wait");
+    g.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+  }
+}
+function draw() {
+  if (!grid) return;
+  g.clearRect(0, 0, grid.cols * grid.cell, grid.rows * grid.cell);
+  for (const f of frames) {
+    if (f.status === "accepted" && !imgs.has(f.id)) {
+      const im = new Image();
+      im.onload = () => drawFrame(f);
+      im.onerror = () => { if (!im.dataset.fallback) { im.dataset.fallback = 1; im.src = "/api/painting/" + f.r; } };
+      im.src = "/api/thumb/" + f.id + "?v=" + f.r;
+      imgs.set(f.id, im);
+    }
+    drawFrame(f);
+  }
+}
+function frameAt(ev) {
+  if (!grid) return null;
+  const r = canvas.getBoundingClientRect();
+  const i = Math.floor((ev.clientX - r.left) / grid.cell) + grid.i0, j = Math.floor((ev.clientY - r.top) / grid.cell) + grid.j0;
+  return frames.find((f) => f.i === i && f.j === j) || null;
+}
+const label = { waiting_input: "not rendered yet", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" };
+canvas.addEventListener("mousemove", (ev) => {
+  const f = frameAt(ev), tip = $("tip");
+  if (!f) { tip.style.display = "none"; return; }
+  tip.innerHTML = "<b>" + esc(f.id) + "</b> · " + label[f.status] + (f.painter ? " by " + esc(f.painter) : "");
+  tip.style.display = "block"; tip.style.left = ev.clientX + 14 + "px"; tip.style.top = ev.clientY + 14 + "px";
+});
+canvas.addEventListener("mouseleave", () => ($("tip").style.display = "none"));
+canvas.addEventListener("click", (ev) => {
+  const f = frameAt(ev);
+  if (!f || f.status !== "accepted") return;
+  $("dlgimg").src = "/api/painting/" + f.r;
+  $("dlgcap").textContent = "Frame " + f.id + " · painted by " + (f.painter || "someone");
+  $("dlg").showModal();
+});
+$("dlgclose").onclick = () => $("dlg").close();
+$("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
+window.addEventListener("resize", () => { layout(); draw(); });
+
+// ---- numbers
+async function refresh() {
+  const [fr, ov] = await Promise.all([fetch("/api/frames").then((r) => r.json()), fetch("/api/overview").then((r) => r.json())]);
+  const first = !frames.length;
+  frames = fr;
+  if (first) layout();
+  draw();
+
+  const pct = ov.total ? (100 * ov.accepted) / ov.total : 0;
+  $("pct").textContent = (pct < 10 && pct > 0 ? pct.toFixed(1) : Math.round(pct)) + "%";
+  $("of").textContent = ov.accepted + " of " + ov.total + " frames painted";
+  $("bar").style.width = pct + "%";
+  $("t-active").textContent = ov.active_painters;
+  $("t-rate").textContent = ov.last_hour;
+  $("t-eta").textContent = ov.accepted >= ov.total && ov.total ? "done" : duration(ov.eta_hours);
+  $("t-hours").textContent = ov.compute_hours < 10 ? ov.compute_hours.toFixed(1) : Math.round(ov.compute_hours);
+
+  $("people").innerHTML = ov.painters.length
+    ? ov.painters.map((p, k) => "<tr><td>" + (k + 1) + "</td><td>" + esc(p.name) + "</td><td class='n'>" + p.frames + "</td><td>" + ago(p.last) + "</td></tr>").join("")
+    : "<tr><td colspan='4' class='empty'>Nobody has finished a frame yet. Be the first!</td></tr>";
+  $("feed").innerHTML = ov.recent.length
+    ? ov.recent.map((r) => "<li><span><b>" + esc(r.frame_id) + "</b> by " + esc(r.name) + "</span><span class='when'>" + ago(r.at) + "</span></li>").join("")
+    : "<li class='empty'>No frames painted yet.</li>";
+}
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>
