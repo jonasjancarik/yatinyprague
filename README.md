@@ -128,7 +128,8 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    `wrangler.jsonc`, then `wrangler r2 bucket create pixel-praha`, apply the schema as above,
    `wrangler secret put ADMIN_TOKEN` and `npm run deploy`.
    **Email updates** are sent from `yatinyprague@j11k.eu` (j11k.eu is onboarded in Cloudflare
-   Email Sending), with the Turnstile widget "Yet Another Tiny Prague email updates". They are on
+   Email Sending). Mail to that address, the contact on the privacy page, is forwarded to
+   Jonas's inbox by an Email Routing rule on j11k.eu. It uses the Turnstile widget "Yet Another Tiny Prague email updates". They are on
    only when `NEWSLETTER_FROM`, `TURNSTILE_SITEKEY` (in `wrangler.jsonc`) and the
    `TURNSTILE_SECRET` secret (`npx wrangler secret put TURNSTILE_SECRET`) are all set. The database schema lives in
    `newsletter-migrations/` (`npm run db:news` applies it). Locally, `.dev.vars` switches it on
