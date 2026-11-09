@@ -138,6 +138,15 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    uv run pipeline/admin.py review --watch
    uv run pipeline/export_map.py out/map.png
    ```
+   **For the live site, the reviewer runs on mbxp** as the Compose project `pixel-praha`, from a
+   checkout in `~/deployments/pixel-praha` (`deploy/reviewer/`). Its `.env` (site address and
+   admin token) and `data/` (cached paintings and tiles) exist only on the server. Don't run a
+   second live reviewer elsewhere: its tile cache would be missing the server's tiles.
+   ```bash
+   ssh mbxp 'cd ~/deployments/pixel-praha/deploy/reviewer && docker compose logs --tail 20'
+   ssh mbxp 'cd ~/deployments/pixel-praha && git pull --ff-only && cd deploy/reviewer && docker compose up -d --build'
+   ```
+   The second command deploys changes to `pipeline/` after they are pushed to GitHub.
 
 ## Known gaps
 
