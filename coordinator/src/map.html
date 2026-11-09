@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pixel Praha map</title>
+<title>Yet Another Tiny Prague map</title>
 <meta name="description" content="The pixel-art map of Prague as painted so far. Pan and zoom to explore it.">
 <style>
   :root {
@@ -49,7 +49,7 @@
 <div id="viewer" aria-label="Zoomable map of Prague"></div>
 
 <div class="bar">
-  <div class="panel title"><b>Pixel Praha</b><span id="count" data-t="loading">Loading the map…</span> <a id="home" href="/" style="font-size:13px;margin-left:8px" data-t="home">See progress and help paint</a></div>
+  <div class="panel title"><b>Yet Another Tiny Prague</b><span id="count" data-t="loading">Loading the map…</span> <a id="home" href="/" style="font-size:13px;margin-left:8px" data-t="home">See progress and help paint</a></div>
   <div class="panel controls">
     <button id="zin" aria-label="Zoom in" data-ta="zoomIn">+</button>
     <button id="zout" aria-label="Zoom out" data-ta="zoomOut">−</button>
@@ -76,7 +76,7 @@ function pickLang() {
 const LANG = pickLang();
 const TEXT = {
   en: {
-    title: "Pixel Praha map", loading: "Loading the map…", home: "See progress and help paint",
+    title: "Yet Another Tiny Prague map", loading: "Loading the map…", home: "See progress and help paint",
     zoomIn: "Zoom in", zoomOut: "Zoom out", painted: "Painted area", city: "Whole city",
     emptyTitle: "Nothing is painted yet.", emptyText: "As volunteers paint frames, the map fills in here, starting from Old Town Square.",
     credit: "3D city model © IPR Praha · Prague's outline © OpenStreetMap",
@@ -84,7 +84,7 @@ const TEXT = {
     failed: "The map couldn't be loaded. Try reloading the page.",
   },
   cs: {
-    title: "Mapa Pixel Praha", loading: "Načítám mapu…", home: "Průběh a jak se zapojit",
+    title: "Mapa Yet Another Tiny Prague", loading: "Načítám mapu…", home: "Průběh a jak se zapojit",
     zoomIn: "Přiblížit", zoomOut: "Oddálit", painted: "Namalovaná část", city: "Celé město",
     emptyTitle: "Zatím není nic namalováno.", emptyText: "Jak budou dobrovolníci malovat, mapa se tu bude zaplňovat, počínaje Staroměstským náměstím.",
     credit: "3D model města © IPR Praha · Hranice Prahy © OpenStreetMap",

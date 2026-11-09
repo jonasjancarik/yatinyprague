@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pixel Praha</title>
+<title>Yet Another Tiny Prague</title>
 <meta name="description" content="All of Prague, repainted as an isometric pixel-art map by volunteers' computers.">
 <style>
   :root {
@@ -94,7 +94,7 @@
 <main>
   <header>
     <div class="toprow">
-      <h1>Pixel Praha</h1>
+      <h1>Yet Another Tiny Prague</h1>
       <nav class="topnav"><a href="#about" data-t="navAbout">About the project</a><a id="langswitch" href="?lang=cs" lang="cs">Česky</a></nav>
     </div>
     <p data-t="intro">All of Prague, repainted as an isometric pixel-art map. Every square below is one frame of the map, painted on a volunteer's computer. Painting starts at Old Town Square and spreads outwards.</p>
@@ -180,9 +180,9 @@
 
   <section class="card about" id="about">
     <h2 data-t="aboutTitle">About the project</h2>
-    <p data-t="about1">Pixel Praha turns a real 3D model of Prague into an isometric pixel-art map in the style of a cosy city-building game. Every building, street and tree stays where it really is.</p>
+    <p data-t="about1">Yet Another Tiny Prague turns a real 3D model of Prague into an isometric pixel-art map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help paint.</p>
     <p data-t="about2">The city is rendered frame by frame from one fixed isometric camera. An open image model, FLUX.2 klein, with a pixel-art LoRA repaints each frame on a volunteer's computer. A quick automatic check compares every painting with its 3D render, and neighbouring frames are blended where they overlap.</p>
-    <p data-h="about3">The idea and the painting style come from Marcelo Eduardo's <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, a pixel-art map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Pixel Praha uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.</p>
+    <p data-h="about3">The idea and the painting style come from Marcelo Eduardo's <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, a pixel-art map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Yet Another Tiny Prague uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.</p>
     <p class="note credits" data-h="credits">3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)</p>
   </section>
   <footer><a id="privacylink" href="/privacy" data-t="privacy">Privacy</a></footer>
@@ -239,7 +239,7 @@ const TEXT = {
     agentSummary: "Prefer to let an AI assistant set it up?",
     agentNote: "Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.",
     agent: (news) => [
-      "Help me lend this computer to Pixel Praha, a volunteer project that paints a pixel-art map of Prague, one frame at a time (" + origin + "). Please:",
+      "Help me lend this computer to Yet Another Tiny Prague, a volunteer project that paints a pixel-art map of Prague, one frame at a time (" + origin + "). Please:",
       "",
       "1. Check that this computer can do it: an Apple Silicon Mac with at least 32 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. If it can't, tell me why and stop.",
       "2. Read the painting script at " + clientUrl + " and tell me in a few sentences what it does.",
@@ -256,9 +256,9 @@ const TEXT = {
     regPlaceholder: "Your name (optional)", regButton: "Get my key",
     regDone: (name) => "You're <b>" + esc(name) + "</b>. Keep this key private; it's shown only once. Use this command on each of your computers:",
     aboutTitle: "About the project",
-    about1: "Pixel Praha turns a real 3D model of Prague into an isometric pixel-art map in the style of a cosy city-building game. Every building, street and tree stays where it really is.",
+    about1: "Yet Another Tiny Prague turns a real 3D model of Prague into an isometric pixel-art map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help paint.",
     about2: "The city is rendered frame by frame from one fixed isometric camera. An open image model, FLUX.2 klein, with a pixel-art LoRA repaints each frame on a volunteer's computer. A quick automatic check compares every painting with its 3D render, and neighbouring frames are blended where they overlap.",
-    about3: 'The idea and the painting style come from Marcelo Eduardo\'s <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, a pixel-art map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Pixel Praha uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.',
+    about3: 'The idea and the painting style come from Marcelo Eduardo\'s <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, a pixel-art map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Yet Another Tiny Prague uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.',
     credits: '3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)',
     dlgCap: (id, who) => "Frame " + id + " · painted by " + (who || "someone"),
     dlgMap: "See it on the map", close: "Close",
@@ -295,7 +295,7 @@ const TEXT = {
     agentSummary: "Chcete, aby to za vás nastavil AI asistent?",
     agentNote: "Vložte tento text do programovacího asistenta, který umí spouštět příkazy na vašem počítači, třeba Claude Code nebo Codex. Nejdřív zkontroluje váš počítač, zeptá se na jméno a před každou instalací se zeptá na souhlas.",
     agent: (news) => [
-      "Pomoz mi zapojit tento počítač do Pixel Praha, dobrovolnického projektu, který políčko po políčku maluje pixelartovou mapu Prahy (" + origin + "). Prosím:",
+      "Pomoz mi zapojit tento počítač do Yet Another Tiny Prague, dobrovolnického projektu, který políčko po políčku maluje pixelartovou mapu Prahy (" + origin + "). Prosím:",
       "",
       "1. Ověř, že to tento počítač zvládne: Mac s čipem Apple Silicon a alespoň 32 GB paměti, nebo grafická karta NVIDIA s alespoň 12 GB videopaměti, a k tomu alespoň 10 GB volného místa na disku. Pokud ne, řekni mi proč a skonči.",
       "2. Přečti si malovací skript na " + clientUrl + " a v několika větách mi popiš, co dělá.",
@@ -312,9 +312,9 @@ const TEXT = {
     regPlaceholder: "Vaše jméno (nepovinné)", regButton: "Získat klíč",
     regDone: (name) => "Jste <b>" + esc(name) + "</b>. Klíč si nechte pro sebe, ukáže se jen jednou. Na každém svém počítači použijte tento příkaz:",
     aboutTitle: "O projektu",
-    about1: "Pixel Praha převádí skutečný 3D model Prahy do izometrické pixelartové mapy ve stylu poklidných budovatelských her. Každá budova, ulice i strom zůstávají tam, kde ve skutečnosti jsou.",
+    about1: "Yet Another Tiny Prague převádí skutečný 3D model Prahy do izometrické pixelartové mapy ve stylu poklidných budovatelských her. Každá budova, ulice i strom zůstávají tam, kde ve skutečnosti jsou. Ano, pár malých Prah už existuje; tuhle může pomoct namalovat kdokoli.",
     about2: "Město se políčko po políčku vyrenderuje z jedné pevné izometrické kamery. Otevřený obrazový model FLUX.2 klein s pixelartovým LoRA pak každé políčko přemaluje na počítači některého z dobrovolníků. Rychlá automatická kontrola porovná každý obrázek s jeho 3D podkladem a sousední políčka se v místě překryvu prolnou.",
-    about3: 'Nápad i styl malby pocházejí z <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, pixelartové mapy Brasílie od Marcela Eduarda, a z jeho <a href="https://marceloeduardo.com/pixel-lora-training.html">pokusů s trénováním otevřených pixelartových modelů</a>. MiniDF namaloval Codex; jeho LoRA modely přinášejí stejný vzhled otevřeným modelům, které zvládnou běžné počítače. Pixel Praha jeho LoRA používá beze změn, vlastní jsou 3D podklad Prahy, mřížka políček a zapojení dobrovolníků. Jde o samostatný projekt, který s ním není nijak spojený.',
+    about3: 'Nápad i styl malby pocházejí z <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, pixelartové mapy Brasílie od Marcela Eduarda, a z jeho <a href="https://marceloeduardo.com/pixel-lora-training.html">pokusů s trénováním otevřených pixelartových modelů</a>. MiniDF namaloval Codex; jeho LoRA modely přinášejí stejný vzhled otevřeným modelům, které zvládnou běžné počítače. Yet Another Tiny Prague jeho LoRA používá beze změn, vlastní jsou 3D podklad Prahy, mřížka políček a zapojení dobrovolníků. Jde o samostatný projekt, který s ním není nijak spojený.',
     credits: '3D model města: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Obrazový model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> od Black Forest Labs (Apache 2.0) · Pixelartový LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> od Marcela Eduarda · Hranice města: přispěvatelé OpenStreetMap (ODbL)',
     dlgCap: (id, who) => "Políčko " + id + " · malíř: " + (who || "neznámý"),
     dlgMap: "Ukázat na mapě", close: "Zavřít",

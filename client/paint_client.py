@@ -12,7 +12,7 @@
 #   "huggingface_hub",
 # ]
 # ///
-"""Pixel Praha painting client: paints map frames for the shared Prague map.
+"""Yet Another Tiny Prague painting client: paints map frames for the shared Prague map.
 
     uv run https://<coordinator>/paint_client.py --name "Your name"
 
@@ -111,7 +111,7 @@ def get_token(server: str, a) -> str:
         return saved["token"]
     asking = a.name is None and sys.stdin.isatty()
     if asking:
-        print("\nWelcome to Pixel Praha! Your name appears on the map's leaderboard next to the frames you paint.")
+        print("\nWelcome to Yet Another Tiny Prague! Your name appears on the map's leaderboard next to the frames you paint.")
     name = a.name
     while True:
         if asking:
@@ -191,7 +191,7 @@ def export_prompt_embeds(out: str) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Paint frames for the Pixel Praha map.")
+    ap = argparse.ArgumentParser(description="Paint frames for the Yet Another Tiny Prague map.")
     ap.add_argument("--server", default=os.environ.get("PIXEL_PRAHA_URL") or DEFAULT_SERVER)
     ap.add_argument("--name", help="the name shown on the map's leaderboard (first run only; asked for if left out, "
                          "or a random one when not run from a terminal)")

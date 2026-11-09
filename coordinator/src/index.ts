@@ -1,4 +1,4 @@
-// Pixel Praha coordinator: hands out map frames to volunteers' painting clients,
+// Yet Another Tiny Prague coordinator (pixel-praha): hands out map frames to volunteers' painting clients,
 // collects their paintings, and shows progress.
 
 import PAGE from "./page.html";

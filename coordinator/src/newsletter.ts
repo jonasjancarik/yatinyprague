@@ -8,7 +8,8 @@
 // - Unconfirmed sign-ups are deleted after 7 days (cron).
 // - The website form is protected by Turnstile. The painting client can't show Turnstile, so it
 //   may only sign up with a painter's key, and only a few times an hour per IP address.
-// - The whole feature stays off (form hidden, client doesn't ask) until NEWSLETTER_FROM is set.
+// - The whole feature stays off (form hidden, client doesn't ask) until NEWSLETTER_FROM and both
+//   Turnstile keys are set.
 
 import type { Lang } from "./names";
 
@@ -32,7 +33,8 @@ const CLIENT_SIGNUPS_PER_HOUR = 5;
 const CONTROLLER = "Jonas Jančařík";
 const UPDATED = { en: "9 November 2026", cs: "9. listopadu 2026" };
 
-export const newsletterEnabled = (env: NewsEnv) => !!(env.NEWSLETTER_FROM && env.EMAIL);
+export const newsletterEnabled = (env: NewsEnv) =>
+  !!(env.NEWSLETTER_FROM && env.EMAIL && env.TURNSTILE_SITEKEY && env.TURNSTILE_SECRET);
 
 const nowIso = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const json = (data: unknown, status = 200) =>
@@ -61,27 +63,27 @@ const TEXT = {
     failed: "Something went wrong. Please try again in a moment.",
     off: "Email updates aren't available yet.",
     sent: "Almost done: we've sent you an email. Open the link in it to confirm.",
-    subject: "Confirm your Pixel Praha updates",
+    subject: "Confirm your Yet Another Tiny Prague updates",
     hello: "Hello,",
-    intro: "thanks for your interest in updates about Pixel Praha, the pixel-art map of Prague painted by volunteers. Please confirm with this link:",
-    introHtml: "thanks for your interest in updates about Pixel Praha, the pixel-art map of Prague painted by volunteers. Please confirm with the button:",
+    intro: "thanks for your interest in updates about Yet Another Tiny Prague, the pixel-art map of Prague painted by volunteers. Please confirm with this link:",
+    introHtml: "thanks for your interest in updates about Yet Another Tiny Prague, the pixel-art map of Prague painted by volunteers. Please confirm with the button:",
     button: "Confirm my updates",
     fallback: "If the button doesn't work, open this link:",
     notYou: `If you didn't sign up, just ignore this email. Without confirmation we won't send you anything else, and we'll delete the address within ${UNCONFIRMED_DAYS} days.`,
     how: "How we handle your address:",
     howLink: "privacy page",
-    back: "Back to Pixel Praha",
+    back: "Back to Yet Another Tiny Prague",
     confirm: {
       title: "Confirm your updates",
-      ask: (e: string) => `Press the button to start getting occasional Pixel Praha updates at <b>${e}</b>.`,
+      ask: (e: string) => `Press the button to start getting occasional Yet Another Tiny Prague updates at <b>${e}</b>.`,
       button: "Confirm",
-      done: "Thanks! You're signed up for Pixel Praha updates. Every email we send has a link to unsubscribe.",
+      done: "Thanks! You're signed up for Yet Another Tiny Prague updates. Every email we send has a link to unsubscribe.",
       already: (e: string) => `<b>${e}</b> is already confirmed. There's nothing more to do.`,
       unknown: `This link doesn't work any more. Sign-ups that aren't confirmed within ${UNCONFIRMED_DAYS} days are deleted; you can sign up again on the website.`,
     },
     unsub: {
       title: "Unsubscribe",
-      ask: (e: string) => `Stop sending Pixel Praha updates to <b>${e}</b>?`,
+      ask: (e: string) => `Stop sending Yet Another Tiny Prague updates to <b>${e}</b>?`,
       button: "Unsubscribe",
       done: "You're unsubscribed, and your address has been deleted.",
       unknown: "This address isn't on the list any more.",
@@ -95,27 +97,27 @@ const TEXT = {
     failed: "Něco se pokazilo. Zkuste to prosím za chvíli znovu.",
     off: "Novinky e-mailem zatím nejsou k dispozici.",
     sent: "Skoro hotovo: poslali jsme vám e-mail. Odběr potvrďte odkazem, který v něm najdete.",
-    subject: "Potvrďte odběr novinek z Pixel Praha",
+    subject: "Potvrďte odběr novinek z Yet Another Tiny Prague",
     hello: "Dobrý den,",
-    intro: "děkujeme za zájem o novinky z Pixel Praha, pixelartové mapy Prahy, kterou malují dobrovolníci. Odběr prosím potvrďte tímto odkazem:",
-    introHtml: "děkujeme za zájem o novinky z Pixel Praha, pixelartové mapy Prahy, kterou malují dobrovolníci. Odběr prosím potvrďte tlačítkem:",
+    intro: "děkujeme za zájem o novinky z Yet Another Tiny Prague, pixelartové mapy Prahy, kterou malují dobrovolníci. Odběr prosím potvrďte tímto odkazem:",
+    introHtml: "děkujeme za zájem o novinky z Yet Another Tiny Prague, pixelartové mapy Prahy, kterou malují dobrovolníci. Odběr prosím potvrďte tlačítkem:",
     button: "Potvrdit odběr novinek",
     fallback: "Kdyby tlačítko nefungovalo, otevřete tento odkaz:",
     notYou: `Pokud jste se k odběru nepřihlásili vy, tento e-mail jednoduše ignorujte. Bez potvrzení vám nic dalšího nepošleme a adresu do ${UNCONFIRMED_DAYS} dnů smažeme.`,
     how: "Jak s vaší adresou zacházíme:",
     howLink: "ochrana osobních údajů",
-    back: "Zpět na Pixel Praha",
+    back: "Zpět na Yet Another Tiny Prague",
     confirm: {
       title: "Potvrzení odběru",
-      ask: (e: string) => `Tlačítkem potvrdíte, že chcete občas dostávat novinky z Pixel Praha na adresu <b>${e}</b>.`,
+      ask: (e: string) => `Tlačítkem potvrdíte, že chcete občas dostávat novinky z Yet Another Tiny Prague na adresu <b>${e}</b>.`,
       button: "Potvrdit",
-      done: "Děkujeme! Odběr novinek z Pixel Praha je potvrzený. V každém našem e-mailu najdete odkaz na odhlášení.",
+      done: "Děkujeme! Odběr novinek z Yet Another Tiny Prague je potvrzený. V každém našem e-mailu najdete odkaz na odhlášení.",
       already: (e: string) => `Adresa <b>${e}</b> už je potvrzená. Není potřeba nic dalšího.`,
       unknown: `Tento odkaz už neplatí. Přihlášení, která nikdo do ${UNCONFIRMED_DAYS} dnů nepotvrdí, mažeme; na webu se můžete přihlásit znovu.`,
     },
     unsub: {
       title: "Odhlášení z novinek",
-      ask: (e: string) => `Přestat posílat novinky z Pixel Praha na adresu <b>${e}</b>?`,
+      ask: (e: string) => `Přestat posílat novinky z Yet Another Tiny Prague na adresu <b>${e}</b>?`,
       button: "Odhlásit",
       done: "Jste odhlášeni a vaši adresu jsme smazali.",
       unknown: "Tato adresa už v seznamu není.",
@@ -217,7 +219,7 @@ async function checkTurnstile(env: NewsEnv, token: unknown, req: Request, url: U
 async function sendConfirmation(env: NewsEnv, email: string, lang: Lang, link: string, home: string): Promise<void> {
   const t = TEXT[lang];
   const privacy = `${home}/privacy?lang=${lang}`;
-  const text = [t.hello, "", t.intro, "", link, "", t.notYou, "", `${t.how} ${privacy}`, "", "Pixel Praha", home].join("\n");
+  const text = [t.hello, "", t.intro, "", link, "", t.notYou, "", `${t.how} ${privacy}`, "", "Yet Another Tiny Prague", home].join("\n");
   const html = `<!doctype html>
 <html lang="${lang}"><body style="margin:0;padding:24px;background:#f5f2ec;font-family:Arial,Helvetica,sans-serif;color:#1f1d1a;line-height:1.5">
   <div style="max-width:520px;margin:0 auto;background:#fffdf9;border:1px solid #e2dcd0;border-radius:12px;padding:32px">
@@ -226,10 +228,10 @@ async function sendConfirmation(env: NewsEnv, email: string, lang: Lang, link: s
     <p style="margin:0 0 24px"><a href="${link}" style="display:inline-block;background:#c4501c;color:#ffffff;font-weight:bold;text-decoration:none;padding:14px 22px;border-radius:8px">${t.button}</a></p>
     <p style="margin:0 0 24px;font-size:14px;color:#6d685f">${t.fallback}<br><a href="${link}" style="color:#c4501c;word-break:break-all">${link}</a></p>
     <p style="margin:0 0 24px;font-size:14px;color:#6d685f">${t.notYou} ${t.how} <a href="${privacy}" style="color:#c4501c">${t.howLink}</a>.</p>
-    <p style="margin:0;font-size:14px">Pixel Praha<br><a href="${home}" style="color:#c4501c">${home.replace(/^https?:\/\//, "")}</a></p>
+    <p style="margin:0;font-size:14px">Yet Another Tiny Prague<br><a href="${home}" style="color:#c4501c">${home.replace(/^https?:\/\//, "")}</a></p>
   </div>
 </body></html>`;
-  await env.EMAIL!.send({ from: { email: env.NEWSLETTER_FROM!, name: "Pixel Praha" }, to: email, subject: t.subject, text, html });
+  await env.EMAIL!.send({ from: { email: env.NEWSLETTER_FROM!, name: "Yet Another Tiny Prague" }, to: email, subject: t.subject, text, html });
 }
 
 // ------------------------------------------------------------------ confirm and unsubscribe
@@ -320,9 +322,9 @@ export function privacyPage(req: Request, env: NewsEnv, url: URL): Response {
   const other = lang === "cs" ? `<a href="?lang=en" lang="en">English</a>` : `<a href="?lang=cs" lang="cs">Česky</a>`;
   const en = `
 <h1>Privacy</h1>
-<p class="lead">What Pixel Praha stores about you, why, and how to have it removed.</p>
+<p class="lead">What Yet Another Tiny Prague stores about you, why, and how to have it removed.</p>
 <h2>Who is responsible</h2>
-<p>Pixel Praha is run by ${CONTROLLER}, who is the controller of the data described here.${contact ? ` Contact: ${contact}.` : ""}</p>
+<p>Yet Another Tiny Prague is run by ${CONTROLLER}, who is the controller of the data described here.${contact ? ` Contact: ${contact}.` : ""}</p>
 <h2>Email updates</h2>
 <p>If you sign up for updates, we store your email address, the language you signed up in, whether you signed up on the website or in the painting client, and when you signed up and confirmed. On the website, Cloudflare Turnstile briefly looks at your IP address and browser details to tell people from robots; we don't store them. When you sign up from the painting client, a scrambled (hashed) form of your IP address is kept for a day, to limit how many sign-ups can come from one place.</p>
 <p>We use your address only to send you a few emails a year about how the map is going. We don't sell it or pass it on, and we don't track whether you open our emails. The legal basis is your consent (Art. 6(1)(a) GDPR), which you give by signing up and confirming, and which you can withdraw at any time.</p>
@@ -338,9 +340,9 @@ export function privacyPage(req: Request, env: NewsEnv, url: URL): Response {
 <p class="updated">Last updated ${UPDATED.en}.</p>`;
   const cs = `
 <h1>Ochrana osobních údajů</h1>
-<p class="lead">Co o vás Pixel Praha ukládá, k čemu to používá a jak to můžete nechat smazat.</p>
+<p class="lead">Co o vás Yet Another Tiny Prague ukládá, k čemu to používá a jak to můžete nechat smazat.</p>
 <h2>Kdo za údaje odpovídá</h2>
-<p>Pixel Praha provozuje ${CONTROLLER}, který je správcem zde popsaných údajů.${contact ? ` Kontakt: ${contact}.` : ""}</p>
+<p>Yet Another Tiny Prague provozuje ${CONTROLLER}, který je správcem zde popsaných údajů.${contact ? ` Kontakt: ${contact}.` : ""}</p>
 <h2>Novinky e-mailem</h2>
 <p>Když se přihlásíte k novinkám, uložíme vaši e-mailovou adresu, jazyk, ve kterém jste se přihlásili, jestli jste se přihlásili na webu, nebo v malovacím programu, a kdy jste se přihlásili a kdy jste odběr potvrdili. Na webu služba Cloudflare Turnstile krátce posoudí vaši IP adresu a údaje o prohlížeči, aby poznala, že formulář neposílá robot; tyto údaje u sebe neukládáme. Při přihlášení z malovacího programu uchováme na jeden den zašifrovanou (hashovanou) podobu vaší IP adresy, abychom omezili počet přihlášení z jednoho místa.</p>
 <p>Adresu použijeme jen k tomu, abychom vám párkrát do roka poslali zprávu o tom, jak mapa postupuje. Nikomu ji neprodáváme ani nepředáváme a nesledujeme, jestli naše e-maily otevíráte. Údaje zpracováváme na základě vašeho souhlasu (čl. 6 odst. 1 písm. a GDPR), který dáváte přihlášením a potvrzením odběru a který můžete kdykoli odvolat.</p>
@@ -367,7 +369,7 @@ function page(lang: Lang, title: string, content: string, privateLink: boolean):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} · Pixel Praha</title>
+<title>${title} · Yet Another Tiny Prague</title>
 <style>
   :root { --bg: #f5f2ec; --card: #fffdf9; --ink: #1f1d1a; --muted: #6d685f; --line: #e2dcd0; --accent: #c4501c; }
   @media (prefers-color-scheme: dark) {
