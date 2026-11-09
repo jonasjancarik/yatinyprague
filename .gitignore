@@ -16,3 +16,6 @@ coordinator/.dev.vars
 __pycache__/
 coordinator/node_modules/
 coordinator/.wrangler/
+
+# server-only settings for the reviewer container
+deploy/reviewer/.env

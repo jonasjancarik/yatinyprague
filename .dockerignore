@@ -1,0 +1,7 @@
+# only pyproject.toml, uv.lock, project.json and pipeline/ go into the reviewer image
+*
+!pyproject.toml
+!uv.lock
+!project.json
+!pipeline/
+pipeline/__pycache__/

@@ -1,0 +1,22 @@
+# Runs `admin.py review --watch` against the live coordinator, always on.
+#
+#   cd deploy/reviewer
+#   printf 'PIXEL_PRAHA_URL=https://pixel-praha.jonas-jancarik.workers.dev\nPIXEL_PRAHA_ADMIN_TOKEN=...\n' > .env
+#   docker compose up -d --build
+#   docker compose run --rm reviewer python pipeline/admin.py tiles   # once, on a new machine
+#
+# .env and data/ (cached paintings and map tiles) stay on the server and are not in git.
+services:
+  reviewer:
+    build:
+      context: ../..
+      dockerfile: deploy/reviewer/Dockerfile
+    image: pixel-praha-reviewer
+    restart: unless-stopped
+    env_file: .env
+    user: "${REVIEWER_UID:-1000}:${REVIEWER_GID:-1000}"
+    volumes:
+      - ./data:/app/data
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
