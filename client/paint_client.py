@@ -14,18 +14,22 @@
 # ///
 """Pixel Praha painting client: paints map frames for the shared Prague map.
 
-    uv run paint_client.py --server https://<coordinator> --token <your token>
+    uv run https://<coordinator>/paint_client.py --name "Your name"
 
 It asks the coordinator for a frame, paints the 3D render as pixel art on your
 GPU (Apple Silicon or NVIDIA), uploads the painting, and repeats until you stop
 it with Ctrl+C. The first start downloads about 7.5 GB of model weights.
 
-Server and token can also come from PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN.
+The first run signs you up under --name (or a random name) and keeps your key in
+~/.config/pixel-praha/keys.json, so later runs need no options. To paint under
+the same name on several computers, pass the same --token everywhere.
+--server, --token can also come from PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN.
 """
 from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import platform
 import sys
@@ -45,6 +49,8 @@ TEXT_MODEL = ("black-forest-labs/FLUX.2-klein-base-4B", "a3b4f4849157f664bdbc776
 PROMPT = ("Repaint this 3D map render as mndfstyle isometric pixel-art map, "
           "keeping every road, building and tree in place")
 EMBEDS = "prompt_embeds.safetensors"
+DEFAULT_SERVER = None  # filled in by the coordinator when it serves this script
+KEYS = Path.home() / ".config" / "pixel-praha" / "keys.json"
 CACHE = Path.home() / ".cache" / "pixel-praha"
 FRAME_PX = 1024
 
@@ -70,6 +76,41 @@ class Server:
                 log(f"can't reach the server ({e.__class__.__name__}), retrying")
             time.sleep(min(300, 5 * 2 ** k))
         sys.exit("Giving up: the server isn't answering.")
+
+
+def load_keys() -> dict:
+    try:
+        return json.loads(KEYS.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_key(server: str, name: str, token: str) -> None:
+    keys = load_keys()
+    keys[server] = {"name": name, "token": token}
+    KEYS.parent.mkdir(parents=True, exist_ok=True)
+    KEYS.write_text(json.dumps(keys, indent=1))
+    KEYS.chmod(0o600)
+
+
+def get_token(server: str, a) -> str:
+    """The token to paint with: given, saved from an earlier run, or a new sign-up."""
+    if a.token:
+        return a.token
+    saved = load_keys().get(server)
+    if saved and not a.forget_key:
+        if a.name and a.name != saved["name"]:
+            log(f"this computer already paints as {saved['name']}; ignoring --name "
+                "(add --forget-key to sign up again under a new name)")
+        return saved["token"]
+    r = Server(server, "").request("POST", "/api/register", json={"name": a.name or ""})
+    if r.status_code != 200:
+        sys.exit(f"Couldn't sign you up: {r.json().get('error', r.status_code)}")
+    d = r.json()
+    save_key(server, d["name"], d["token"])
+    log(f"signed up as {d['name']}; your key is saved in {KEYS}")
+    log(f"to paint under the same name on another computer, run it there with --token {d['token']}")
+    return d["token"]
 
 
 def pick_device():
@@ -111,8 +152,10 @@ def export_prompt_embeds(out: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Paint frames for the Pixel Praha map.")
-    ap.add_argument("--server", default=os.environ.get("PIXEL_PRAHA_URL"))
-    ap.add_argument("--token", default=os.environ.get("PIXEL_PRAHA_TOKEN"))
+    ap.add_argument("--server", default=os.environ.get("PIXEL_PRAHA_URL") or DEFAULT_SERVER)
+    ap.add_argument("--name", help="the name shown on the map's leaderboard (first run only; default: a random one)")
+    ap.add_argument("--token", default=os.environ.get("PIXEL_PRAHA_TOKEN"), help="an existing key, e.g. from the website")
+    ap.add_argument("--forget-key", action="store_true", help="sign up again instead of using the saved key")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = keep going)")
     ap.add_argument("--exit-when-done", action="store_true", help="stop when there is no work left instead of waiting")
     ap.add_argument("--export-prompt-embeds", metavar="FILE", help=argparse.SUPPRESS)
@@ -120,14 +163,15 @@ def main() -> None:
 
     if a.export_prompt_embeds:
         return export_prompt_embeds(a.export_prompt_embeds)
-    if not a.server or not a.token:
-        ap.error("--server and --token are required (or set PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN)")
+    if not a.server:
+        ap.error("--server is required (or download the client from the map's website, which fills it in)")
+    server = a.server.rstrip("/")
 
-    srv = Server(a.server, a.token)
+    srv = Server(server, get_token(server, a))
     me = srv.request("GET", "/api/me")
     if me.status_code != 200:
-        sys.exit(f"The server didn't accept your token: {me.json().get('error', me.status_code)}")
-    log(f"hello {me.json()['name']}")
+        sys.exit(f"The server didn't accept your key: {me.json().get('error', me.status_code)}")
+    log(f"painting as {me.json()['name']}")
 
     import torch
     from PIL import Image

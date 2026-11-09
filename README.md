@@ -28,6 +28,8 @@ export_map.py   stitch accepted frames
 - **Frames** live on one global grid: frame `f{i}_{j}` is the same orthographic camera (heading 70°,
   tilt 30°, 3.4 px/m) moved `i` steps right and `j` steps down in its image plane. The camera is
   defined once in `project.json` and `pipeline/camera.py`. Never change it after painting starts.
+- **The website** at the coordinator's address shows overall progress, a live map of painted
+  frames (click one to see it), the top painters, the latest frames and how to join.
 - **Claims** last 15 minutes and the client renews them while it paints. A frame whose claim runs
   out goes back into the pool.
 - **Checks.** `admin.py review` scores every painting against its 3D render without any ML model:
@@ -42,11 +44,17 @@ You need an Apple Silicon Mac with 32 GB or more (16 GB is untested), or an NVID
 12 GB or more, plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk.
 
 ```bash
-uv run client/paint_client.py --server https://<coordinator> --token <your token>
+uv run https://<coordinator>/paint_client.py --name "Your name"
 ```
 
+The coordinator serves the client with its own address already filled in. The first run signs
+you up under that name (leave `--name` out for a random one, such as "Zlatý Vodník 47") and saves
+your key in `~/.config/pixel-praha/keys.json`, so later runs need no options. To paint under one
+name on several computers, get a key on the website, or copy the one printed at sign-up, and pass
+`--token <key>` everywhere.
+
 The first start downloads about 7.5 GB of model weights. After that, each frame takes about
-1.5–2.5 minutes on an M5 MacBook, and less on a recent NVIDIA card. Stop it any time with Ctrl+C.
+1.5–3 minutes on an M5 MacBook, and less on a recent NVIDIA card. Stop it any time with Ctrl+C.
 
 On Windows, install a CUDA build of PyTorch first; the default one from PyPI is CPU-only there.
 
@@ -88,11 +96,15 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    uv run pipeline/admin.py inputs
    uv run client/paint_client.py --export-prompt-embeds assets/prompt_embeds.safetensors
    uv run pipeline/admin.py asset assets/prompt_embeds.safetensors
-   uv run pipeline/admin.py volunteer "Name"
+   uv run pipeline/admin.py asset client/paint_client.py
    ```
-   The `volunteer` command prints a token for that person. Admin commands talk to
+   Publish the client again whenever it changes; it's served at `/paint_client.py`. People sign
+   themselves up, either from the client or from the website, with a chosen or random name.
+   Names are unique regardless of case, and each address can create 5 sign-ups per hour.
+   `admin.py volunteer "Name"` still creates a key by hand. Admin commands talk to
    `PIXEL_PRAHA_URL` (default `http://localhost:8787`) with `PIXEL_PRAHA_ADMIN_TOKEN`.
-6. **Review and export.** `review --watch` keeps checking new paintings as they arrive:
+6. **Review and export.** `review --watch` keeps checking new paintings as they arrive. It also
+   makes the small map thumbnails for the website (`admin.py thumbs` rebuilds them):
    ```bash
    uv run pipeline/admin.py review --watch
    uv run pipeline/export_map.py out/map.png

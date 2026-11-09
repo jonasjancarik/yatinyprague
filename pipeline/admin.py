@@ -2,9 +2,11 @@
 
 uv run pipeline/admin.py frames [--plan plan/frames.json]   register planned frames
 uv run pipeline/admin.py inputs                             upload renders/*.jpg not uploaded yet
-uv run pipeline/admin.py asset FILE                         upload a file for clients (prompt embeddings)
+uv run pipeline/admin.py asset FILE                         upload a file for clients (prompt embeddings,
+                                                            client/paint_client.py, served at /paint_client.py)
 uv run pipeline/admin.py volunteer NAME                     create a volunteer token
 uv run pipeline/admin.py review [--watch]                   check submitted paintings, accept/reject them
+uv run pipeline/admin.py thumbs                             (re)make map thumbnails for accepted frames
 
 Server and admin token come from PIXEL_PRAHA_URL (default http://localhost:8787)
 and PIXEL_PRAHA_ADMIN_TOKEN (default: ADMIN_TOKEN in coordinator/.dev.vars).
@@ -84,12 +86,27 @@ def image(path: str) -> Image.Image:
     return Image.open(io.BytesIO(call("GET", path).content)).convert("RGB")
 
 
+THUMB_PX = 192
+
+
+def upload_thumb(frame_id: str, painting: Image.Image) -> None:
+    """Map thumbnail: the 768 px block this frame owns in the stitched map, shrunk."""
+    w = painting.width
+    block = painting.crop((w // 8, w // 8, w - w // 8, w - w // 8)).resize((THUMB_PX, THUMB_PX), Image.LANCZOS)
+    buf = io.BytesIO()
+    block.save(buf, "WEBP", quality=85)
+    call("PUT", f"/admin/thumb/{frame_id}", data=buf.getvalue(), headers={"content-type": "image/webp"})
+
+
 def review_once() -> int:
     pending = call("GET", "/admin/submitted").json()
     for r in pending:
         if r["kind"] == "paint":
-            ok, s, why = judge(image(f"/admin/input/{r['frame_id']}"), image(f"/api/painting/{r['id']}"))
+            painting = image(f"/api/painting/{r['id']}")
+            ok, s, why = judge(image(f"/admin/input/{r['frame_id']}"), painting)
             verdict = "accepted" if ok else "rejected"
+            if ok:
+                upload_thumb(r["frame_id"], painting)
         else:
             ok, s = judge_match(image(f"/api/painting/{r['accepted_result']}"), image(f"/api/painting/{r['id']}"))
             verdict, why = ("match", "ok") if ok else ("mismatch", "differs from the accepted painting")
@@ -98,6 +115,13 @@ def review_once() -> int:
         if verdict == "mismatch":
             print(f"           look at /api/painting/{r['accepted_result']} and /api/painting/{r['id']} by eye")
     return len(pending)
+
+
+def cmd_thumbs(a):
+    frames = [f for f in call("GET", "/api/frames").json() if f["status"] == "accepted"]
+    for f in frames:
+        upload_thumb(f["id"], image(f"/api/painting/{f['r']}"))
+    print(f"made {len(frames)} thumbnails")
 
 
 def cmd_review(a):
@@ -117,5 +141,6 @@ if __name__ == "__main__":
     p = sub.add_parser("asset"); p.add_argument("file"); p.set_defaults(fn=cmd_asset)
     p = sub.add_parser("volunteer"); p.add_argument("name"); p.set_defaults(fn=cmd_volunteer)
     p = sub.add_parser("review"); p.add_argument("--watch", action="store_true"); p.set_defaults(fn=cmd_review)
+    p = sub.add_parser("thumbs"); p.set_defaults(fn=cmd_thumbs)
     a = ap.parse_args()
     a.fn(a)
