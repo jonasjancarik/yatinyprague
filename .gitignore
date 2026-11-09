@@ -1,0 +1,18 @@
+# downloaded and generated data
+data/
+renders/
+out/
+assets/*.safetensors
+plan/frames_test.json
+*.log
+logs_wrangler.txt
+
+# secrets
+.secrets/
+coordinator/.dev.vars
+
+# tooling
+.venv/
+__pycache__/
+coordinator/node_modules/
+coordinator/.wrangler/

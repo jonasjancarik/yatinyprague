@@ -1,0 +1,121 @@
+"""Coordinator admin tasks.
+
+uv run pipeline/admin.py frames [--plan plan/frames.json]   register planned frames
+uv run pipeline/admin.py inputs                             upload renders/*.jpg not uploaded yet
+uv run pipeline/admin.py asset FILE                         upload a file for clients (prompt embeddings)
+uv run pipeline/admin.py volunteer NAME                     create a volunteer token
+uv run pipeline/admin.py review [--watch]                   check submitted paintings, accept/reject them
+
+Server and admin token come from PIXEL_PRAHA_URL (default http://localhost:8787)
+and PIXEL_PRAHA_ADMIN_TOKEN (default: ADMIN_TOKEN in coordinator/.dev.vars).
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+import requests
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).parent))
+from camera import ROOT  # noqa: E402
+from checks import judge, judge_match  # noqa: E402
+
+URL = os.environ.get("PIXEL_PRAHA_URL", "http://localhost:8787").rstrip("/")
+
+
+def admin_token() -> str:
+    if t := os.environ.get("PIXEL_PRAHA_ADMIN_TOKEN"):
+        return t
+    for line in (ROOT / "coordinator/.dev.vars").read_text().splitlines():
+        if line.startswith("ADMIN_TOKEN="):
+            return line.split("=", 1)[1].strip()
+    sys.exit("No admin token: set PIXEL_PRAHA_ADMIN_TOKEN")
+
+
+S = requests.Session()
+S.headers["authorization"] = f"Bearer {admin_token()}"
+
+
+def call(method: str, path: str, **kw):
+    r = S.request(method, URL + path, timeout=120, **kw)
+    if r.status_code >= 400:
+        sys.exit(f"{method} {path}: {r.status_code} {r.text}")
+    return r
+
+
+def cmd_frames(a):
+    frames = json.loads(Path(a.plan).read_text())["frames"]
+    call("POST", "/admin/frames", json=[dict(id=f["id"], i=f["i"], j=f["j"]) for f in frames])
+    print(f"registered {len(frames)} frames")
+
+
+def cmd_inputs(a):
+    sent_file = ROOT / "renders" / ".uploaded"
+    sent = set(sent_file.read_text().split()) if sent_file.exists() else set()
+    n = 0
+    for p in sorted((ROOT / "renders").glob("f*_*.jpg")):
+        if p.stem in sent or not re.fullmatch(r"f-?\d+_-?\d+", p.stem):
+            continue
+        call("PUT", f"/admin/input/{p.stem}", data=p.read_bytes(), headers={"content-type": "image/jpeg"})
+        sent.add(p.stem); n += 1
+        sent_file.write_text("\n".join(sorted(sent)))
+    print(f"uploaded {n} inputs")
+
+
+def cmd_asset(a):
+    p = Path(a.file)
+    call("PUT", f"/admin/asset/{p.name}", data=p.read_bytes())
+    print(f"uploaded {p.name}")
+
+
+def cmd_volunteer(a):
+    r = call("POST", "/admin/volunteers", json={"name": a.name}).json()
+    print(f"token for {r['name']}: {r['token']}")
+
+
+def image(path: str) -> Image.Image:
+    return Image.open(io.BytesIO(call("GET", path).content)).convert("RGB")
+
+
+def review_once() -> int:
+    pending = call("GET", "/admin/submitted").json()
+    for r in pending:
+        if r["kind"] == "paint":
+            ok, s, why = judge(image(f"/admin/input/{r['frame_id']}"), image(f"/api/painting/{r['id']}"))
+            verdict = "accepted" if ok else "rejected"
+        else:
+            ok, s = judge_match(image(f"/api/painting/{r['accepted_result']}"), image(f"/api/painting/{r['id']}"))
+            verdict, why = ("match", "ok") if ok else ("mismatch", "differs from the accepted painting")
+        call("POST", f"/admin/verdict/{r['id']}", json={"verdict": verdict, "scores": s})
+        print(f"{r['frame_id']:>10} {r['kind']:5} by {r['name']:<16} {verdict:9} {s} {'' if ok else why}", flush=True)
+        if verdict == "mismatch":
+            print(f"           look at /api/painting/{r['accepted_result']} and /api/painting/{r['id']} by eye")
+    return len(pending)
+
+
+def cmd_review(a):
+    while True:
+        n = review_once()
+        if not a.watch:
+            print(f"reviewed {n}")
+            return
+        time.sleep(30 if n == 0 else 1)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(required=True)
+    p = sub.add_parser("frames"); p.add_argument("--plan", default=str(ROOT / "plan/frames.json")); p.set_defaults(fn=cmd_frames)
+    p = sub.add_parser("inputs"); p.set_defaults(fn=cmd_inputs)
+    p = sub.add_parser("asset"); p.add_argument("file"); p.set_defaults(fn=cmd_asset)
+    p = sub.add_parser("volunteer"); p.add_argument("name"); p.set_defaults(fn=cmd_volunteer)
+    p = sub.add_parser("review"); p.add_argument("--watch", action="store_true"); p.set_defaults(fn=cmd_review)
+    a = ap.parse_args()
+    a.fn(a)

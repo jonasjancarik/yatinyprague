@@ -1,0 +1,120 @@
+# Pixel Praha
+
+An isometric pixel-art map of Prague, painted frame by frame on volunteers' computers.
+
+The method follows Marcelo Eduardo's [pixel LoRA experiments](https://marceloeduardo.com/pixel-lora-training.html):
+render the real 3D city from one fixed game-style camera, then have an image model repaint every
+1024 px frame as pixel art. Two things differ:
+
+- **The 3D city is IPR Praha's open photorealistic mesh**, not Google's 3D tiles, so the renders
+  can be shared freely (credit "© IPR Praha").
+- **Painting is spread across many machines.** Each frame is painted on its own, and neighbours
+  are blended over their 256 px overlap afterwards, so frames can be painted in any order by anyone.
+
+The first target is Prague inside the Městský okruh: about 55 km², 598 frames.
+
+## How it fits together
+
+```
+organiser's machine                      coordinator (Cloudflare Worker)            volunteers
+───────────────────                      ──────────────────────────────            ──────────
+plan.py         frame grid + sheets      D1: frames, leases, results,     ◄─claim── paint_client.py
+prepare_sheet   unpack IPR mesh ZIPs         volunteers                   ──input─►  (FLUX.2 klein 4B
+render_batch    Blender → renders/*.jpg  R2: inputs, paintings, assets    ◄─WebP──   + pixel LoRA,
+admin.py        upload, tokens, review   /  progress page                            4 steps)
+export_map.py   stitch accepted frames
+```
+
+- **Frames** live on one global grid: frame `f{i}_{j}` is the same orthographic camera (heading 70°,
+  tilt 30°, 3.4 px/m) moved `i` steps right and `j` steps down in its image plane. The camera is
+  defined once in `project.json` and `pipeline/camera.py`. Never change it after painting starts.
+- **Claims** last 15 minutes and the client renews them while it paints. A frame whose claim runs
+  out goes back into the pool.
+- **Checks.** `admin.py review` scores every painting against its 3D render without any ML model:
+  the edges must line up (catches wrong, shifted, or fake frames) and the colours must change
+  (catches the render sent back). About 5% of claims are spot checks that repaint an accepted frame
+  so two volunteers can be compared. Anyone who fails several checks gets paused. Thresholds and
+  their calibration are in `pipeline/checks.py`.
+
+## Painting frames (volunteers)
+
+You need an Apple Silicon Mac with 32 GB or more (16 GB is untested), or an NVIDIA GPU with
+12 GB or more, plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk.
+
+```bash
+uv run client/paint_client.py --server https://<coordinator> --token <your token>
+```
+
+The first start downloads about 7.5 GB of model weights. After that, each frame takes about
+1.5–2.5 minutes on an M5 MacBook, and less on a recent NVIDIA card. Stop it any time with Ctrl+C.
+
+On Windows, install a CUDA build of PyTorch first; the default one from PyPI is CPU-only there.
+
+## Running the project (organiser)
+
+Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
+
+1. **Plan the frames** for an area (edit `areas/*.json` to change it):
+   ```bash
+   uv run pipeline/plan.py areas/mestsky_okruh.json
+   ```
+   This writes `plan/frames.json` and `plan/sheets.json`. The sheets file lists the IPR mesh
+   sheets the area needs, with download links: 71 sheets, about 89 GB for the ring area.
+2. **Download and prepare mesh sheets.** IPR's SharePoint links need a browser, so download each
+   `ML-xx-yy.zip` by hand and then run:
+   ```bash
+   uv run pipeline/prepare_sheet.py ~/Downloads/ML-57-14.zip
+   ```
+   This shrinks the textures to 2048 px (about 800 MB per sheet on disk). After preparing a sheet,
+   you can delete its ZIP.
+3. **Render inputs.** This needs Blender on the `PATH`. Only frames whose sheets are all prepared
+   get rendered:
+   ```bash
+   uv run pipeline/render_batch.py
+   ```
+4. **Run the coordinator** locally:
+   ```bash
+   cd coordinator && npm install && npm run db:local && npm run dev
+   ```
+   Put `ADMIN_TOKEN=<random>` in `coordinator/.dev.vars`. To deploy for real:
+   - `wrangler d1 create pixel-praha` and put the returned id in `wrangler.jsonc`
+   - `wrangler r2 bucket create pixel-praha`
+   - `wrangler d1 execute pixel-praha --remote --file schema.sql`
+   - `wrangler secret put ADMIN_TOKEN`
+   - `npm run deploy`
+5. **Load it up and invite people:**
+   ```bash
+   uv run pipeline/admin.py frames
+   uv run pipeline/admin.py inputs
+   uv run client/paint_client.py --export-prompt-embeds assets/prompt_embeds.safetensors
+   uv run pipeline/admin.py asset assets/prompt_embeds.safetensors
+   uv run pipeline/admin.py volunteer "Name"
+   ```
+   The `volunteer` command prints a token for that person. Admin commands talk to
+   `PIXEL_PRAHA_URL` (default `http://localhost:8787`) with `PIXEL_PRAHA_ADMIN_TOKEN`.
+6. **Review and export.** `review --watch` keeps checking new paintings as they arrive:
+   ```bash
+   uv run pipeline/admin.py review --watch
+   uv run pipeline/export_map.py out/map.png
+   ```
+
+## Known gaps
+
+- **The ring outline is hand-traced**, including the unbuilt north-east section. It's accurate to
+  roughly ±10 km².
+- **Mesh downloads are manual**, about 71 browser downloads for the ring area.
+- **Frames near very tall things** (Žižkov TV tower, Petřín hill) need extra neighbouring sheets.
+  The planner allows for heights up to 480 m, which is why most frames list 2–4 sheets.
+- **The painting is not bit-identical across machines.** Macs and NVIDIA cards give slightly
+  different colours for the same seed, and the overlap blend hides most of it.
+- **The automatic checks catch lazy or broken uploads**, not a determined cheater who paints with
+  a different model. The spot checks and a look at the progress page cover the rest.
+- **Licence of the LoRA.** It is Apache 2.0, but its model card calls it a research experiment,
+  trained on paintings of Google 3D-tile renders. Ask its author before running this publicly, or
+  switch to his FastCello LoRA once it's published and its terms are clear.
+
+## Credits
+
+3D city model © IPR Praha (open data, CC BY 4.0). Image model FLUX.2 klein 4B by Black Forest Labs
+(Apache 2.0). Pixel-map LoRA `handful/mndf-pixel-flux2-klein-4b` and the overall method by
+Marcelo Eduardo.

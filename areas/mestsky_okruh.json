@@ -1,0 +1,9 @@
+{
+  "name": "Inside the Městský okruh (approximate)",
+  "note": "Hand-traced from about a dozen points along the ring, including the planned but unbuilt Pelc-Tyrolka – Balabenka – Štěrboholy section. Good to roughly ±10 km². Edit the points to change the painted area.",
+  "lat_lon": [
+    [50.085, 14.375], [50.097, 14.398], [50.110, 14.427], [50.115, 14.455],
+    [50.105, 14.490], [50.085, 14.505], [50.068, 14.500], [50.045, 14.480],
+    [50.038, 14.410], [50.040, 14.405], [50.060, 14.390], [50.070, 14.395]
+  ]
+}

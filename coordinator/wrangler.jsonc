@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pixel-praha",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-10-01",
+  "d1_databases": [
+    // database_id is filled in when the real D1 database is created (wrangler d1 create pixel-praha)
+    { "binding": "DB", "database_name": "pixel-praha", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "pixel-praha" }],
+  "vars": {
+    // seconds a volunteer has to finish a frame before it goes back in the pool
+    "LEASE_SECONDS": "900",
+    // share of claims that repaint an already accepted frame, to check volunteers
+    "CHECK_RATE": "0.05",
+    // the client must run exactly this painting setup
+    "PIPELINE": "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8",
+    "STEPS": "4",
+    "GUIDANCE": "1.0",
+    "SEED": "0"
+  }
+  // ADMIN_TOKEN is a secret: .dev.vars locally, `wrangler secret put ADMIN_TOKEN` when deployed
+}

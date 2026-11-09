@@ -1,0 +1,12 @@
+[project]
+name = "pixel-praha"
+version = "0.1.0"
+description = "Distributed isometric pixel-art map of Prague: planning, rendering and checking tools"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy",
+    "pillow",
+    "pyproj",
+    "requests",
+    "shapely",
+]

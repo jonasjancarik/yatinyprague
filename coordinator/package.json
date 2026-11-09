@@ -1,0 +1,15 @@
+{
+  "name": "pixel-praha-coordinator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 0.0.0.0 --port 8787",
+    "db:local": "wrangler d1 execute pixel-praha --local --file schema.sql",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261109.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.159.0"
+  }
+}

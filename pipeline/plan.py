@@ -1,0 +1,87 @@
+"""Plan the frame grid for an area and work out which IPR mesh sheets each frame needs.
+
+uv run pipeline/plan.py areas/mestsky_okruh.json
+  -> plan/frames.json  (every frame: id, i, j, the sheets it needs)
+  -> plan/sheets.json  (every needed sheet: name, download link, size, outline)
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import requests
+from pyproj import Transformer
+from shapely.geometry import MultiPoint, Polygon, box, shape
+
+sys.path.insert(0, str(Path(__file__).parent))
+from camera import ROOT, Camera, frame_id  # noqa: E402
+
+SHEETS_URL = ("https://services5.arcgis.com/SBTXIEUGWbqzUecw/arcgis/rest/services/"
+              "3D_mesh_klad/FeatureServer/0/query")
+
+
+def fetch_sheets(bounds) -> list[dict]:
+    x0, y0, x1, y1 = bounds
+    params = dict(geometry=f"{x0},{y0},{x1},{y1}", geometryType="esriGeometryEnvelope", inSR=5514,
+                  spatialRel="esriSpatialRelIntersects", outSR=5514, returnGeometry="true", f="json",
+                  outFields="CML,file_name,file_size_MB,direct_download_url", resultRecordCount=2000)
+    feats = requests.get(SHEETS_URL, params=params, timeout=60).json()["features"]
+    out = []
+    for f in feats:
+        a = f["attributes"]
+        out.append(dict(name=a["CML"], file=a["file_name"], size_mb=round(a["file_size_MB"], 1),
+                        url=a["direct_download_url"], ring=f["geometry"]["rings"][0]))
+    return out
+
+
+def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
+    cam = Camera.load()
+    if z_range:
+        from dataclasses import replace
+        cam = replace(cam, z_range=tuple(z_range))
+    area = json.loads(Path(area_path).read_text())
+    to_krovak = Transformer.from_crs(4326, 5514, always_xy=True)
+    ground = Polygon([to_krovak.transform(lon, lat) for lat, lon in area["lat_lon"]])
+
+    # the area as it appears on screen, at a typical ground height
+    z_mid = 200.0
+    scr = Polygon(cam.to_screen([(x, y, z_mid) for x, y in ground.exterior.coords]))
+    u0, v0, u1, v1 = scr.bounds
+    s = cam.step_m
+    frames = []
+    for j in range(int(-v1 // s) - 1, int(-v0 // s) + 2):
+        for i in range(int(u0 // s) - 1, int(u1 // s) + 2):
+            if box(*cam.frame_rect(i, j, owned=True)).intersects(scr):
+                frames.append((i, j))
+
+    footprints = {(i, j): MultiPoint(cam.frame_footprint(i, j)).convex_hull for i, j in frames}
+    allfp = MultiPoint([p for fp in footprints.values() for p in fp.exterior.coords])
+    sheets = fetch_sheets(allfp.bounds)
+    sheet_polys = {sh["name"]: Polygon(sh["ring"]) for sh in sheets}
+
+    out_frames, used = [], set()
+    for (i, j), fp in footprints.items():
+        need = sorted(n for n, p in sheet_polys.items() if p.intersects(fp))
+        used.update(need)
+        out_frames.append(dict(id=frame_id(i, j), i=i, j=j, sheets=need))
+    out_frames.sort(key=lambda f: (f["j"], f["i"]))
+
+    plan = ROOT / "plan"; plan.mkdir(exist_ok=True)
+    (plan / out_name).write_text(json.dumps(dict(area=area["name"], frames=out_frames), indent=1))
+    used_sheets = [sh for sh in sheets if sh["name"] in used]
+    (plan / "sheets.json").write_text(json.dumps(used_sheets, indent=1))
+    gb = sum(sh["size_mb"] for sh in used_sheets) / 1024
+    print(f"{area['name']}: {ground.area/1e6:.1f} km², {len(out_frames)} frames, "
+          f"{len(used_sheets)} mesh sheets ({gb:.0f} GB to download)")
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("area", nargs="?", default=str(ROOT / "areas/mestsky_okruh.json"))
+    ap.add_argument("--z-range", nargs=2, type=float, metavar=("LOW", "HIGH"),
+                    help="lowest/highest point that can show up in a frame (default from project.json)")
+    ap.add_argument("--out", default="frames.json")
+    a = ap.parse_args()
+    main(a.area, a.z_range, a.out)
