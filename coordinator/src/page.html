@@ -267,6 +267,7 @@ const TEXT = {
     newsPlaceholder: "you@example.com", newsButton: "Sign me up",
     newsConsent: 'First we\'ll send you an email to confirm the address. Every email has a link to unsubscribe. <a href="/privacy?lang=en">How we handle your address</a>',
     newsVerify: "We couldn't check that you're not a robot. Please reload the page and try again.",
+    newsTick: "Please tick the box to show you're not a robot, then press Sign me up again.",
     privacy: "Privacy",
     ago: (s) => s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + " min ago" : s < 86400 ? Math.floor(s / 3600) + " h ago" : Math.floor(s / 86400) + " days ago",
     days: (d) => num(d) + " " + plural(d, ["day", "days"]),
@@ -323,6 +324,7 @@ const TEXT = {
     newsPlaceholder: "vas@email.cz", newsButton: "Přihlásit se",
     newsConsent: 'Nejdřív vám pošleme e-mail, kterým adresu potvrdíte. V každém e-mailu najdete odkaz na odhlášení. <a href="/privacy?lang=cs">Jak s vaší adresou zacházíme</a>',
     newsVerify: "Nepodařilo se ověřit, že nejste robot. Načtěte prosím stránku znovu a zkuste to ještě jednou.",
+    newsTick: "Zaškrtněte prosím políčko, že nejste robot, a pak znovu stiskněte Přihlásit se.",
     privacy: "Ochrana osobních údajů",
     ago: (s) => {
       if (s < 60) return "právě teď";
@@ -393,8 +395,9 @@ function loadTurnstile(sitekey) {
   });
   return tsLoad;
 }
+// Wait for the invisible check. Stop early if Turnstile shows its checkbox instead.
 async function turnstileToken() {
-  for (let k = 0; k < 100 && !tsToken; k++) await new Promise((r) => setTimeout(r, 200));
+  for (let k = 0; k < 300 && !tsToken && !$("turnstile").offsetHeight; k++) await new Promise((r) => setTimeout(r, 200));
   return tsToken;
 }
 fetch("/api/newsletter").then((r) => r.json()).then((c) => {
@@ -409,7 +412,7 @@ fetch("/api/newsletter").then((r) => r.json()).then((c) => {
     try {
       await loadTurnstile(c.turnstile_sitekey);
       const token = await turnstileToken();
-      if (!token) { msg.className = "msg bad"; msg.textContent = T.newsVerify; return; }
+      if (!token) { msg.className = "msg bad"; msg.textContent = $("turnstile").offsetHeight ? T.newsTick : T.newsVerify; return; }
       const r = await fetch("/api/newsletter", { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: $("newsemail").value, lang: LANG, website: $("newsweb").value, turnstile: token }) });
       const d = await r.json();
@@ -419,7 +422,7 @@ fetch("/api/newsletter").then((r) => r.json()).then((c) => {
     } catch (err) {
       msg.className = "msg bad"; msg.textContent = T.newsVerify;
     } finally {
-      tsToken = null; if (tsWidget !== null) turnstile.reset(tsWidget);
+      if (tsToken) { tsToken = null; turnstile.reset(tsWidget); }
       if (btn) btn.disabled = false;
     }
   });
