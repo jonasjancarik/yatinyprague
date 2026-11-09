@@ -47,12 +47,15 @@ You need an Apple Silicon Mac with 32 GB or more (16 GB is untested), or an NVID
 12 GB or more, plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk.
 
 ```bash
-uv run https://pixel-praha.jonas-jancarik.workers.dev/paint_client.py --name "Your name"
+uv run https://pixel-praha.jonas-jancarik.workers.dev/paint_client.py
 ```
 
-The coordinator serves the client with its own address already filled in. The first run signs
-you up under that name (leave `--name` out for a random one, such as "Zlatý Vodník 47") and saves
-your key in `~/.config/pixel-praha/keys.json`, so later runs need no options. To paint under one
+The coordinator serves the client with its own address already filled in. On the first run it
+asks for the name to show on the leaderboard (press Enter for a random one, such as "Zlatý Vodník
+47"), signs you up and saves your key in `~/.config/pixel-praha/keys.json`, so later runs ask
+nothing. Scripts and AI assistants, which can't answer the question, pass `--name "…"` instead;
+without a terminal and without `--name` you get a random name. The website also has a ready-made
+prompt for setting it up with Claude Code, Codex or a similar assistant. To paint under one
 name on several computers, get a key on the website, or copy the one printed at sign-up, and pass
 `--token <key>` everywhere.
 

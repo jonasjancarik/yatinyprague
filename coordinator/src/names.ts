@@ -17,6 +17,8 @@ export function randomName(): string {
 /** Tidy a chosen name, or explain what's wrong with it. */
 export function cleanName(raw: string): { name?: string; problem?: string } {
   const name = raw.normalize("NFC").replace(/\s+/g, " ").trim();
+  if (/^your name$/i.test(name))
+    return { problem: "Put your own name in place of \"Your name\", or leave it out to get a random one." };
   if (name.length < 2) return { problem: "Pick a name with at least 2 characters." };
   if (name.length > 32) return { problem: "Pick a name with at most 32 characters." };
   if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(name))

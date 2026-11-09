@@ -60,6 +60,11 @@
   form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   input { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 220px; flex: 1; max-width: 320px; }
   .note { color: var(--muted); font-size: 13px; }
+  .cmd code.wrap { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; max-height: 320px; overflow-y: auto; }
+  .cmd button { align-self: flex-start; }
+  details.agent { margin: 14px 0 4px; }
+  details.agent summary { cursor: pointer; font-weight: 600; }
+  details.agent p { margin: 8px 0 0; }
   .msg { margin-top: 10px; font-size: 14px; }
   .msg.bad { color: var(--accent); }
   dialog { border: 0; border-radius: 14px; padding: 0; background: var(--card); color: var(--ink); max-width: min(92vw, 820px); }
@@ -118,10 +123,16 @@
     <ol>
       <li>You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</li>
       <li>Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</li>
-      <li>Run this in a terminal and leave it running. Put your name in, or leave it out to get a random one.</li>
+      <li>Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.</li>
     </ol>
     <div class="cmd"><code id="cmd"></code><button class="ghost" data-copy="cmd">Copy</button></div>
     <p class="note">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
+
+    <details class="agent">
+      <summary>Prefer to let an AI assistant set it up?</summary>
+      <p class="note">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.</p>
+      <div class="cmd"><code id="agentprompt" class="wrap"></code><button class="ghost" data-copy="agentprompt">Copy</button></div>
+    </details>
 
     <h2 style="margin-top:20px">Painting on several computers?</h2>
     <p class="note" style="margin:0">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
@@ -159,8 +170,19 @@ function duration(hours) {
 }
 
 // ---- command and registration
-function setCommand(extra) { $("cmd").textContent = "uv run " + clientUrl + " " + extra; }
-setCommand('--name "Your name"');
+$("cmd").textContent = "uv run " + clientUrl;
+$("agentprompt").textContent = [
+  "Help me lend this computer to Pixel Praha, a volunteer project that paints a pixel-art map of Prague, one frame at a time (" + origin + "). Please:",
+  "",
+  "1. Check that this computer can do it: an Apple Silicon Mac with at least 32 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. If it can't, tell me why and stop.",
+  "2. Read the painting script at " + clientUrl + " and tell me in a few sentences what it does.",
+  "3. Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
+  "4. Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one.",
+  "5. Start the painter as a background process, because it keeps running until it's stopped:",
+  "   uv run " + clientUrl + ' --name "<my name>"',
+  "   Leave out --name for a random name. The first start downloads about 7.5 GB of model files.",
+  "6. Watch its output until it reports the first painted frame. Then tell me how long that frame took, how to stop the painter, and how to start it again later. The same command works again, and it remembers my name.",
+].join("\n");
 document.addEventListener("click", (e) => {
   const id = e.target.dataset && e.target.dataset.copy;
   if (!id) return;

@@ -103,9 +103,20 @@ def get_token(server: str, a) -> str:
             log(f"this computer already paints as {saved['name']}; ignoring --name "
                 "(add --forget-key to sign up again under a new name)")
         return saved["token"]
-    r = Server(server, "").request("POST", "/api/register", json={"name": a.name or ""})
-    if r.status_code != 200:
-        sys.exit(f"Couldn't sign you up: {r.json().get('error', r.status_code)}")
+    asking = a.name is None and sys.stdin.isatty()
+    if asking:
+        print("\nWelcome to Pixel Praha! Your name appears on the map's leaderboard next to the frames you paint.")
+    name = a.name
+    while True:
+        if asking:
+            name = input("Pick a name (or press Enter for a random one): ").strip()
+        r = Server(server, "").request("POST", "/api/register", json={"name": name or ""})
+        if r.status_code == 200:
+            break
+        problem = r.json().get("error", r.status_code)
+        if not asking or r.status_code == 429:
+            sys.exit(f"Couldn't sign you up: {problem}")
+        print(problem)
     d = r.json()
     save_key(server, d["name"], d["token"])
     log(f"signed up as {d['name']}; your key is saved in {KEYS}")
@@ -153,7 +164,8 @@ def export_prompt_embeds(out: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Paint frames for the Pixel Praha map.")
     ap.add_argument("--server", default=os.environ.get("PIXEL_PRAHA_URL") or DEFAULT_SERVER)
-    ap.add_argument("--name", help="the name shown on the map's leaderboard (first run only; default: a random one)")
+    ap.add_argument("--name", help="the name shown on the map's leaderboard (first run only; asked for if left out, "
+                         "or a random one when not run from a terminal)")
     ap.add_argument("--token", default=os.environ.get("PIXEL_PRAHA_TOKEN"), help="an existing key, e.g. from the website")
     ap.add_argument("--forget-key", action="store_true", help="sign up again instead of using the saved key")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = keep going)")
