@@ -81,6 +81,11 @@
   .about { margin-top: 16px; }
   .about p { margin: 0 0 10px; max-width: 75ch; }
   .about .credits { margin: 14px 0 0; max-width: none; }
+  .news { margin-top: 16px; }
+  .news p { max-width: 75ch; }
+  .news input[type=email] { max-width: 360px; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+  #turnstile:not(:empty) { margin-top: 10px; }
   footer { margin-top: 32px; color: var(--muted); font-size: 13px; }
   @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } .cols { grid-template-columns: 1fr; } }
 </style>
@@ -160,6 +165,19 @@
     <div class="msg" id="regmsg"></div>
   </section>
 
+  <section class="card news" id="news" hidden>
+    <h2 data-t="newsTitle">News by email</h2>
+    <p class="note" style="margin:0" data-t="newsNote">An occasional email when another part of Prague is finished or when the project needs more painters. A few emails a year, nothing else.</p>
+    <form id="newsform">
+      <input id="newsemail" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" data-tp="newsPlaceholder">
+      <input id="newsweb" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button type="submit" data-t="newsButton">Sign me up</button>
+    </form>
+    <div id="turnstile"></div>
+    <div class="msg" id="newsmsg"></div>
+    <p class="note" style="margin:10px 0 0" data-h="newsConsent"></p>
+  </section>
+
   <section class="card about" id="about">
     <h2 data-t="aboutTitle">About the project</h2>
     <p data-t="about1">Pixel Praha turns a real 3D model of Prague into an isometric pixel-art map in the style of a cosy city-building game. Every building, street and tree stays where it really is.</p>
@@ -167,6 +185,7 @@
     <p data-h="about3">The idea and the painting style come from Marcelo Eduardo's <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, a pixel-art map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Pixel Praha uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.</p>
     <p class="note credits" data-h="credits">3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)</p>
   </section>
+  <footer><a id="privacylink" href="/privacy" data-t="privacy">Privacy</a></footer>
 </main>
 
 <dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><span><a id="dlgmap" href="/map" data-t="dlgMap">See it on the map</a> <button class="ghost" id="dlgclose" data-t="close">Close</button></span></div></dialog>
@@ -219,13 +238,14 @@ const TEXT = {
     joinNote: "The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.",
     agentSummary: "Prefer to let an AI assistant set it up?",
     agentNote: "Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.",
-    agent: () => [
+    agent: (news) => [
       "Help me lend this computer to Pixel Praha, a volunteer project that paints a pixel-art map of Prague, one frame at a time (" + origin + "). Please:",
       "",
       "1. Check that this computer can do it: an Apple Silicon Mac with at least 32 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. If it can't, tell me why and stop.",
       "2. Read the painting script at " + clientUrl + " and tell me in a few sentences what it does.",
       "3. Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
-      "4. Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one.",
+      "4. Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one." +
+        (news ? " Also ask whether I'd like occasional email updates about the map; if I give you an address, add --newsletter \"<my email>\" to the command below." : ""),
       "5. Start the painter as a background process, because it keeps running until it's stopped:",
       "   uv run " + clientUrl + ' --name "<my name>"',
       "   Leave out --name for a random name. The first start downloads about 7.5 GB of model files.",
@@ -242,6 +262,12 @@ const TEXT = {
     credits: '3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)',
     dlgCap: (id, who) => "Frame " + id + " · painted by " + (who || "someone"),
     dlgMap: "See it on the map", close: "Close",
+    newsTitle: "News by email",
+    newsNote: "An occasional email when another part of Prague is finished or when the project needs more painters. A few emails a year, nothing else.",
+    newsPlaceholder: "you@example.com", newsButton: "Sign me up",
+    newsConsent: 'First we\'ll send you an email to confirm the address. Every email has a link to unsubscribe. <a href="/privacy?lang=en">How we handle your address</a>',
+    newsVerify: "We couldn't check that you're not a robot. Please reload the page and try again.",
+    privacy: "Privacy",
     ago: (s) => s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + " min ago" : s < 86400 ? Math.floor(s / 3600) + " h ago" : Math.floor(s / 86400) + " days ago",
     days: (d) => num(d) + " " + plural(d, ["day", "days"]),
   },
@@ -268,13 +294,14 @@ const TEXT = {
     joinNote: "První spuštění stáhne asi 7,5 GB souborů s modelem. Potom zabere každé políčko jednu až tři minuty. Skončit můžete kdykoli klávesami Ctrl+C; počítač si vás zapamatuje.",
     agentSummary: "Chcete, aby to za vás nastavil AI asistent?",
     agentNote: "Vložte tento text do programovacího asistenta, který umí spouštět příkazy na vašem počítači, třeba Claude Code nebo Codex. Nejdřív zkontroluje váš počítač, zeptá se na jméno a před každou instalací se zeptá na souhlas.",
-    agent: () => [
+    agent: (news) => [
       "Pomoz mi zapojit tento počítač do Pixel Praha, dobrovolnického projektu, který políčko po políčku maluje pixelartovou mapu Prahy (" + origin + "). Prosím:",
       "",
       "1. Ověř, že to tento počítač zvládne: Mac s čipem Apple Silicon a alespoň 32 GB paměti, nebo grafická karta NVIDIA s alespoň 12 GB videopaměti, a k tomu alespoň 10 GB volného místa na disku. Pokud ne, řekni mi proč a skonči.",
       "2. Přečti si malovací skript na " + clientUrl + " a v několika větách mi popiš, co dělá.",
       "3. Zjisti, jestli je nainstalované uv (uv --version). Pokud není, ukaž mi oficiální instalační příkaz z https://docs.astral.sh/uv/getting-started/installation/ a spusť ho až po mém souhlasu.",
-      "4. Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno.",
+      "4. Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno." +
+        (news ? " Zeptej se mě taky, jestli chci občas dostávat novinky o mapě e-mailem; pokud ti adresu dám, přidej k příkazu níže --newsletter \"<můj e-mail>\"." : ""),
       "5. Spusť malování jako proces na pozadí, protože běží, dokud ho někdo nezastaví:",
       "   uv run " + clientUrl + ' --name "<moje jméno>"',
       "   Pro náhodné jméno vynech --name. První spuštění stáhne asi 7,5 GB souborů s modelem.",
@@ -291,6 +318,12 @@ const TEXT = {
     credits: '3D model města: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Obrazový model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> od Black Forest Labs (Apache 2.0) · Pixelartový LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> od Marcela Eduarda · Hranice města: přispěvatelé OpenStreetMap (ODbL)',
     dlgCap: (id, who) => "Políčko " + id + " · malíř: " + (who || "neznámý"),
     dlgMap: "Ukázat na mapě", close: "Zavřít",
+    newsTitle: "Novinky e-mailem",
+    newsNote: "Občas vám napíšeme, když bude hotová další část Prahy nebo když bude projekt potřebovat víc malířů. Pár e-mailů za rok, nic jiného.",
+    newsPlaceholder: "vas@email.cz", newsButton: "Přihlásit se",
+    newsConsent: 'Nejdřív vám pošleme e-mail, kterým adresu potvrdíte. V každém e-mailu najdete odkaz na odhlášení. <a href="/privacy?lang=cs">Jak s vaší adresou zacházíme</a>',
+    newsVerify: "Nepodařilo se ověřit, že nejste robot. Načtěte prosím stránku znovu a zkuste to ještě jednou.",
+    privacy: "Ochrana osobních údajů",
     ago: (s) => {
       if (s < 60) return "právě teď";
       if (s < 3600) return "před " + Math.floor(s / 60) + " min";
@@ -311,6 +344,7 @@ const other = LANG === "cs" ? "en" : "cs";
 $("langswitch").href = "?lang=" + other;
 $("langswitch").lang = other;
 $("langswitch").textContent = other === "cs" ? "Česky" : "English";
+$("privacylink").href = "/privacy?lang=" + LANG;
 document.querySelectorAll("a.maplink").forEach((a) => (a.href = "/map?lang=" + LANG));
 
 function ago(t) { return T.ago(Math.max(1, Math.floor(Date.now() / 1000 - t))); }
@@ -340,6 +374,56 @@ $("reg").addEventListener("submit", async (e) => {
     '<div class="cmd"><code id="cmdkey"></code><button class="ghost" data-copy="cmdkey">' + esc(T.copy) + '</button></div>';
   $("cmdkey").textContent = "uv run " + clientUrl + " --token " + d.token;
 });
+
+// ---- email updates (shown only once the server has them switched on)
+let tsLoad = null, tsWidget = null, tsToken = null;
+function loadTurnstile(sitekey) {
+  tsLoad = tsLoad || new Promise((resolve, reject) => {
+    window.onTurnstileLoad = () => {
+      tsWidget = turnstile.render("#turnstile", {
+        sitekey, action: "newsletter", appearance: "interaction-only", language: LANG,
+        callback: (t) => (tsToken = t), "expired-callback": () => (tsToken = null), "error-callback": () => (tsToken = null),
+      });
+      resolve();
+    };
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit";
+    s.async = true; s.onerror = reject;
+    document.head.appendChild(s);
+  });
+  return tsLoad;
+}
+async function turnstileToken() {
+  for (let k = 0; k < 100 && !tsToken; k++) await new Promise((r) => setTimeout(r, 200));
+  return tsToken;
+}
+fetch("/api/newsletter").then((r) => r.json()).then((c) => {
+  if (!c.enabled || !c.turnstile_sitekey) return;
+  $("news").hidden = false;
+  $("agentprompt").textContent = T.agent(true);
+  $("newsemail").addEventListener("focus", () => loadTurnstile(c.turnstile_sitekey).catch(() => {}), { once: true });
+  $("newsform").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("newsmsg"), btn = e.submitter;
+    msg.className = "msg"; msg.textContent = "…"; if (btn) btn.disabled = true;
+    try {
+      await loadTurnstile(c.turnstile_sitekey);
+      const token = await turnstileToken();
+      if (!token) { msg.className = "msg bad"; msg.textContent = T.newsVerify; return; }
+      const r = await fetch("/api/newsletter", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: $("newsemail").value, lang: LANG, website: $("newsweb").value, turnstile: token }) });
+      const d = await r.json();
+      msg.className = r.ok ? "msg" : "msg bad";
+      msg.textContent = r.ok ? d.message : d.error;
+      if (r.ok) $("newsform").reset();
+    } catch (err) {
+      msg.className = "msg bad"; msg.textContent = T.newsVerify;
+    } finally {
+      tsToken = null; if (tsWidget !== null) turnstile.reset(tsWidget);
+      if (btn) btn.disabled = false;
+    }
+  });
+}).catch(() => {});
 
 // ---- map
 const canvas = $("map"), g = canvas.getContext("2d");
