@@ -1,6 +1,8 @@
-# Pixel Praha
+# Yet Another Tiny Prague
 
-An isometric pixel-art map of Prague, painted frame by frame on volunteers' computers.
+An isometric pixel-art map of Prague, painted frame by frame on volunteers' computers. There are
+a few tiny Pragues already; this is the one anyone can help paint. Behind the scenes (repo, Worker,
+databases, config paths) it's still called `pixel-praha`.
 
 The method follows Marcelo Eduardo's [pixel LoRA experiments](https://marceloeduardo.com/pixel-lora-training.html):
 render the real 3D city from one fixed game-style camera, then have an image model repaint every
@@ -17,8 +19,9 @@ the centre in metres), volunteers always get the highest-priority frame that's r
 sheets are listed centre first. The 598 frames inside the Městský okruh
 (`areas/mestsky_okruh.json`) are the first ring to fill in.
 
-Live coordinator and progress page: <https://pixel-praha.jonas-jancarik.workers.dev>
-(Cloudflare account "Jonas.jancarik@gmail.com's Account").
+Live site: <https://yatinyprague.j11k.eu> (Cloudflare account "Jonas.jancarik@gmail.com's
+Account"). The Worker's old address, <https://pixel-praha.jonas-jancarik.workers.dev>, keeps
+working, because painting clients started from it remember that address.
 
 ## How it fits together
 
@@ -55,7 +58,7 @@ export_map.py   stitch accepted frames
   after 7 days by a nightly cron, and unsubscribing deletes the address (one-click from mail
   programs too). The website form uses Turnstile; the client can't, so it may sign up only with a
   painter's key and 5 times an hour per address. `/privacy` describes what is kept, in both
-  languages. The whole feature is hidden until `NEWSLETTER_FROM` is set (see below).
+  languages. The whole feature is hidden until its settings and the Turnstile secret are in place (see below).
 - **Claims** last 15 minutes and the client renews them while it paints. A frame whose claim runs
   out goes back into the pool.
 - **Checks.** `admin.py review` scores every painting against its 3D render without any ML model:
@@ -70,7 +73,7 @@ You need an Apple Silicon Mac with 32 GB or more (16 GB is untested), or an NVID
 12 GB or more, plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk.
 
 ```bash
-uv run https://pixel-praha.jonas-jancarik.workers.dev/paint_client.py
+uv run https://yatinyprague.j11k.eu/paint_client.py
 ```
 
 The coordinator serves the client with its own address already filled in. On the first run it
@@ -124,11 +127,10 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    in another account, run `wrangler d1 create pixel-praha` and put the returned id in
    `wrangler.jsonc`, then `wrangler r2 bucket create pixel-praha`, apply the schema as above,
    `wrangler secret put ADMIN_TOKEN` and `npm run deploy`.
-   **Switching on email updates** needs the project's own domain on Cloudflare. Then:
-   onboard it in Email Sending (sender e.g. `novinky@<domain>`), forward `pixel@<domain>` with
-   Email Routing, create a Turnstile widget for the domain, set `NEWSLETTER_FROM`,
-   `CONTACT_EMAIL`, `SITE_URL` and `TURNSTILE_SITEKEY` in `wrangler.jsonc`, run
-   `npx wrangler secret put TURNSTILE_SECRET`, and deploy. The database schema lives in
+   **Email updates** are sent from `yatinyprague@j11k.eu` (j11k.eu is onboarded in Cloudflare
+   Email Sending), with the Turnstile widget "Yet Another Tiny Prague email updates". They are on
+   only when `NEWSLETTER_FROM`, `TURNSTILE_SITEKEY` (in `wrangler.jsonc`) and the
+   `TURNSTILE_SECRET` secret (`npx wrangler secret put TURNSTILE_SECRET`) are all set. The database schema lives in
    `newsletter-migrations/` (`npm run db:news` applies it). Locally, `.dev.vars` switches it on
    with Turnstile's test keys, and emails are saved under `.wrangler/tmp/email` instead of sent.
    Sending the updates themselves isn't built yet: confirmed addresses are the rows of
