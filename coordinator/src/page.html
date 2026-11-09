@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pixel Praha</title>
-<meta name="description" content="Prague inside the Městský okruh, repainted as an isometric pixel-art map by volunteers' computers.">
+<meta name="description" content="All of Prague, repainted as an isometric pixel-art map by volunteers' computers.">
 <style>
   :root {
     --bg: #f5f2ec; --card: #fffdf9; --ink: #1f1d1a; --muted: #6d685f; --line: #e2dcd0;
@@ -79,7 +79,7 @@
 <main>
   <header>
     <h1>Pixel Praha</h1>
-    <p>Prague inside the Městský okruh, repainted as an isometric pixel-art map. Every square below is one frame of the map, painted on a volunteer's computer.</p>
+    <p>All of Prague, repainted as an isometric pixel-art map. Every square below is one frame of the map, painted on a volunteer's computer. Painting starts at Old Town Square and spreads outwards.</p>
   </header>
 
   <section class="progress">
@@ -102,7 +102,7 @@
       <span><i style="background:var(--s-submitted)"></i>Painted, waiting for a check</span>
       <span><i style="background:var(--s-pending)"></i>Ready to paint</span>
       <span><i style="background:var(--s-wait)"></i>Not rendered yet</span>
-      <span style="margin-left:auto">The top of the map faces east-northeast: Malá Strana and the Vltava are along the bottom, Žižkov is at the top, Holešovice is on the left and Pankrác on the right.</span>
+      <span style="margin-left:auto">The top of the map faces east-northeast. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.</span>
     </div>
   </section>
   <div class="tip" id="tip"></div>
@@ -211,7 +211,8 @@ function layout() {
   const i0 = Math.min(...is), j0 = Math.min(...js);
   const cols = Math.max(...is) - i0 + 1, rows = Math.max(...js) - j0 + 1;
   const width = $("mapwrap").clientWidth;
-  const cell = Math.max(10, Math.min(64, Math.floor(width / cols)));
+  // fit the whole city in the box and in about 80% of the window height
+  const cell = Math.max(4, Math.min(64, Math.floor(width / cols), Math.floor(window.innerHeight * 0.8 / rows)));
   const dpr = window.devicePixelRatio || 1;
   canvas.width = cols * cell * dpr; canvas.height = rows * cell * dpr;
   canvas.style.width = cols * cell + "px"; canvas.style.height = rows * cell + "px";

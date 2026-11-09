@@ -54,7 +54,7 @@ def call(method: str, path: str, **kw):
 
 def cmd_frames(a):
     frames = json.loads(Path(a.plan).read_text())["frames"]
-    call("POST", "/admin/frames", json=[dict(id=f["id"], i=f["i"], j=f["j"]) for f in frames])
+    call("POST", "/admin/frames", json=[dict(id=f["id"], i=f["i"], j=f["j"], priority=f.get("priority", 0)) for f in frames])
     print(f"registered {len(frames)} frames")
 
 

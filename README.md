@@ -11,7 +11,11 @@ render the real 3D city from one fixed game-style camera, then have an image mod
 - **Painting is spread across many machines.** Each frame is painted on its own, and neighbours
   are blended over their 256 px overlap afterwards, so frames can be painted in any order by anyone.
 
-The first target is Prague inside the Městský okruh: about 55 km², 598 frames.
+The target is all of Prague, inside its administrative border: 496 km² and 5,158 frames. Painting
+starts at Old Town Square and spreads outwards. Each frame has a priority (minus its distance from
+the centre in metres), volunteers always get the highest-priority frame that's ready, and the mesh
+sheets are listed centre first. The 598 frames inside the Městský okruh
+(`areas/mestsky_okruh.json`) are the first ring to fill in.
 
 Live coordinator and progress page: <https://pixel-praha.jonas-jancarik.workers.dev>
 (Cloudflare account "Jonas.jancarik@gmail.com's Account").
@@ -70,10 +74,12 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
 
 1. **Plan the frames** for an area (edit `areas/*.json` to change it):
    ```bash
-   uv run pipeline/plan.py areas/mestsky_okruh.json
+   uv run pipeline/plan.py areas/praha.json
    ```
    This writes `plan/frames.json` and `plan/sheets.json`. The sheets file lists the IPR mesh
-   sheets the area needs, with download links: 71 sheets, about 89 GB for the ring area.
+   sheets the area needs, with download links, in the order to download them (centre first):
+   504 sheets, about 545 GB for the whole city. Prague's outline in `areas/praha.json` comes
+   from OpenStreetMap; an area file can set its own `centre_lat_lon`.
 2. **Download and prepare mesh sheets.** IPR's SharePoint links need a browser, so download each
    `ML-xx-yy.zip` by hand and then run:
    ```bash
@@ -127,9 +133,9 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
 
 ## Known gaps
 
-- **The ring outline is hand-traced**, including the unbuilt north-east section. It's accurate to
-  roughly ±10 km².
-- **Mesh downloads are manual**, about 71 browser downloads for the ring area.
+- **Mesh downloads are manual**: 504 browser downloads (545 GB) for the whole city, though only
+  about 800 MB per sheet stays on disk after preparing it. This, not painting, is what limits how
+  fast the map can grow.
 - **Frames near very tall things** (Žižkov TV tower, Petřín hill) need extra neighbouring sheets.
   The planner allows for heights up to 480 m, which is why most frames list 2–4 sheets.
 - **The painting is not bit-identical across machines.** Macs and NVIDIA cards give slightly

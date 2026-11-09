@@ -1,7 +1,7 @@
 """Plan the frame grid for an area and work out which IPR mesh sheets each frame needs.
 
-uv run pipeline/plan.py areas/mestsky_okruh.json
-  -> plan/frames.json  (every frame: id, i, j, the sheets it needs)
+uv run pipeline/plan.py areas/praha.json
+  -> plan/frames.json  (every frame: id, i, j, priority, the sheets it needs)
   -> plan/sheets.json  (every needed sheet: name, download link, size, outline)
 """
 from __future__ import annotations
@@ -12,13 +12,14 @@ from pathlib import Path
 
 import requests
 from pyproj import Transformer
-from shapely.geometry import MultiPoint, Polygon, box, shape
+from shapely.geometry import MultiPoint, Point, Polygon, box, shape
 
 sys.path.insert(0, str(Path(__file__).parent))
 from camera import ROOT, Camera, frame_id  # noqa: E402
 
 SHEETS_URL = ("https://services5.arcgis.com/SBTXIEUGWbqzUecw/arcgis/rest/services/"
               "3D_mesh_klad/FeatureServer/0/query")
+OLD_TOWN_SQUARE = (50.0870, 14.4208)  # where painting starts unless the area names its own centre
 
 
 def fetch_sheets(bounds) -> list[dict]:
@@ -26,7 +27,10 @@ def fetch_sheets(bounds) -> list[dict]:
     params = dict(geometry=f"{x0},{y0},{x1},{y1}", geometryType="esriGeometryEnvelope", inSR=5514,
                   spatialRel="esriSpatialRelIntersects", outSR=5514, returnGeometry="true", f="json",
                   outFields="CML,file_name,file_size_MB,direct_download_url", resultRecordCount=2000)
-    feats = requests.get(SHEETS_URL, params=params, timeout=60).json()["features"]
+    d = requests.get(SHEETS_URL, params=params, timeout=60).json()
+    if d.get("exceededTransferLimit"):
+        sys.exit("The sheet index returned only part of the sheets; page through it before planning this area.")
+    feats = d["features"]
     out = []
     for f in feats:
         a = f["attributes"]
@@ -60,16 +64,27 @@ def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
     sheets = fetch_sheets(allfp.bounds)
     sheet_polys = {sh["name"]: Polygon(sh["ring"]) for sh in sheets}
 
+    # Volunteers get frames nearest the centre first: priority is minus the distance in metres
+    # from the frame's middle (on the ground) to the area's centre, so higher means sooner.
+    clat, clon = area.get("centre_lat_lon", OLD_TOWN_SQUARE)
+    centre = Point(to_krovak.transform(clon, clat))
+
     out_frames, used = [], set()
     for (i, j), fp in footprints.items():
         need = sorted(n for n, p in sheet_polys.items() if p.intersects(fp))
         used.update(need)
-        out_frames.append(dict(id=frame_id(i, j), i=i, j=j, sheets=need))
-    out_frames.sort(key=lambda f: (f["j"], f["i"]))
+        mid = Point(cam.to_ground(cam.frame_center(i, j), z_mid)[0, :2])
+        out_frames.append(dict(id=frame_id(i, j), i=i, j=j, priority=-round(mid.distance(centre)), sheets=need))
+    out_frames.sort(key=lambda f: -f["priority"])
 
     plan = ROOT / "plan"; plan.mkdir(exist_ok=True)
     (plan / out_name).write_text(json.dumps(dict(area=area["name"], frames=out_frames), indent=1))
-    used_sheets = [sh for sh in sheets if sh["name"] in used]
+    # download order: sheets needed by the most central frames first
+    first_need = {}
+    for f in out_frames:
+        for n in f["sheets"]:
+            first_need.setdefault(n, len(first_need))
+    used_sheets = sorted((sh for sh in sheets if sh["name"] in used), key=lambda sh: first_need[sh["name"]])
     (plan / "sheets.json").write_text(json.dumps(used_sheets, indent=1))
     gb = sum(sh["size_mb"] for sh in used_sheets) / 1024
     print(f"{area['name']}: {ground.area/1e6:.1f} km², {len(out_frames)} frames, "
@@ -79,7 +94,7 @@ def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("area", nargs="?", default=str(ROOT / "areas/mestsky_okruh.json"))
+    ap.add_argument("area", nargs="?", default=str(ROOT / "areas/praha.json"))
     ap.add_argument("--z-range", nargs=2, type=float, metavar=("LOW", "HIGH"),
                     help="lowest/highest point that can show up in a frame (default from project.json)")
     ap.add_argument("--out", default="frames.json")
