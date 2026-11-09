@@ -59,7 +59,9 @@ def cmd_frames(a):
 
 
 def cmd_inputs(a):
-    sent_file = ROOT / "renders" / ".uploaded"
+    # one record per coordinator, so the local test server and the live one don't mix
+    server = re.sub(r"[^A-Za-z0-9.-]+", "_", URL.split("://", 1)[-1])
+    sent_file = ROOT / "renders" / f".uploaded-{server}"
     sent = set(sent_file.read_text().split()) if sent_file.exists() else set()
     n = 0
     for p in sorted((ROOT / "renders").glob("f*_*.jpg")):

@@ -13,6 +13,9 @@ render the real 3D city from one fixed game-style camera, then have an image mod
 
 The first target is Prague inside the Městský okruh: about 55 km², 598 frames.
 
+Live coordinator and progress page: <https://pixel-praha.jonas-jancarik.workers.dev>
+(Cloudflare account "Jonas.jancarik@gmail.com's Account").
+
 ## How it fits together
 
 ```
@@ -44,7 +47,7 @@ You need an Apple Silicon Mac with 32 GB or more (16 GB is untested), or an NVID
 12 GB or more, plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk.
 
 ```bash
-uv run https://<coordinator>/paint_client.py --name "Your name"
+uv run https://pixel-praha.jonas-jancarik.workers.dev/paint_client.py --name "Your name"
 ```
 
 The coordinator serves the client with its own address already filled in. The first run signs
@@ -84,12 +87,15 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```bash
    cd coordinator && npm install && npm run db:local && npm run dev
    ```
-   Put `ADMIN_TOKEN=<random>` in `coordinator/.dev.vars`. To deploy for real:
-   - `wrangler d1 create pixel-praha` and put the returned id in `wrangler.jsonc`
-   - `wrangler r2 bucket create pixel-praha`
-   - `wrangler d1 execute pixel-praha --remote --file schema.sql`
-   - `wrangler secret put ADMIN_TOKEN`
-   - `npm run deploy`
+   Put `ADMIN_TOKEN=<random>` in `coordinator/.dev.vars`.
+
+   The live coordinator is already set up: `wrangler.jsonc` names its Cloudflare account, D1
+   database and R2 bucket, and its admin token is kept in `.secrets/admin_token` (not in git).
+   After changing `coordinator/src`, publish with `npm run deploy`. A schema change also needs
+   `npx wrangler d1 execute pixel-praha --remote --file schema.sql`. To set it up from scratch
+   in another account, run `wrangler d1 create pixel-praha` and put the returned id in
+   `wrangler.jsonc`, then `wrangler r2 bucket create pixel-praha`, apply the schema as above,
+   `wrangler secret put ADMIN_TOKEN` and `npm run deploy`.
 5. **Load it up and invite people:**
    ```bash
    uv run pipeline/admin.py frames
@@ -102,7 +108,13 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    themselves up, either from the client or from the website, with a chosen or random name.
    Names are unique regardless of case, and each address can create 5 sign-ups per hour.
    `admin.py volunteer "Name"` still creates a key by hand. Admin commands talk to
-   `PIXEL_PRAHA_URL` (default `http://localhost:8787`) with `PIXEL_PRAHA_ADMIN_TOKEN`.
+   `PIXEL_PRAHA_URL` (default `http://localhost:8787`) with `PIXEL_PRAHA_ADMIN_TOKEN`; for the
+   live site:
+   ```bash
+   export PIXEL_PRAHA_URL=https://pixel-praha.jonas-jancarik.workers.dev
+   export PIXEL_PRAHA_ADMIN_TOKEN="$(cat .secrets/admin_token)"
+   ```
+   `admin.py inputs` remembers what it sent to each server in `renders/.uploaded-<server>`.
 6. **Review and export.** `review --watch` keeps checking new paintings as they arrive. It also
    makes the small map thumbnails for the website (`admin.py thumbs` rebuilds them):
    ```bash

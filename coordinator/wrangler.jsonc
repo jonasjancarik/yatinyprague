@@ -1,11 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "pixel-praha",
+  "account_id": "7756b12931ecfb3900a31049e157d706",
   "main": "src/index.ts",
   "compatibility_date": "2025-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
   "d1_databases": [
-    // database_id is filled in when the real D1 database is created (wrangler d1 create pixel-praha)
-    { "binding": "DB", "database_name": "pixel-praha", "database_id": "00000000-0000-0000-0000-000000000000" }
+    // created with: wrangler d1 create pixel-praha
+    { "binding": "DB", "database_name": "pixel-praha", "database_id": "1c059215-6047-4eca-a8f3-0ff63e221f3a" }
   ],
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "pixel-praha" }],
   "vars": {
