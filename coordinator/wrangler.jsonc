@@ -8,8 +8,18 @@
   "preview_urls": false,
   "d1_databases": [
     // created with: wrangler d1 create pixel-praha
-    { "binding": "DB", "database_name": "pixel-praha", "database_id": "1c059215-6047-4eca-a8f3-0ff63e221f3a" }
+    { "binding": "DB", "database_name": "pixel-praha", "database_id": "1c059215-6047-4eca-a8f3-0ff63e221f3a" },
+    // email addresses for updates, kept apart and in the EU:
+    // wrangler d1 create pixel-praha-newsletter --jurisdiction eu
+    {
+      "binding": "NEWS", "database_name": "pixel-praha-newsletter", "database_id": "fb4ca2f6-6a12-41a3-ab5c-56704a5fd963",
+      "migrations_dir": "newsletter-migrations"
+    }
   ],
+  // confirmation emails for updates (Cloudflare Email Sending; the sender's domain must be onboarded)
+  "send_email": [{ "name": "EMAIL" }],
+  // nightly clean-up of unconfirmed sign-ups and rate-limit records
+  "triggers": { "crons": ["17 3 * * *"] },
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "pixel-praha" }],
   "vars": {
     // seconds a volunteer has to finish a frame before it goes back in the pool
@@ -20,7 +30,13 @@
     "PIPELINE": "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8",
     "STEPS": "4",
     "GUIDANCE": "1.0",
-    "SEED": "0"
+    "SEED": "0",
+    // Email updates stay off (form hidden, client doesn't ask) while NEWSLETTER_FROM is empty.
+    // Set them once the project's own domain is on Cloudflare with Email Sending set up.
+    "NEWSLETTER_FROM": "",
+    "CONTACT_EMAIL": "",
+    "SITE_URL": "",
+    "TURNSTILE_SITEKEY": ""
   }
-  // ADMIN_TOKEN is a secret: .dev.vars locally, `wrangler secret put ADMIN_TOKEN` when deployed
+  // ADMIN_TOKEN and TURNSTILE_SECRET are secrets: .dev.vars locally, `wrangler secret put …` when deployed
 }

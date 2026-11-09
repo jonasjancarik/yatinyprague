@@ -4,8 +4,12 @@
 import PAGE from "./page.html";
 import MAP_PAGE from "./map.html";
 import { cleanName, lang, MESSAGES, randomName, type Lang } from "./names";
+import {
+  newsletterCleanup, newsletterConfig, newsletterConfirm, newsletterPage, newsletterSignup, newsletterUnsubscribe,
+  privacyPage, type NewsEnv,
+} from "./newsletter";
 
-export interface Env {
+export interface Env extends NewsEnv {
   DB: D1Database;
   BUCKET: R2Bucket;
   ADMIN_TOKEN: string;
@@ -308,6 +312,16 @@ export default {
     if (m === "GET" && p === "/api/map") return mapInfo(env);
     if (m === "GET" && (mm0 = p.match(/^\/api\/tile\/(\d+)\/(\d+)\/(\d+)$/))) return serveTile(env, mm0[1], mm0[2], mm0[3]);
     if (m === "POST" && p === "/api/register") return register(req, env);
+    if (m === "GET" && p === "/privacy") return privacyPage(req, env, url);
+    if (m === "GET" && p === "/api/newsletter") return newsletterConfig(env);
+    if (m === "POST" && p === "/api/newsletter") {
+      const v = bearer(req) ? await volunteer(req, env) : null;
+      return newsletterSignup(req, env, url, !!v && !v.blocked);
+    }
+    if (m === "GET" && p === "/newsletter/confirm") return newsletterPage(req, env, url, "confirm");
+    if (m === "GET" && p === "/newsletter/unsubscribe") return newsletterPage(req, env, url, "unsub");
+    if (m === "POST" && p === "/api/newsletter/confirm") return newsletterConfirm(req, env, url);
+    if (m === "POST" && p === "/api/newsletter/unsubscribe") return newsletterUnsubscribe(req, env, url);
     if (m === "GET" && p === "/paint_client.py") return clientScript(req, env);
     if (m === "GET" && (mm0 = p.match(/^\/api\/thumb\/([\w-]+)$/))) return serveObject(env, `thumbs/${mm0[1]}.webp`, "public, max-age=86400");
     let mm = p.match(/^\/api\/painting\/(\d+)$/);
@@ -366,5 +380,11 @@ export default {
       if (m === "GET" && p === "/api/me") return json({ name: v.name });
     }
     return err(404, "Not found");
+  },
+
+  // nightly (wrangler.jsonc triggers): forget unconfirmed sign-ups and old rate-limit records
+  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    await env.DB.prepare("DELETE FROM registrations WHERE created < ?").bind(now() - 86400).run();
+    await newsletterCleanup(env);
   },
 } satisfies ExportedHandler<Env>;
