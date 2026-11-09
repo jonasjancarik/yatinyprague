@@ -149,6 +149,8 @@ def cmd_tiles(a):
 
 
 def cmd_review(a):
+    if a.watch:
+        print(f"watching {URL} for new paintings", flush=True)
     while True:
         n = review_once()
         if not a.watch:

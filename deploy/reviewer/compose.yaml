@@ -6,6 +6,7 @@
 #   docker compose run --rm reviewer python pipeline/admin.py tiles   # once, on a new machine
 #
 # .env and data/ (cached paintings and map tiles) stay on the server and are not in git.
+name: pixel-praha
 services:
   reviewer:
     build:
