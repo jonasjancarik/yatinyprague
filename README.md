@@ -1,8 +1,10 @@
 # Yet Another Tiny Prague
 
 An isometric pixel-art map of Prague, painted frame by frame on volunteers' computers. There are
-a few tiny Pragues already; this is the one anyone can help paint. Behind the scenes (repo, Worker,
-databases, config paths) it's still called `pixel-praha`.
+a few tiny Pragues already; this is the one anyone can help paint. The repo, folder and reviewer
+are called `yatinyprague`. The Cloudflare Worker, its databases and storage bucket, the
+volunteers' `~/.config/pixel-praha` keys and the `PIXEL_PRAHA_*` settings keep the older name
+`pixel-praha`, so existing painters and the live data keep working.
 
 The method follows Marcelo Eduardo's [pixel LoRA experiments](https://marceloeduardo.com/pixel-lora-training.html):
 render the real 3D city from one fixed game-style camera, then have an image model repaint every
@@ -163,13 +165,15 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    uv run pipeline/admin.py review --watch
    uv run pipeline/export_map.py out/map.png
    ```
-   **For the live site, the reviewer runs on mbxp** as the Compose project `pixel-praha`, from a
-   checkout in `~/deployments/pixel-praha` (`deploy/reviewer/`). Its `.env` (site address and
+   **For the live site, the reviewer runs on mbxp** as the Compose project `yatinyprague`, from a
+   checkout in `~/deployments/yatinyprague` (`deploy/reviewer/`). Its `.env` (site address and
    admin token) and `data/` (cached paintings and tiles) exist only on the server. Don't run a
    second live reviewer elsewhere: its tile cache would be missing the server's tiles.
+   Its `.env` keeps the workers.dev address on purpose: the cache folder
+   (`data/map/<server>`) is named after it, so switching addresses would start an empty cache.
    ```bash
-   ssh mbxp 'cd ~/deployments/pixel-praha/deploy/reviewer && docker compose logs --tail 20'
-   ssh mbxp 'cd ~/deployments/pixel-praha && git pull --ff-only && cd deploy/reviewer && docker compose up -d --build'
+   ssh mbxp 'cd ~/deployments/yatinyprague/deploy/reviewer && docker compose logs --tail 20'
+   ssh mbxp 'cd ~/deployments/yatinyprague && git pull --ff-only && cd deploy/reviewer && docker compose up -d --build'
    ```
    The second command deploys changes to `pipeline/` after they are pushed to GitHub.
 
