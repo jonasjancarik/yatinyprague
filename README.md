@@ -47,6 +47,15 @@ export_map.py   stitch accepted frames
   (the block that frame owns, blended with its neighbours like `export_map.py`), then levels at
   half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
   rebuilt; the page picks them up within a minute.
+- **Email updates** are optional: a sign-up form on the website, a one-time question in the
+  painting client (Enter skips; `--newsletter you@example.com` for scripts), and a line in the
+  AI-assistant prompt. They follow the same pattern as the Mayrovka site: addresses sit in their own
+  D1 database restricted to the EU (`pixel-praha-newsletter`), nothing is sent until the owner
+  presses the button behind the link in the confirmation email, unconfirmed sign-ups are deleted
+  after 7 days by a nightly cron, and unsubscribing deletes the address (one-click from mail
+  programs too). The website form uses Turnstile; the client can't, so it may sign up only with a
+  painter's key and 5 times an hour per address. `/privacy` describes what is kept, in both
+  languages. The whole feature is hidden until `NEWSLETTER_FROM` is set (see below).
 - **Claims** last 15 minutes and the client renews them while it paints. A frame whose claim runs
   out goes back into the pool.
 - **Checks.** `admin.py review` scores every painting against its 3D render without any ML model:
@@ -115,6 +124,15 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    in another account, run `wrangler d1 create pixel-praha` and put the returned id in
    `wrangler.jsonc`, then `wrangler r2 bucket create pixel-praha`, apply the schema as above,
    `wrangler secret put ADMIN_TOKEN` and `npm run deploy`.
+   **Switching on email updates** needs the project's own domain on Cloudflare. Then:
+   onboard it in Email Sending (sender e.g. `novinky@<domain>`), forward `pixel@<domain>` with
+   Email Routing, create a Turnstile widget for the domain, set `NEWSLETTER_FROM`,
+   `CONTACT_EMAIL`, `SITE_URL` and `TURNSTILE_SITEKEY` in `wrangler.jsonc`, run
+   `npx wrangler secret put TURNSTILE_SECRET`, and deploy. The database schema lives in
+   `newsletter-migrations/` (`npm run db:news` applies it). Locally, `.dev.vars` switches it on
+   with Turnstile's test keys, and emails are saved under `.wrangler/tmp/email` instead of sent.
+   Sending the updates themselves isn't built yet: confirmed addresses are the rows of
+   `subscribers` with `confirmed` set.
 5. **Load it up and invite people:**
    ```bash
    uv run pipeline/admin.py frames
