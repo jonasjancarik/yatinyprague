@@ -3,7 +3,7 @@
 
 import PAGE from "./page.html";
 import MAP_PAGE from "./map.html";
-import { cleanName, randomName } from "./names";
+import { cleanName, lang, MESSAGES, randomName, type Lang } from "./names";
 
 export interface Env {
   DB: D1Database;
@@ -175,17 +175,17 @@ async function adminVerdict(req: Request, env: Env, resultId: number): Promise<R
 
 // ------------------------------------------------------------ public extras
 
-async function createVolunteer(env: Env, wanted: string): Promise<Response> {
+async function createVolunteer(env: Env, wanted: string, l: Lang = "en"): Promise<Response> {
   let name: string;
   if (wanted.trim()) {
-    const c = cleanName(wanted);
+    const c = cleanName(wanted, l);
     if (!c.name) return err(400, c.problem!);
     name = c.name;
   } else {
     name = randomName();
     for (let k = 0; k < 5 && (await nameTaken(env, name)); k++) name = randomName();
   }
-  if (await nameTaken(env, name)) return err(409, `Someone is already painting as "${name}". Pick another name.`);
+  if (await nameTaken(env, name)) return err(409, MESSAGES[l].taken(name));
   const token = [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
   await env.DB.prepare("INSERT INTO volunteers (name, token_hash, created) VALUES (?, ?, ?)").bind(name, await sha256(token), now()).run();
   return json({ name, token });
@@ -201,10 +201,10 @@ async function register(req: Request, env: Env): Promise<Response> {
   const t = now();
   const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM registrations WHERE ip_hash = ? AND created > ?")
     .bind(ipHash, t - 3600).first<{ n: number }>();
-  if ((recent?.n ?? 0) >= REGISTRATIONS_PER_HOUR)
-    return err(429, "Too many new painters from this address in the last hour. Try again later, or reuse the key you already have.");
-  const body = (await req.json().catch(() => ({}))) as { name?: string };
-  const res = await createVolunteer(env, typeof body.name === "string" ? body.name : "");
+  const body = (await req.json().catch(() => ({}))) as { name?: string; lang?: string };
+  const l = lang(body.lang);
+  if ((recent?.n ?? 0) >= REGISTRATIONS_PER_HOUR) return err(429, MESSAGES[l].tooMany);
+  const res = await createVolunteer(env, typeof body.name === "string" ? body.name : "", l);
   if (res.ok) await env.DB.prepare("INSERT INTO registrations (ip_hash, created) VALUES (?, ?)").bind(ipHash, t).run();
   return res;
 }

@@ -76,6 +76,11 @@
   dialog::backdrop { background: rgba(0,0,0,.6); }
   dialog img { display: block; width: min(92vw, 820px, calc(100vh - 110px)); aspect-ratio: 1; height: auto; margin: 0 auto; }
   dialog .cap { padding: 10px 16px; display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+  .toprow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .topnav { display: flex; gap: 16px; font-size: 14px; }
+  .about { margin-top: 16px; }
+  .about p { margin: 0 0 10px; max-width: 75ch; }
+  .about .credits { margin: 14px 0 0; max-width: none; }
   footer { margin-top: 32px; color: var(--muted); font-size: 13px; }
   @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } .cols { grid-template-columns: 1fr; } }
 </style>
@@ -83,79 +88,88 @@
 <body>
 <main>
   <header>
-    <h1>Pixel Praha</h1>
-    <p>All of Prague, repainted as an isometric pixel-art map. Every square below is one frame of the map, painted on a volunteer's computer. Painting starts at Old Town Square and spreads outwards.</p>
+    <div class="toprow">
+      <h1>Pixel Praha</h1>
+      <nav class="topnav"><a href="#about" data-t="navAbout">About the project</a><a id="langswitch" href="?lang=cs" lang="cs">Česky</a></nav>
+    </div>
+    <p data-t="intro">All of Prague, repainted as an isometric pixel-art map. Every square below is one frame of the map, painted on a volunteer's computer. Painting starts at Old Town Square and spreads outwards.</p>
   </header>
 
   <section class="progress">
-    <div class="row"><span class="pct" id="pct">0%</span><span class="of" id="of">Loading…</span></div>
+    <div class="row"><span class="pct" id="pct">0%</span><span class="of" id="of" data-t="loading">Loading…</span></div>
     <div class="bar"><i id="bar"></i></div>
   </section>
 
   <section class="tiles">
-    <div class="card tile"><b id="t-active">–</b><span>computers painting now</span></div>
-    <div class="card tile"><b id="t-rate">–</b><span>frames painted in the last hour</span></div>
-    <div class="card tile"><b id="t-eta">–</b><span>to finish at this pace</span></div>
-    <div class="card tile"><b id="t-hours">–</b><span>hours of computer time given</span></div>
+    <div class="card tile"><b id="t-active">–</b><span data-t="tActive">computers painting now</span></div>
+    <div class="card tile"><b id="t-rate">–</b><span data-t="tRate">frames painted in the last hour</span></div>
+    <div class="card tile"><b id="t-eta">–</b><span data-t="tEta">to finish at this pace</span></div>
+    <div class="card tile"><b id="t-hours">–</b><span data-t="tHours">hours of computer time given</span></div>
   </section>
 
   <section class="card mapcard">
     <div class="maphead">
-      <h2>Every frame of the map</h2>
-      <a class="button" href="/map">Explore the painted map</a>
+      <h2 data-t="mapTitle">Every frame of the map</h2>
+      <a class="button maplink" href="/map" data-t="mapOpen">Explore the painted map</a>
     </div>
     <div class="mapwrap" id="mapwrap"><canvas id="map"></canvas></div>
     <div class="legend">
-      <span><i style="background:var(--s-accepted)"></i>Painted (click to see it)</span>
-      <span><i style="background:var(--s-claimed)"></i>Being painted</span>
-      <span><i style="background:var(--s-submitted)"></i>Painted, waiting for a check</span>
-      <span><i style="background:var(--s-pending)"></i>Ready to paint</span>
-      <span><i style="background:var(--s-wait)"></i>Not rendered yet</span>
-      <span style="margin-left:auto">The top of the map faces east-northeast. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.</span>
+      <span><i style="background:var(--s-accepted)"></i><span data-t="lgAccepted">Painted (click to see it)</span></span>
+      <span><i style="background:var(--s-claimed)"></i><span data-t="lgClaimed">Being painted</span></span>
+      <span><i style="background:var(--s-submitted)"></i><span data-t="lgSubmitted">Painted, waiting for a check</span></span>
+      <span><i style="background:var(--s-pending)"></i><span data-t="lgPending">Ready to paint</span></span>
+      <span><i style="background:var(--s-wait)"></i><span data-t="lgWait">Not rendered yet</span></span>
+      <span style="margin-left:auto" data-t="orientation">The top of the map faces east-northeast. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.</span>
     </div>
   </section>
   <div class="tip" id="tip"></div>
 
   <section class="cols">
     <div class="card">
-      <h2>Top painters</h2>
-      <table><thead><tr><th>#</th><th>Name</th><th style="text-align:right">Frames</th><th>Last painted</th></tr></thead><tbody id="people"></tbody></table>
+      <h2 data-t="topTitle">Top painters</h2>
+      <table><thead><tr><th>#</th><th data-t="thName">Name</th><th style="text-align:right" data-t="thFrames">Frames</th><th data-t="thLast">Last painted</th></tr></thead><tbody id="people"></tbody></table>
     </div>
     <div class="card">
-      <h2>Latest frames</h2>
+      <h2 data-t="latestTitle">Latest frames</h2>
       <ul class="feed" id="feed"></ul>
     </div>
   </section>
 
   <section class="card join" id="join">
-    <h2>Help paint the map</h2>
+    <h2 data-t="joinTitle">Help paint the map</h2>
     <ol>
-      <li>You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</li>
-      <li>Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</li>
-      <li>Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.</li>
+      <li data-t="join1">You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</li>
+      <li data-h="join2">Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</li>
+      <li data-t="join3">Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.</li>
     </ol>
-    <div class="cmd"><code id="cmd"></code><button class="ghost" data-copy="cmd">Copy</button></div>
-    <p class="note">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
+    <div class="cmd"><code id="cmd"></code><button class="ghost" data-copy="cmd" data-t="copy">Copy</button></div>
+    <p class="note" data-t="joinNote">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
 
     <details class="agent">
-      <summary>Prefer to let an AI assistant set it up?</summary>
-      <p class="note">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.</p>
-      <div class="cmd"><code id="agentprompt" class="wrap"></code><button class="ghost" data-copy="agentprompt">Copy</button></div>
+      <summary data-t="agentSummary">Prefer to let an AI assistant set it up?</summary>
+      <p class="note" data-t="agentNote">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.</p>
+      <div class="cmd"><code id="agentprompt" class="wrap"></code><button class="ghost" data-copy="agentprompt" data-t="copy">Copy</button></div>
     </details>
 
-    <h2 style="margin-top:20px">Painting on several computers?</h2>
-    <p class="note" style="margin:0">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
+    <h2 style="margin-top:20px" data-t="severalTitle">Painting on several computers?</h2>
+    <p class="note" style="margin:0" data-t="severalNote">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
     <form id="reg">
-      <input id="regname" name="name" maxlength="32" placeholder="Your name (optional)" autocomplete="nickname">
-      <button type="submit">Get my key</button>
+      <input id="regname" name="name" maxlength="32" placeholder="Your name (optional)" data-tp="regPlaceholder" autocomplete="nickname">
+      <button type="submit" data-t="regButton">Get my key</button>
     </form>
     <div class="msg" id="regmsg"></div>
   </section>
 
-  <footer>3D city model © IPR Praha (CC BY 4.0). Painted with FLUX.2 klein by Black Forest Labs and Marcelo Eduardo's pixel-map LoRA.</footer>
+  <section class="card about" id="about">
+    <h2 data-t="aboutTitle">About the project</h2>
+    <p data-t="about1">Pixel Praha turns a real 3D model of Prague into an isometric pixel-art map in the style of a cosy city-building game. Every building, street and tree stays where it really is.</p>
+    <p data-t="about2">The city is rendered frame by frame from one fixed isometric camera. An open image model, FLUX.2 klein, with a pixel-art LoRA repaints each frame on a volunteer's computer. A quick automatic check compares every painting with its 3D render, and neighbouring frames are blended where they overlap.</p>
+    <p data-h="about3">The idea and the painting style come from Marcelo Eduardo's <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, a pixel-art map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Pixel Praha uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.</p>
+    <p class="note credits" data-h="credits">3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)</p>
+  </section>
 </main>
 
-<dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><span><a id="dlgmap" href="/map">See it on the map</a> <button class="ghost" id="dlgclose">Close</button></span></div></dialog>
+<dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><span><a id="dlgmap" href="/map" data-t="dlgMap">See it on the map</a> <button class="ghost" id="dlgclose" data-t="close">Close</button></span></div></dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -164,48 +178,166 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const origin = location.origin;
 const clientUrl = origin + "/paint_client.py";
 
-function ago(t) {
-  const s = Math.max(1, Math.floor(Date.now() / 1000 - t));
-  if (s < 60) return "just now";
-  if (s < 3600) return Math.floor(s / 60) + " min ago";
-  if (s < 86400) return Math.floor(s / 3600) + " h ago";
-  return Math.floor(s / 86400) + " days ago";
+// ---- language: ?lang= wins, then the last choice, then the browser's languages
+const LANGS = ["en", "cs"];
+function pickLang() {
+  const q = new URLSearchParams(location.search).get("lang");
+  if (LANGS.includes(q)) { try { localStorage.setItem("lang", q); } catch (e) {} return q; }
+  try { const s = localStorage.getItem("lang"); if (LANGS.includes(s)) return s; } catch (e) {}
+  return (navigator.languages || [navigator.language]).some((l) => /^(cs|sk)\b/i.test(l || "")) ? "cs" : "en";
 }
+const LANG = pickLang();
+const locale = LANG === "cs" ? "cs-CZ" : "en-GB";
+const num = (n, d = 0) => Number(n).toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+// Czech has three plural forms: 1 políčko, 2–4 políčka, 5+ políček
+function plural(n, forms) {
+  if (LANG !== "cs") return n === 1 ? forms[0] : forms[1];
+  return n === 1 ? forms[0] : n >= 2 && n <= 4 ? forms[1] : forms[2];
+}
+
+const TEXT = {
+  en: {
+    navAbout: "About the project",
+    intro: "All of Prague, repainted as an isometric pixel-art map. Every square below is one frame of the map, painted on a volunteer's computer. Painting starts at Old Town Square and spreads outwards.",
+    loading: "Loading…",
+    of: (a, t) => num(a) + " of " + num(t) + " frames painted",
+    tActive: "computers painting now", tRate: "frames painted in the last hour", tEta: "to finish at this pace", tHours: "hours of computer time given",
+    done: "done",
+    mapTitle: "Every frame of the map", mapOpen: "Explore the painted map",
+    lgAccepted: "Painted (click to see it)", lgClaimed: "Being painted", lgSubmitted: "Painted, waiting for a check", lgPending: "Ready to paint", lgWait: "Not rendered yet",
+    orientation: "The top of the map faces east-northeast. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.",
+    status: { waiting_input: "not rendered yet", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" },
+    by: (name) => " by " + name,
+    topTitle: "Top painters", thName: "Name", thFrames: "Frames", thLast: "Last painted",
+    latestTitle: "Latest frames",
+    nobody: "Nobody has finished a frame yet. Be the first!", noFrames: "No frames painted yet.",
+    joinTitle: "Help paint the map",
+    join1: "You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.",
+    join2: 'Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.',
+    join3: "Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.",
+    copy: "Copy", copied: "Copied",
+    joinNote: "The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.",
+    agentSummary: "Prefer to let an AI assistant set it up?",
+    agentNote: "Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.",
+    agent: () => [
+      "Help me lend this computer to Pixel Praha, a volunteer project that paints a pixel-art map of Prague, one frame at a time (" + origin + "). Please:",
+      "",
+      "1. Check that this computer can do it: an Apple Silicon Mac with at least 32 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. If it can't, tell me why and stop.",
+      "2. Read the painting script at " + clientUrl + " and tell me in a few sentences what it does.",
+      "3. Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
+      "4. Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one.",
+      "5. Start the painter as a background process, because it keeps running until it's stopped:",
+      "   uv run " + clientUrl + ' --name "<my name>"',
+      "   Leave out --name for a random name. The first start downloads about 7.5 GB of model files.",
+      "6. Watch its output until it reports the first painted frame. Then tell me how long that frame took, how to stop the painter, and how to start it again later. The same command works again, and it remembers my name.",
+    ].join("\n"),
+    severalTitle: "Painting on several computers?",
+    severalNote: "Pick a name once and use the same key everywhere, so all your frames count for you.",
+    regPlaceholder: "Your name (optional)", regButton: "Get my key",
+    regDone: (name) => "You're <b>" + esc(name) + "</b>. Keep this key private; it's shown only once. Use this command on each of your computers:",
+    aboutTitle: "About the project",
+    about1: "Pixel Praha turns a real 3D model of Prague into an isometric pixel-art map in the style of a cosy city-building game. Every building, street and tree stays where it really is.",
+    about2: "The city is rendered frame by frame from one fixed isometric camera. An open image model, FLUX.2 klein, with a pixel-art LoRA repaints each frame on a volunteer's computer. A quick automatic check compares every painting with its 3D render, and neighbouring frames are blended where they overlap.",
+    about3: 'The idea and the painting style come from Marcelo Eduardo\'s <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, a pixel-art map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Pixel Praha uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.',
+    credits: '3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)',
+    dlgCap: (id, who) => "Frame " + id + " · painted by " + (who || "someone"),
+    dlgMap: "See it on the map", close: "Close",
+    ago: (s) => s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + " min ago" : s < 86400 ? Math.floor(s / 3600) + " h ago" : Math.floor(s / 86400) + " days ago",
+    days: (d) => num(d) + " " + plural(d, ["day", "days"]),
+  },
+  cs: {
+    navAbout: "O projektu",
+    intro: "Celá Praha překreslená do izometrické pixelartové mapy. Každý čtvereček níže je jedno políčko mapy, které namaloval počítač některého z dobrovolníků. Malovat se začíná na Staroměstském náměstí a pokračuje dál od centra.",
+    loading: "Načítám…",
+    of: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
+    tActive: "Počítače, které právě malují", tRate: "Políčka namalovaná za poslední hodinu", tEta: "Zbývá při současném tempu", tHours: "Hodiny strojového času od dobrovolníků",
+    done: "hotovo",
+    mapTitle: "Všechna políčka mapy", mapOpen: "Prohlédnout namalovanou mapu",
+    lgAccepted: "Namalováno (kliknutím zobrazíte)", lgClaimed: "Právě se maluje", lgSubmitted: "Namalováno, čeká na kontrolu", lgPending: "Připraveno k malování", lgWait: "Zatím bez 3D podkladu",
+    orientation: "Horní okraj mapy míří na východoseverovýchod. Od Starého Města uprostřed leží Žižkov směrem nahoru, Malá Strana a Pražský hrad dolů, Holešovice vlevo a Pankrác vpravo.",
+    status: { waiting_input: "zatím bez 3D podkladu", pending: "připraveno k malování", claimed: "právě se maluje", submitted: "čeká na kontrolu", accepted: "namalováno" },
+    by: (name) => ", malíř: " + name,
+    topTitle: "Nejpilnější malíři", thName: "Jméno", thFrames: "Políčka", thLast: "Naposledy",
+    latestTitle: "Nejnovější políčka",
+    nobody: "Zatím nikdo nedokončil ani jedno políčko. Buďte první!", noFrames: "Zatím není nic namalováno.",
+    joinTitle: "Pomozte mapu namalovat",
+    join1: "Potřebujete Mac s čipem Apple Silicon a 32 GB paměti, nebo PC s grafickou kartou NVIDIA s alespoň 12 GB paměti, a k tomu asi 10 GB volného místa na disku.",
+    join2: 'Nainstalujte <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, malý nástroj pro Python. Všechno ostatní už připraví sám.',
+    join3: "Spusťte tento příkaz v terminálu a nechte ho běžet. Při prvním spuštění se zeptá, pod jakým jménem vás má uvádět v žebříčku; když jen stisknete Enter, dostanete náhodné jméno.",
+    copy: "Kopírovat", copied: "Zkopírováno",
+    joinNote: "První spuštění stáhne asi 7,5 GB souborů s modelem. Potom zabere každé políčko jednu až tři minuty. Skončit můžete kdykoli klávesami Ctrl+C; počítač si vás zapamatuje.",
+    agentSummary: "Chcete, aby to za vás nastavil AI asistent?",
+    agentNote: "Vložte tento text do programovacího asistenta, který umí spouštět příkazy na vašem počítači, třeba Claude Code nebo Codex. Nejdřív zkontroluje váš počítač, zeptá se na jméno a před každou instalací se zeptá na souhlas.",
+    agent: () => [
+      "Pomoz mi zapojit tento počítač do Pixel Praha, dobrovolnického projektu, který políčko po políčku maluje pixelartovou mapu Prahy (" + origin + "). Prosím:",
+      "",
+      "1. Ověř, že to tento počítač zvládne: Mac s čipem Apple Silicon a alespoň 32 GB paměti, nebo grafická karta NVIDIA s alespoň 12 GB videopaměti, a k tomu alespoň 10 GB volného místa na disku. Pokud ne, řekni mi proč a skonči.",
+      "2. Přečti si malovací skript na " + clientUrl + " a v několika větách mi popiš, co dělá.",
+      "3. Zjisti, jestli je nainstalované uv (uv --version). Pokud není, ukaž mi oficiální instalační příkaz z https://docs.astral.sh/uv/getting-started/installation/ a spusť ho až po mém souhlasu.",
+      "4. Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno.",
+      "5. Spusť malování jako proces na pozadí, protože běží, dokud ho někdo nezastaví:",
+      "   uv run " + clientUrl + ' --name "<moje jméno>"',
+      "   Pro náhodné jméno vynech --name. První spuštění stáhne asi 7,5 GB souborů s modelem.",
+      "6. Sleduj výstup, dokud neohlásí první namalované políčko. Pak mi řekni, jak dlouho trvalo, jak malování zastavit a jak ho později znovu spustit. Stačí stejný příkaz a jméno si pamatuje.",
+    ].join("\n"),
+    severalTitle: "Malujete na více počítačích?",
+    severalNote: "Zvolte si jméno jednou a všude používejte stejný klíč, ať se vám započítají všechna políčka.",
+    regPlaceholder: "Vaše jméno (nepovinné)", regButton: "Získat klíč",
+    regDone: (name) => "Jste <b>" + esc(name) + "</b>. Klíč si nechte pro sebe, ukáže se jen jednou. Na každém svém počítači použijte tento příkaz:",
+    aboutTitle: "O projektu",
+    about1: "Pixel Praha převádí skutečný 3D model Prahy do izometrické pixelartové mapy ve stylu poklidných budovatelských her. Každá budova, ulice i strom zůstávají tam, kde ve skutečnosti jsou.",
+    about2: "Město se políčko po políčku vyrenderuje z jedné pevné izometrické kamery. Otevřený obrazový model FLUX.2 klein s pixelartovým LoRA pak každé políčko přemaluje na počítači některého z dobrovolníků. Rychlá automatická kontrola porovná každý obrázek s jeho 3D podkladem a sousední políčka se v místě překryvu prolnou.",
+    about3: 'Nápad i styl malby pocházejí z <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, pixelartové mapy Brasílie od Marcela Eduarda, a z jeho <a href="https://marceloeduardo.com/pixel-lora-training.html">pokusů s trénováním otevřených pixelartových modelů</a>. MiniDF namaloval Codex; jeho LoRA modely přinášejí stejný vzhled otevřeným modelům, které zvládnou běžné počítače. Pixel Praha jeho LoRA používá beze změn, vlastní jsou 3D podklad Prahy, mřížka políček a zapojení dobrovolníků. Jde o samostatný projekt, který s ním není nijak spojený.',
+    credits: '3D model města: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Obrazový model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> od Black Forest Labs (Apache 2.0) · Pixelartový LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> od Marcela Eduarda · Hranice města: přispěvatelé OpenStreetMap (ODbL)',
+    dlgCap: (id, who) => "Políčko " + id + " · malíř: " + (who || "neznámý"),
+    dlgMap: "Ukázat na mapě", close: "Zavřít",
+    ago: (s) => {
+      if (s < 60) return "právě teď";
+      if (s < 3600) return "před " + Math.floor(s / 60) + " min";
+      if (s < 86400) return "před " + Math.floor(s / 3600) + " h";
+      const d = Math.floor(s / 86400);
+      return "před " + d + (d === 1 ? " dnem" : " dny");
+    },
+    days: (d) => num(d) + " " + plural(d, ["den", "dny", "dní"]),
+  },
+};
+const T = TEXT[LANG];
+
+document.documentElement.lang = LANG;
+document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
+document.querySelectorAll("[data-h]").forEach((el) => (el.innerHTML = T[el.dataset.h]));
+document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = T[el.dataset.tp]));
+const other = LANG === "cs" ? "en" : "cs";
+$("langswitch").href = "?lang=" + other;
+$("langswitch").lang = other;
+$("langswitch").textContent = other === "cs" ? "Česky" : "English";
+document.querySelectorAll("a.maplink").forEach((a) => (a.href = "/map?lang=" + LANG));
+
+function ago(t) { return T.ago(Math.max(1, Math.floor(Date.now() / 1000 - t))); }
 function duration(hours) {
   if (hours == null) return "–";
   if (hours < 1) return Math.max(1, Math.round(hours * 60)) + " min";
   if (hours < 48) return Math.round(hours) + " h";
-  return Math.round(hours / 24) + " days";
+  return T.days(Math.round(hours / 24));
 }
 
 // ---- command and registration
 $("cmd").textContent = "uv run " + clientUrl;
-$("agentprompt").textContent = [
-  "Help me lend this computer to Pixel Praha, a volunteer project that paints a pixel-art map of Prague, one frame at a time (" + origin + "). Please:",
-  "",
-  "1. Check that this computer can do it: an Apple Silicon Mac with at least 32 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. If it can't, tell me why and stop.",
-  "2. Read the painting script at " + clientUrl + " and tell me in a few sentences what it does.",
-  "3. Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
-  "4. Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one.",
-  "5. Start the painter as a background process, because it keeps running until it's stopped:",
-  "   uv run " + clientUrl + ' --name "<my name>"',
-  "   Leave out --name for a random name. The first start downloads about 7.5 GB of model files.",
-  "6. Watch its output until it reports the first painted frame. Then tell me how long that frame took, how to stop the painter, and how to start it again later. The same command works again, and it remembers my name.",
-].join("\n");
+$("agentprompt").textContent = T.agent();
 document.addEventListener("click", (e) => {
   const id = e.target.dataset && e.target.dataset.copy;
   if (!id) return;
-  navigator.clipboard.writeText($(id).textContent).then(() => { e.target.textContent = "Copied"; setTimeout(() => (e.target.textContent = "Copy"), 1500); });
+  navigator.clipboard.writeText($(id).textContent).then(() => { e.target.textContent = T.copied; setTimeout(() => (e.target.textContent = T.copy), 1500); });
 });
 $("reg").addEventListener("submit", async (e) => {
   e.preventDefault();
   const msg = $("regmsg");
   msg.className = "msg"; msg.textContent = "…";
-  const r = await fetch("/api/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: $("regname").value }) });
+  const r = await fetch("/api/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: $("regname").value, lang: LANG }) });
   const d = await r.json();
   if (!r.ok) { msg.className = "msg bad"; msg.textContent = d.error; return; }
-  msg.innerHTML = "You're <b>" + esc(d.name) + "</b>. Keep this key private; it's shown only once. Use this command on each of your computers:" +
-    '<div class="cmd"><code id="cmdkey"></code><button class="ghost" data-copy="cmdkey">Copy</button></div>';
+  msg.innerHTML = T.regDone(d.name) +
+    '<div class="cmd"><code id="cmdkey"></code><button class="ghost" data-copy="cmdkey">' + esc(T.copy) + '</button></div>';
   $("cmdkey").textContent = "uv run " + clientUrl + " --token " + d.token;
 });
 
@@ -259,11 +391,10 @@ function frameAt(ev) {
   const i = Math.floor((ev.clientX - r.left) / grid.cell) + grid.i0, j = Math.floor((ev.clientY - r.top) / grid.cell) + grid.j0;
   return frames.find((f) => f.i === i && f.j === j) || null;
 }
-const label = { waiting_input: "not rendered yet", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" };
 canvas.addEventListener("mousemove", (ev) => {
   const f = frameAt(ev), tip = $("tip");
   if (!f) { tip.style.display = "none"; return; }
-  tip.innerHTML = "<b>" + esc(f.id) + "</b> · " + label[f.status] + (f.painter ? " by " + esc(f.painter) : "");
+  tip.innerHTML = "<b>" + esc(f.id) + "</b> · " + T.status[f.status] + (f.painter ? esc(T.by(f.painter)) : "");
   tip.style.display = "block"; tip.style.left = ev.clientX + 14 + "px"; tip.style.top = ev.clientY + 14 + "px";
 });
 canvas.addEventListener("mouseleave", () => ($("tip").style.display = "none"));
@@ -271,8 +402,8 @@ canvas.addEventListener("click", (ev) => {
   const f = frameAt(ev);
   if (!f || f.status !== "accepted") return;
   $("dlgimg").src = "/api/painting/" + f.r;
-  $("dlgcap").textContent = "Frame " + f.id + " · painted by " + (f.painter || "someone");
-  $("dlgmap").href = "/map?f=" + encodeURIComponent(f.id);
+  $("dlgcap").textContent = T.dlgCap(f.id, f.painter);
+  $("dlgmap").href = "/map?lang=" + LANG + "&f=" + encodeURIComponent(f.id);
   $("dlg").showModal();
 });
 $("dlgclose").onclick = () => $("dlg").close();
@@ -288,23 +419,24 @@ async function refresh() {
   draw();
 
   const pct = ov.total ? (100 * ov.accepted) / ov.total : 0;
-  $("pct").textContent = (pct < 10 && pct > 0 ? pct.toFixed(1) : Math.round(pct)) + "%";
-  $("of").textContent = ov.accepted + " of " + ov.total + " frames painted";
+  $("pct").textContent = num(pct, pct === 0 || pct >= 10 ? 0 : pct < 1 ? 2 : 1) + (LANG === "cs" ? " %" : "%");
+  $("of").textContent = T.of(ov.accepted, ov.total);
   $("bar").style.width = pct + "%";
-  $("t-active").textContent = ov.active_painters;
-  $("t-rate").textContent = ov.last_hour;
-  $("t-eta").textContent = ov.accepted >= ov.total && ov.total ? "done" : duration(ov.eta_hours);
-  $("t-hours").textContent = ov.compute_hours < 10 ? ov.compute_hours.toFixed(1) : Math.round(ov.compute_hours);
+  $("t-active").textContent = num(ov.active_painters);
+  $("t-rate").textContent = num(ov.last_hour);
+  $("t-eta").textContent = ov.accepted >= ov.total && ov.total ? T.done : duration(ov.eta_hours);
+  $("t-hours").textContent = num(ov.compute_hours, ov.compute_hours < 10 ? 1 : 0);
 
   $("people").innerHTML = ov.painters.length
-    ? ov.painters.map((p, k) => "<tr><td>" + (k + 1) + "</td><td>" + esc(p.name) + "</td><td class='n'>" + p.frames + "</td><td>" + ago(p.last) + "</td></tr>").join("")
-    : "<tr><td colspan='4' class='empty'>Nobody has finished a frame yet. Be the first!</td></tr>";
+    ? ov.painters.map((p, k) => "<tr><td>" + (k + 1) + "</td><td>" + esc(p.name) + "</td><td class='n'>" + num(p.frames) + "</td><td>" + ago(p.last) + "</td></tr>").join("")
+    : "<tr><td colspan='4' class='empty'>" + esc(T.nobody) + "</td></tr>";
   $("feed").innerHTML = ov.recent.length
-    ? ov.recent.map((r) => "<li><span><b>" + esc(r.frame_id) + "</b> by " + esc(r.name) + "</span><span class='when'>" + ago(r.at) + "</span></li>").join("")
-    : "<li class='empty'>No frames painted yet.</li>";
+    ? ov.recent.map((r) => "<li><span><b>" + esc(r.frame_id) + "</b>" + esc(T.by(r.name)) + "</span><span class='when'>" + ago(r.at) + "</span></li>").join("")
+    : "<li class='empty'>" + esc(T.noFrames) + "</li>";
 }
-refresh();
-setInterval(refresh, 30000);
+const tryRefresh = () => refresh().catch(() => {});  // a dropped connection just waits for the next round
+tryRefresh();
+setInterval(tryRefresh, 30000);
 </script>
 </body>
 </html>

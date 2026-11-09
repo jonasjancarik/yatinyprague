@@ -49,21 +49,55 @@
 <div id="viewer" aria-label="Zoomable map of Prague"></div>
 
 <div class="bar">
-  <div class="panel title"><b>Pixel Praha</b><span id="count">Loading the map…</span> <a href="/" style="font-size:13px;margin-left:8px">See progress and help paint</a></div>
+  <div class="panel title"><b>Pixel Praha</b><span id="count" data-t="loading">Loading the map…</span> <a id="home" href="/" style="font-size:13px;margin-left:8px" data-t="home">See progress and help paint</a></div>
   <div class="panel controls">
-    <button id="zin" aria-label="Zoom in">+</button>
-    <button id="zout" aria-label="Zoom out">−</button>
-    <button id="painted">Painted area</button>
-    <button id="city">Whole city</button>
+    <button id="zin" aria-label="Zoom in" data-ta="zoomIn">+</button>
+    <button id="zout" aria-label="Zoom out" data-ta="zoomOut">−</button>
+    <button id="painted" data-t="painted">Painted area</button>
+    <button id="city" data-t="city">Whole city</button>
   </div>
 </div>
 
-<div class="empty" id="empty"><div><b>Nothing is painted yet.</b><br>As volunteers paint frames, the map fills in here, starting from Old Town Square.</div></div>
-<div class="credit">3D city model © IPR Praha · Prague's outline © OpenStreetMap</div>
+<div class="empty" id="empty"><div><b data-t="emptyTitle">Nothing is painted yet.</b><br><span data-t="emptyText">As volunteers paint frames, the map fills in here, starting from Old Town Square.</span></div></div>
+<div class="credit" data-t="credit">3D city model © IPR Praha · Prague's outline © OpenStreetMap</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 let info = null, viewer = null;
+
+// ---- language: ?lang= wins, then the last choice (shared with the progress page), then the browser
+const LANGS = ["en", "cs"];
+function pickLang() {
+  const q = new URLSearchParams(location.search).get("lang");
+  if (LANGS.includes(q)) { try { localStorage.setItem("lang", q); } catch (e) {} return q; }
+  try { const s = localStorage.getItem("lang"); if (LANGS.includes(s)) return s; } catch (e) {}
+  return (navigator.languages || [navigator.language]).some((l) => /^(cs|sk)\b/i.test(l || "")) ? "cs" : "en";
+}
+const LANG = pickLang();
+const TEXT = {
+  en: {
+    title: "Pixel Praha map", loading: "Loading the map…", home: "See progress and help paint",
+    zoomIn: "Zoom in", zoomOut: "Zoom out", painted: "Painted area", city: "Whole city",
+    emptyTitle: "Nothing is painted yet.", emptyText: "As volunteers paint frames, the map fills in here, starting from Old Town Square.",
+    credit: "3D city model © IPR Praha · Prague's outline © OpenStreetMap",
+    count: (n) => (n === 1 ? "1 frame" : n.toLocaleString("en-GB") + " frames") + " painted so far",
+    failed: "The map couldn't be loaded. Try reloading the page.",
+  },
+  cs: {
+    title: "Mapa Pixel Praha", loading: "Načítám mapu…", home: "Průběh a jak se zapojit",
+    zoomIn: "Přiblížit", zoomOut: "Oddálit", painted: "Namalovaná část", city: "Celé město",
+    emptyTitle: "Zatím není nic namalováno.", emptyText: "Jak budou dobrovolníci malovat, mapa se tu bude zaplňovat, počínaje Staroměstským náměstím.",
+    credit: "3D model města © IPR Praha · Hranice Prahy © OpenStreetMap",
+    count: (n) => "Zatím namalováno " + n.toLocaleString("cs-CZ") + " " + (n === 1 ? "políčko" : n >= 2 && n <= 4 ? "políčka" : "políček"),
+    failed: "Mapu se nepodařilo načíst. Zkuste stránku načíst znovu.",
+  },
+};
+const T = TEXT[LANG];
+document.documentElement.lang = LANG;
+document.title = T.title;
+document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
+document.querySelectorAll("[data-ta]").forEach((el) => el.setAttribute("aria-label", T[el.dataset.ta]));
+$("home").href = "/?lang=" + LANG;
 
 function tileSource(i) {
   return {
@@ -86,7 +120,7 @@ function showPainted(immediately) {
 }
 function describe() {
   const n = info.painted ? info.painted.frames : 0;
-  $("count").textContent = n === 1 ? "1 frame painted so far" : n.toLocaleString("en") + " frames painted so far";
+  $("count").textContent = T.count(n);
   $("empty").style.display = n ? "none" : "grid";
 }
 
@@ -143,7 +177,7 @@ async function load() {
     } catch (e) { /* try again next time */ }
   }, 60000);
 }
-load().catch(() => { $("count").textContent = "The map couldn't be loaded. Try reloading the page."; });
+load().catch(() => { $("count").textContent = T.failed; });
 </script>
 </body>
 </html>

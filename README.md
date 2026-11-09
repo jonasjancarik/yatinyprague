@@ -36,7 +36,11 @@ export_map.py   stitch accepted frames
   tilt 30°, 3.4 px/m) moved `i` steps right and `j` steps down in its image plane. The camera is
   defined once in `project.json` and `pipeline/camera.py`. Never change it after painting starts.
 - **The website** at the coordinator's address shows overall progress, a live map of painted
-  frames (click one to see it), the top painters, the latest frames and how to join.
+  frames (click one to see it), the top painters, the latest frames, how to join, and what the
+  project is and what it's based on. It's in English and Czech: Czech and Slovak browsers get
+  Czech, the switch in the top corner (or `?lang=cs` / `?lang=en`) changes it, and the choice is
+  remembered for the map page too. Sign-up errors come back in the page's language. The painting
+  client itself only speaks English.
 - **The painted map** at `/map` is the stitched result so far, which you can pan and zoom
   (OpenSeadragon), drawn over a faint grid of the city's frames. `/map?f=f1_0` opens it on one
   frame. Its tiles are built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
