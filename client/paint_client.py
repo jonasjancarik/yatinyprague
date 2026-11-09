@@ -23,6 +23,8 @@ it with Ctrl+C. The first start downloads about 7.5 GB of model weights.
 The first run signs you up under --name (or a random name) and keeps your key in
 ~/.config/pixel-praha/keys.json, so later runs need no options. To paint under
 the same name on several computers, pass the same --token everywhere.
+Once, it also offers occasional email updates (press Enter to skip, or pass
+--newsletter you@example.com).
 --server, --token can also come from PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN.
 """
 from __future__ import annotations
@@ -85,12 +87,16 @@ def load_keys() -> dict:
         return {}
 
 
-def save_key(server: str, name: str, token: str) -> None:
-    keys = load_keys()
-    keys[server] = {"name": name, "token": token}
+def save_keys(keys: dict) -> None:
     KEYS.parent.mkdir(parents=True, exist_ok=True)
     KEYS.write_text(json.dumps(keys, indent=1))
     KEYS.chmod(0o600)
+
+
+def save_key(server: str, name: str, token: str) -> None:
+    keys = load_keys()
+    keys[server] = {**keys.get(server, {}), "name": name, "token": token}
+    save_keys(keys)
 
 
 def get_token(server: str, a) -> str:
@@ -98,7 +104,7 @@ def get_token(server: str, a) -> str:
     if a.token:
         return a.token
     saved = load_keys().get(server)
-    if saved and not a.forget_key:
+    if saved and saved.get("token") and not a.forget_key:
         if a.name and a.name != saved["name"]:
             log(f"this computer already paints as {saved['name']}; ignoring --name "
                 "(add --forget-key to sign up again under a new name)")
@@ -122,6 +128,29 @@ def get_token(server: str, a) -> str:
     log(f"signed up as {d['name']}; your key is saved in {KEYS}")
     log(f"to paint under the same name on another computer, run it there with --token {d['token']}")
     return d["token"]
+
+
+def offer_newsletter(srv: Server, server: str, email: str | None) -> None:
+    """Sign up for email updates with --newsletter, or ask once per server when run from a terminal."""
+    keys = load_keys()
+    if not email and (keys.get(server, {}).get("news_asked") or not sys.stdin.isatty()):
+        return
+    r = srv.request("GET", "/api/newsletter", tries=2)
+    if r.status_code != 200 or not r.json().get("enabled"):
+        if email:
+            log("email updates aren't available yet; skipping --newsletter")
+        return
+    if not email:
+        print("\nWould you like an occasional email about how the map is going? A few a year; "
+              "you can unsubscribe from any of them.")
+        email = input("Your email (or press Enter to skip): ").strip()
+        keys.setdefault(server, {})["news_asked"] = True
+        save_keys(keys)
+    if not email:
+        return
+    r = srv.request("POST", "/api/newsletter", json={"email": email, "lang": "en"})
+    d = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+    log(d.get("message") if r.status_code == 200 else f"couldn't sign up for email updates: {d.get('error', r.status_code)}")
 
 
 def pick_device():
@@ -167,6 +196,8 @@ def main() -> None:
     ap.add_argument("--name", help="the name shown on the map's leaderboard (first run only; asked for if left out, "
                          "or a random one when not run from a terminal)")
     ap.add_argument("--token", default=os.environ.get("PIXEL_PRAHA_TOKEN"), help="an existing key, e.g. from the website")
+    ap.add_argument("--newsletter", metavar="EMAIL", help="also sign up for occasional email updates about the map "
+                         "(you'll get an email to confirm first)")
     ap.add_argument("--forget-key", action="store_true", help="sign up again instead of using the saved key")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = keep going)")
     ap.add_argument("--exit-when-done", action="store_true", help="stop when there is no work left instead of waiting")
@@ -184,6 +215,7 @@ def main() -> None:
     if me.status_code != 200:
         sys.exit(f"The server didn't accept your key: {me.json().get('error', me.status_code)}")
     log(f"painting as {me.json()['name']}")
+    offer_newsletter(srv, server, a.newsletter)
 
     import torch
     from PIL import Image
