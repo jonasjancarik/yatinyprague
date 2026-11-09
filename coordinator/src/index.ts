@@ -2,6 +2,7 @@
 // collects their paintings, and shows progress.
 
 import PAGE from "./page.html";
+import MAP_PAGE from "./map.html";
 import { cleanName, randomName } from "./names";
 
 export interface Env {
@@ -247,6 +248,38 @@ async function clientScript(req: Request, env: Env): Promise<Response> {
   return new Response(text, { headers: { "content-type": "text/x-python; charset=utf-8", "cache-control": "no-cache" } });
 }
 
+// ----------------------------------------------------------------- zoomable map
+
+const TILE_PX = 768; // one tile per frame at full detail: the 768 px block a frame owns (project.json step_px)
+// shown where no tile exists yet (nothing painted there)
+const EMPTY_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
+
+/** Size of the tile pyramid (matches pipeline/tiles.py) and where painting has happened so far. */
+async function mapInfo(env: Env): Promise<Response> {
+  const all = await env.DB.prepare("SELECT MIN(i) AS i0, MAX(i) AS i1, MIN(j) AS j0, MAX(j) AS j1 FROM frames")
+    .first<{ i0: number; i1: number; j0: number; j1: number }>();
+  if (!all || all.i0 === null) return err(404, "No frames yet");
+  const done = await env.DB.prepare(
+    "SELECT COUNT(*) AS n, MIN(i) AS i0, MAX(i) AS i1, MIN(j) AS j0, MAX(j) AS j1 FROM frames WHERE status = 'accepted'")
+    .first<{ n: number; i0: number; i1: number; j0: number; j1: number }>();
+  // bumped by the reviewer after it uploads tiles, so browsers fetch the new ones
+  const version = (await (await env.BUCKET.get("tiles/version"))?.text()) || "0";
+  const cols = all.i1 - all.i0 + 1, rows = all.j1 - all.j0 + 1;
+  return json({
+    tile: TILE_PX, cols, rows, origin: { i: all.i0, j: all.j0 }, width: cols * TILE_PX, height: rows * TILE_PX,
+    levels: Math.max(0, Math.ceil(Math.log2(Math.max(cols, rows)))),
+    painted: done && done.n ? { frames: done.n, x0: done.i0 - all.i0, x1: done.i1 - all.i0, y0: done.j0 - all.j0, y1: done.j1 - all.j0 } : null,
+    version,
+  });
+}
+
+async function serveTile(env: Env, z: string, x: string, y: string): Promise<Response> {
+  const obj = await env.BUCKET.get(`tiles/${z}/${x}_${y}.webp`);
+  const cache = "public, max-age=300";
+  if (!obj) return new Response(EMPTY_PNG, { headers: { "content-type": "image/png", "cache-control": cache } });
+  return new Response(obj.body, { headers: { "content-type": "image/webp", "cache-control": cache } });
+}
+
 // --------------------------------------------------------------------- router
 
 async function serveObject(env: Env, key: string, cache = "public, max-age=3600"): Promise<Response> {
@@ -271,6 +304,9 @@ export default {
       return json(results);
     }
     if (m === "GET" && p === "/api/overview") return overview(env);
+    if (m === "GET" && (p === "/map" || p === "/map/")) return new Response(MAP_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
+    if (m === "GET" && p === "/api/map") return mapInfo(env);
+    if (m === "GET" && (mm0 = p.match(/^\/api\/tile\/(\d+)\/(\d+)\/(\d+)$/))) return serveTile(env, mm0[1], mm0[2], mm0[3]);
     if (m === "POST" && p === "/api/register") return register(req, env);
     if (m === "GET" && p === "/paint_client.py") return clientScript(req, env);
     if (m === "GET" && (mm0 = p.match(/^\/api\/thumb\/([\w-]+)$/))) return serveObject(env, `thumbs/${mm0[1]}.webp`, "public, max-age=86400");
@@ -287,6 +323,14 @@ export default {
       if (m === "POST" && p === "/admin/volunteers") {
         const { name } = (await req.json()) as { name?: string };
         return createVolunteer(env, name || "");
+      }
+      if (m === "PUT" && p === "/admin/tile-version") {
+        await env.BUCKET.put("tiles/version", String(Date.now()));
+        return json({ ok: true });
+      }
+      if ((mm = p.match(/^\/admin\/tile\/(\d+)\/(\d+)\/(\d+)$/)) && m === "PUT") {
+        await env.BUCKET.put(`tiles/${mm[1]}/${mm[2]}_${mm[3]}.webp`, await req.arrayBuffer(), { httpMetadata: { contentType: "image/webp" } });
+        return json({ ok: true });
       }
       if ((mm = p.match(/^\/admin\/thumb\/([\w-]+)$/)) && m === "PUT") {
         await env.BUCKET.put(`thumbs/${mm[1]}.webp`, await req.arrayBuffer(), { httpMetadata: { contentType: "image/webp" } });

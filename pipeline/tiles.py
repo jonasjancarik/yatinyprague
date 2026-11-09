@@ -1,0 +1,133 @@
+"""Zoomable map tiles: the stitched map, cut into a pyramid the website can pan and zoom.
+
+Level `top` (the most detailed) has one 768 px tile per frame: the block that frame owns in the
+stitched map, blended with its neighbours over their 256 px overlap exactly like export_map.py.
+Each level above halves the scale, so level 0 is the whole city in one tile. Tile (x, y) at the
+most detailed level belongs to frame (i0 + x, j0 + y), where i0/j0 are the smallest frame indices
+the coordinator knows. Edge tiles at smaller levels are cut to the map's size (not padded), which
+is what OpenSeadragon expects.
+
+Tiles are kept in <cache>/tiles/<level>/<x>_<y>.webp (paintings in <cache>/paintings) and uploaded
+to the coordinator. Adding frames
+outside the current grid shifts i0/j0, so after that rebuild everything with `admin.py tiles`.
+"""
+from __future__ import annotations
+
+import io
+import math
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from camera import Camera
+
+class MapTiles:
+    def __init__(self, frames: list[dict], fetch, upload, cache: Path):
+        """frames: /api/frames rows; fetch(path) -> bytes; upload(level, x, y, webp bytes);
+        cache: a folder for this coordinator's paintings and tiles."""
+        self.paintings, self.local = cache / "paintings", cache / "tiles"
+        cam = Camera.load()
+        self.F, self.T = cam.frame_px, cam.step_px
+        self.margin = (self.F - self.T) // 2
+        self.fetch, self.upload = fetch, upload
+        self.i0, self.j0 = min(f["i"] for f in frames), min(f["j"] for f in frames)
+        self.cols = max(f["i"] for f in frames) - self.i0 + 1
+        self.rows = max(f["j"] for f in frames) - self.j0 + 1
+        self.top = max(0, math.ceil(math.log2(max(self.cols, self.rows))))
+        self.accepted = {(f["i"], f["j"]): f for f in frames if f["status"] == "accepted"}
+        ov = self.F - self.T
+        ramp = np.ones(self.F, np.float32)
+        ramp[:ov] = np.linspace(0, 1, ov + 2)[1:-1]
+        ramp[-ov:] = ramp[:ov][::-1]
+        self.weight = (ramp[:, None] * ramp[None, :])[..., None]
+
+    # ---------------------------------------------------------------- geometry
+    def level_size(self, level: int) -> tuple[int, int]:
+        """Map size in pixels at a level (rounded up, as OpenSeadragon does)."""
+        k = 2 ** (self.top - level)
+        return math.ceil(self.cols * self.T / k), math.ceil(self.rows * self.T / k)
+
+    def tile_size(self, level: int, x: int, y: int) -> tuple[int, int]:
+        w, h = self.level_size(level)
+        return min(self.T, w - x * self.T), min(self.T, h - y * self.T)
+
+    def path(self, level: int, x: int, y: int) -> Path:
+        return self.local / str(level) / f"{x}_{y}.webp"
+
+    # ---------------------------------------------------------------- building
+    def painting(self, f: dict) -> np.ndarray:
+        p = self.paintings / f"{f['id']}_{f['r']}.webp"
+        if not p.exists():
+            self.paintings.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(self.fetch(f"/api/painting/{f['r']}"))
+        im = Image.open(p).convert("RGB")
+        if im.size != (self.F, self.F):
+            im = im.resize((self.F, self.F), Image.LANCZOS)
+        return np.asarray(im, np.float32)
+
+    def build_base(self, x: int, y: int) -> Image.Image | None:
+        T, F, m = self.T, self.F, self.margin
+        acc = np.zeros((T, T, 3), np.float32)
+        wsum = np.zeros((T, T, 1), np.float32)
+        i, j = self.i0 + x, self.j0 + y
+        for dj in (-1, 0, 1):
+            for di in (-1, 0, 1):
+                f = self.accepted.get((i + di, j + dj))
+                if not f:
+                    continue
+                # where this frame's 1024 px image sits relative to the tile's top-left corner
+                ox, oy = di * T - m, dj * T - m
+                x0, y0, x1, y1 = max(ox, 0), max(oy, 0), min(ox + F, T), min(oy + F, T)
+                if x0 >= x1 or y0 >= y1:
+                    continue
+                img = self.painting(f)[y0 - oy:y1 - oy, x0 - ox:x1 - ox]
+                w = self.weight[y0 - oy:y1 - oy, x0 - ox:x1 - ox]
+                acc[y0:y1, x0:x1] += img * w
+                wsum[y0:y1, x0:x1] += w
+        if not wsum.any():
+            return None
+        rgb = np.clip(acc / np.maximum(wsum, 1e-6), 0, 255).astype(np.uint8)
+        alpha = (wsum[..., 0] > 0).astype(np.uint8) * 255
+        return Image.fromarray(np.dstack([rgb, alpha]), "RGBA")
+
+    def build_parent(self, level: int, x: int, y: int) -> Image.Image | None:
+        out = Image.new("RGBA", self.tile_size(level, x, y))
+        half, found = self.T // 2, False
+        for dy in (0, 1):
+            for dx in (0, 1):
+                p = self.path(level + 1, 2 * x + dx, 2 * y + dy)
+                if not p.exists():
+                    continue
+                child = Image.open(p)
+                child = child.resize((math.ceil(child.width / 2), math.ceil(child.height / 2)), Image.LANCZOS)
+                out.paste(child, (dx * half, dy * half))
+                found = True
+        return out if found else None
+
+    def save(self, level: int, x: int, y: int, im: Image.Image) -> None:
+        buf = io.BytesIO()
+        im.save(buf, "WEBP", quality=88, method=5)
+        p = self.path(level, x, y)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(buf.getvalue())
+        self.upload(level, x, y, buf.getvalue())
+
+    # ---------------------------------------------------------------- updating
+    def update(self, frame_ids: set[tuple[int, int]] | None = None) -> int:
+        """Rebuild the tiles touched by these frames (i, j), or every tile when None."""
+        # a frame's edges spill 128 px into the eight tiles around its own
+        dirty = set()
+        for i, j in (self.accepted if frame_ids is None else frame_ids):
+            dirty |= {(i - self.i0 + dx, j - self.j0 + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+        dirty = {(x, y) for x, y in dirty if 0 <= x < self.cols and 0 <= y < self.rows}
+        n = 0
+        for x, y in sorted(dirty):
+            if im := self.build_base(x, y):
+                self.save(self.top, x, y, im); n += 1
+        for level in range(self.top - 1, -1, -1):
+            dirty = {(x // 2, y // 2) for x, y in dirty}
+            for x, y in sorted(dirty):
+                if im := self.build_parent(level, x, y):
+                    self.save(level, x, y, im); n += 1
+        return n

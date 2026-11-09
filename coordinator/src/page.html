@@ -60,6 +60,11 @@
   form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   input { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 220px; flex: 1; max-width: 320px; }
   .note { color: var(--muted); font-size: 13px; }
+  .maphead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .maphead h2 { margin: 0; }
+  a.button { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px; padding: 8px 14px; }
+  a.button:hover { filter: brightness(1.05); }
+  #dlgmap { margin-right: 10px; font-size: 14px; }
   .cmd code.wrap { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; max-height: 320px; overflow-y: auto; }
   .cmd button { align-self: flex-start; }
   details.agent { margin: 14px 0 4px; }
@@ -95,6 +100,10 @@
   </section>
 
   <section class="card mapcard">
+    <div class="maphead">
+      <h2>Every frame of the map</h2>
+      <a class="button" href="/map">Explore the painted map</a>
+    </div>
     <div class="mapwrap" id="mapwrap"><canvas id="map"></canvas></div>
     <div class="legend">
       <span><i style="background:var(--s-accepted)"></i>Painted (click to see it)</span>
@@ -146,7 +155,7 @@
   <footer>3D city model © IPR Praha (CC BY 4.0). Painted with FLUX.2 klein by Black Forest Labs and Marcelo Eduardo's pixel-map LoRA.</footer>
 </main>
 
-<dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><button class="ghost" id="dlgclose">Close</button></div></dialog>
+<dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><span><a id="dlgmap" href="/map">See it on the map</a> <button class="ghost" id="dlgclose">Close</button></span></div></dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -263,6 +272,7 @@ canvas.addEventListener("click", (ev) => {
   if (!f || f.status !== "accepted") return;
   $("dlgimg").src = "/api/painting/" + f.r;
   $("dlgcap").textContent = "Frame " + f.id + " · painted by " + (f.painter || "someone");
+  $("dlgmap").href = "/map?f=" + encodeURIComponent(f.id);
   $("dlg").showModal();
 });
 $("dlgclose").onclick = () => $("dlg").close();

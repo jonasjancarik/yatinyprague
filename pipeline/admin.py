@@ -5,8 +5,10 @@ uv run pipeline/admin.py inputs                             upload renders/*.jpg
 uv run pipeline/admin.py asset FILE                         upload a file for clients (prompt embeddings,
                                                             client/paint_client.py, served at /paint_client.py)
 uv run pipeline/admin.py volunteer NAME                     create a volunteer token
-uv run pipeline/admin.py review [--watch]                   check submitted paintings, accept/reject them
+uv run pipeline/admin.py review [--watch]                   check submitted paintings, accept/reject them,
+                                                            and update the zoomable map's tiles
 uv run pipeline/admin.py thumbs                             (re)make map thumbnails for accepted frames
+uv run pipeline/admin.py tiles                              (re)make every zoomable map tile
 
 Server and admin token come from PIXEL_PRAHA_URL (default http://localhost:8787)
 and PIXEL_PRAHA_ADMIN_TOKEN (default: ADMIN_TOKEN in coordinator/.dev.vars).
@@ -26,10 +28,13 @@ import requests
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from camera import ROOT  # noqa: E402
+from camera import ROOT, parse_frame_id  # noqa: E402
 from checks import judge, judge_match  # noqa: E402
+from tiles import MapTiles  # noqa: E402
 
 URL = os.environ.get("PIXEL_PRAHA_URL", "http://localhost:8787").rstrip("/")
+# local records and caches are kept per coordinator, so the local test server and the live one don't mix
+SERVER = re.sub(r"[^A-Za-z0-9.-]+", "_", URL.split("://", 1)[-1])
 
 
 def admin_token() -> str:
@@ -59,9 +64,7 @@ def cmd_frames(a):
 
 
 def cmd_inputs(a):
-    # one record per coordinator, so the local test server and the live one don't mix
-    server = re.sub(r"[^A-Za-z0-9.-]+", "_", URL.split("://", 1)[-1])
-    sent_file = ROOT / "renders" / f".uploaded-{server}"
+    sent_file = ROOT / "renders" / f".uploaded-{SERVER}"
     sent = set(sent_file.read_text().split()) if sent_file.exists() else set()
     n = 0
     for p in sorted((ROOT / "renders").glob("f*_*.jpg")):
@@ -100,8 +103,16 @@ def upload_thumb(frame_id: str, painting: Image.Image) -> None:
     call("PUT", f"/admin/thumb/{frame_id}", data=buf.getvalue(), headers={"content-type": "image/webp"})
 
 
+def map_tiles() -> MapTiles:
+    def upload(level, x, y, data):
+        call("PUT", f"/admin/tile/{level}/{x}/{y}", data=data, headers={"content-type": "image/webp"})
+    return MapTiles(call("GET", "/api/frames").json(), lambda path: call("GET", path).content, upload,
+                    ROOT / "data" / "map" / SERVER)
+
+
 def review_once() -> int:
     pending = call("GET", "/admin/submitted").json()
+    newly_accepted = set()
     for r in pending:
         if r["kind"] == "paint":
             painting = image(f"/api/painting/{r['id']}")
@@ -109,6 +120,7 @@ def review_once() -> int:
             verdict = "accepted" if ok else "rejected"
             if ok:
                 upload_thumb(r["frame_id"], painting)
+                newly_accepted.add(parse_frame_id(r["frame_id"]))
         else:
             ok, s = judge_match(image(f"/api/painting/{r['accepted_result']}"), image(f"/api/painting/{r['id']}"))
             verdict, why = ("match", "ok") if ok else ("mismatch", "differs from the accepted painting")
@@ -116,6 +128,10 @@ def review_once() -> int:
         print(f"{r['frame_id']:>10} {r['kind']:5} by {r['name']:<16} {verdict:9} {s} {'' if ok else why}", flush=True)
         if verdict == "mismatch":
             print(f"           look at /api/painting/{r['accepted_result']} and /api/painting/{r['id']} by eye")
+    if newly_accepted:
+        n = map_tiles().update(newly_accepted)
+        call("PUT", "/admin/tile-version")
+        print(f"updated {n} map tiles", flush=True)
     return len(pending)
 
 
@@ -124,6 +140,12 @@ def cmd_thumbs(a):
     for f in frames:
         upload_thumb(f["id"], image(f"/api/painting/{f['r']}"))
     print(f"made {len(frames)} thumbnails")
+
+
+def cmd_tiles(a):
+    n = map_tiles().update()
+    call("PUT", "/admin/tile-version")
+    print(f"made {n} map tiles")
 
 
 def cmd_review(a):
@@ -144,5 +166,6 @@ if __name__ == "__main__":
     p = sub.add_parser("volunteer"); p.add_argument("name"); p.set_defaults(fn=cmd_volunteer)
     p = sub.add_parser("review"); p.add_argument("--watch", action="store_true"); p.set_defaults(fn=cmd_review)
     p = sub.add_parser("thumbs"); p.set_defaults(fn=cmd_thumbs)
+    p = sub.add_parser("tiles"); p.set_defaults(fn=cmd_tiles)
     a = ap.parse_args()
     a.fn(a)

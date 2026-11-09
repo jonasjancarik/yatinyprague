@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pixel Praha map</title>
+<meta name="description" content="The pixel-art map of Prague as painted so far. Pan and zoom to explore it.">
+<style>
+  :root {
+    --bg: #f5f2ec; --card: #fffdf9; --ink: #1f1d1a; --muted: #6d685f; --line: #e2dcd0;
+    --accent: #c4501c; --accent-soft: #f4dccd; --map: #2a2723;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141312; --card: #1d1b19; --ink: #ece7de; --muted: #9c968b; --line: #2f2c28;
+      --accent: #e8763f; --accent-soft: #3a2519; --map: #0f0e0d;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141312; --card: #1d1b19; --ink: #ece7de; --muted: #9c968b; --line: #2f2c28;
+    --accent: #e8763f; --accent-soft: #3a2519; --map: #0f0e0d;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--map); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  a { color: var(--accent); }
+  #viewer { position: fixed; inset: 0; }
+  .bar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: center; justify-content: space-between; pointer-events: none; }
+  .panel { pointer-events: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
+  .title b { font-size: 16px; }
+  .title span { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  .controls { display: flex; gap: 6px; padding: 6px; }
+  button { font: inherit; font-size: 14px; border: 0; border-radius: 8px; padding: 7px 12px; background: var(--accent-soft); color: var(--ink); cursor: pointer; min-width: 36px; }
+  button:hover { filter: brightness(0.96); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .empty { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 16px; color: #d8d2c6; pointer-events: none; }
+  .empty div { max-width: 36ch; }
+  .credit { position: fixed; right: 12px; bottom: 10px; font-size: 12px; color: #b8b1a5; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  @media (max-width: 640px) {
+    .bar { flex-direction: column; align-items: stretch; }
+    .title span { display: block; margin: 0; }
+    .controls { justify-content: space-between; }
+    .credit { left: 12px; }
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/5.0.1/openseadragon.min.js"></script>
+</head>
+<body>
+<div id="viewer" aria-label="Zoomable map of Prague"></div>
+
+<div class="bar">
+  <div class="panel title"><b>Pixel Praha</b><span id="count">Loading the map…</span> <a href="/" style="font-size:13px;margin-left:8px">See progress and help paint</a></div>
+  <div class="panel controls">
+    <button id="zin" aria-label="Zoom in">+</button>
+    <button id="zout" aria-label="Zoom out">−</button>
+    <button id="painted">Painted area</button>
+    <button id="city">Whole city</button>
+  </div>
+</div>
+
+<div class="empty" id="empty"><div><b>Nothing is painted yet.</b><br>As volunteers paint frames, the map fills in here, starting from Old Town Square.</div></div>
+<div class="credit">3D city model © IPR Praha · Prague's outline © OpenStreetMap</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let info = null, viewer = null;
+
+function tileSource(i) {
+  return {
+    width: i.width, height: i.height, tileSize: i.tile, tileOverlap: 0, minLevel: 0, maxLevel: i.levels,
+    getTileUrl: (level, x, y) => `/api/tile/${level}/${x}/${y}?v=${encodeURIComponent(i.version)}`,
+  };
+}
+
+// a rectangle of frames (in tile columns/rows) as a viewport rectangle, with some room around it
+function frameRect(x0, y0, x1, y1, pad = 1) {
+  const t = info.tile;
+  const paintings = viewer.world.getItemAt(viewer.world.getItemCount() - 1);
+  return paintings.imageToViewportRectangle(new OpenSeadragon.Rect(
+    (x0 - pad) * t, (y0 - pad) * t, (x1 - x0 + 1 + 2 * pad) * t, (y1 - y0 + 1 + 2 * pad) * t));
+}
+function showPainted(immediately) {
+  const p = info.painted;
+  if (!p) return viewer.viewport.goHome(immediately);
+  viewer.viewport.fitBounds(frameRect(p.x0, p.y0, p.x1, p.y1, 1.5), immediately);
+}
+function describe() {
+  const n = info.painted ? info.painted.frames : 0;
+  $("count").textContent = n === 1 ? "1 frame painted so far" : n.toLocaleString("en") + " frames painted so far";
+  $("empty").style.display = n ? "none" : "grid";
+}
+
+// the city's outline: one faint block per frame, drawn under the paintings so you can see what's left
+async function footprint() {
+  const frames = await (await fetch("/api/frames")).json();
+  const c = document.createElement("canvas");
+  c.width = info.cols; c.height = info.rows;
+  const g = c.getContext("2d");
+  for (const f of frames) {
+    const x = f.i - info.origin.i, y = f.j - info.origin.j;
+    g.fillStyle = (x + y) % 2 ? "rgba(255,255,255,0.075)" : "rgba(255,255,255,0.055)";
+    g.fillRect(x, y, 1, 1);
+  }
+  return { type: "image", url: c.toDataURL("image/png") };
+}
+
+async function load() {
+  info = await (await fetch("/api/map")).json();
+  describe();
+  viewer = OpenSeadragon({
+    element: $("viewer"),
+    tileSources: [{ tileSource: await footprint(), x: 0, y: 0, width: 1 }, { tileSource: tileSource(info), x: 0, y: 0, width: 1 }],
+    drawer: "canvas",
+    imageSmoothingEnabled: false,   // keep the pixel art crisp when zoomed in
+    showNavigationControl: false,
+    maxZoomPixelRatio: 4,
+    visibilityRatio: 0.3,
+    blendTime: 0,
+    animationTime: 0.6,
+    gestureSettingsMouse: { clickToZoom: false, dblClickToZoom: true },
+  });
+  viewer.addOnceHandler("open", () => {
+    const want = new URLSearchParams(location.search).get("f");
+    const m = want && want.match(/^f(-?\d+)_(-?\d+)$/);
+    if (m && info.origin) {
+      const x = +m[1] - info.origin.i, y = +m[2] - info.origin.j;
+      viewer.viewport.fitBounds(frameRect(x, y, x, y, 0.6), true);
+    } else showPainted(true);
+  });
+  $("zin").onclick = () => viewer.viewport.zoomBy(1.6);
+  $("zout").onclick = () => viewer.viewport.zoomBy(1 / 1.6);
+  $("painted").onclick = () => showPainted(false);
+  $("city").onclick = () => viewer.viewport.goHome();
+
+  // pick up newly painted frames without losing your place
+  setInterval(async () => {
+    try {
+      const next = await (await fetch("/api/map")).json();
+      if (next.version === info.version) return;
+      info = next;
+      describe();
+      viewer.addTiledImage({ tileSource: tileSource(info), x: 0, y: 0, width: 1, index: 1, replace: true });
+    } catch (e) { /* try again next time */ }
+  }, 60000);
+}
+load().catch(() => { $("count").textContent = "The map couldn't be loaded. Try reloading the page."; });
+</script>
+</body>
+</html>

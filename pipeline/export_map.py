@@ -19,10 +19,10 @@ import requests
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from admin import URL  # noqa: E402  (also loads the admin token)
+from admin import SERVER, URL  # noqa: E402  (also loads the admin token)
 from camera import ROOT, Camera  # noqa: E402
 
-CACHE = ROOT / "data" / "paintings"
+CACHE = ROOT / "data" / "map" / SERVER / "paintings"  # shared with tiles.py
 
 
 def main() -> None:

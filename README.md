@@ -37,6 +37,12 @@ export_map.py   stitch accepted frames
   defined once in `project.json` and `pipeline/camera.py`. Never change it after painting starts.
 - **The website** at the coordinator's address shows overall progress, a live map of painted
   frames (click one to see it), the top painters, the latest frames and how to join.
+- **The painted map** at `/map` is the stitched result so far, which you can pan and zoom
+  (OpenSeadragon), drawn over a faint grid of the city's frames. `/map?f=f1_0` opens it on one
+  frame. Its tiles are built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
+  (the block that frame owns, blended with its neighbours like `export_map.py`), then levels at
+  half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
+  rebuilt; the page picks them up within a minute.
 - **Claims** last 15 minutes and the client renews them while it paints. A frame whose claim runs
   out goes back into the pool.
 - **Checks.** `admin.py review` scores every painting against its 3D render without any ML model:
@@ -125,7 +131,9 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```
    `admin.py inputs` remembers what it sent to each server in `renders/.uploaded-<server>`.
 6. **Review and export.** `review --watch` keeps checking new paintings as they arrive. It also
-   makes the small map thumbnails for the website (`admin.py thumbs` rebuilds them):
+   makes the small thumbnails for the progress page and updates the tiles of the painted map
+   (`admin.py thumbs` and `admin.py tiles` rebuild them all). It keeps paintings and tiles in
+   `data/map/<server>/`, so run it from one machine:
    ```bash
    uv run pipeline/admin.py review --watch
    uv run pipeline/export_map.py out/map.png
