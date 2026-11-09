@@ -177,6 +177,53 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```
    The second command deploys changes to `pipeline/` after they are pushed to GitHub.
 
+## Reviewer recovery
+
+Accepted paintings are queued in D1 for publication in the same transaction as their review verdict.
+The reviewer rebuilds their thumbnails and affected map tiles, updates the viewer version, and only
+then acknowledges the queued work. Restarting it retries unfinished publication even when no new
+paintings have arrived. Repeating a verdict leaves the first decision and volunteer counters unchanged;
+a conflicting decision returns HTTP 409.
+
+For this update, apply `coordinator/schema.sql` before deploying the updated Worker, then update the
+reviewer. Applying the schema also queues existing accepted paintings for a refresh, repairing older
+publication gaps. Keep the reviewer on its existing machine and cache directory. Reapplying the
+schema queues another refresh; it does not recount verdicts. This does not repair historical counter
+duplicates from before the fix.
+
+The admin API adds `GET /admin/publications` (up to 200 `{frame_id, result_id}` records) and
+`POST /admin/publications/ack` (that same array). Acknowledgement removes only the matching result's
+work, so a delayed acknowledgement cannot erase a newer painting's publication job. Both require
+the admin token. A reviewer remains a single writer to its tile cache.
+
+## Visual reference set
+
+`references/prague-centre/` freezes four adjacent experimental frames with their matching 3D renders,
+lossless illustrations, camera settings and SHA-256 hashes. They cover central Prague's dense roofs,
+church towers, trees and river edge. Renders: © IPR Praha, CC BY 4.0; illustration method/LoRA:
+Marcelo Eduardo. They are separate from production frame IDs. The illustrations
+came from an existing local experiment whose exact software/model revisions were not recorded:
+use them for visual comparison, not to calibrate cross-machine matching thresholds.
+
+Build the comparison without loading an image model:
+
+```bash
+uv run pipeline/reference_set.py
+uv run pipeline/reference_set.py --paint-dir out/new-recipe --out out/new-recipe-comparison
+```
+
+The second command expects exactly four 1024 × 1024 images named `r0_c0`, `r0_c1`, `r1_c0`, and
+`r1_c1` (PNG, WebP or JPEG). Outputs are a full-resolution comparison sheet and alignment/colour
+scores. Examine corresponding 256 px overlaps as well as individual frames; scores are diagnostics,
+not an automatic artistic-quality verdict. Hash checks reject altered reference assets.
+
+Focused regression checks (Node 22.18+ with built-in TypeScript and SQLite support):
+
+```bash
+(cd coordinator && npm test && npx tsc --noEmit)
+uv run python -m unittest discover -s tests
+```
+
 ## Known gaps
 
 - **Mesh downloads are manual**: 504 browser downloads (545 GB) for the whole city, though only

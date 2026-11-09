@@ -3,6 +3,7 @@
 
 import PAGE from "./page.html";
 import MAP_PAGE from "./map.html";
+import { adminVerdict, pendingPublications, acknowledgePublications } from "./review";
 import { cleanName, lang, MESSAGES, randomName, type Lang } from "./names";
 import {
   newsletterCleanup, newsletterConfig, newsletterConfirm, newsletterPage, newsletterSignup, newsletterUnsubscribe,
@@ -151,29 +152,6 @@ async function adminInput(req: Request, env: Env, frameId: string): Promise<Resp
   if (!f) return err(404, "Unknown frame; register it first");
   await env.BUCKET.put(`inputs/${frameId}.jpg`, await req.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } });
   await env.DB.prepare("UPDATE frames SET status = 'pending', updated = ? WHERE id = ? AND status = 'waiting_input'").bind(now(), frameId).run();
-  return json({ ok: true });
-}
-
-async function adminVerdict(req: Request, env: Env, resultId: number): Promise<Response> {
-  const { verdict, scores } = (await req.json()) as { verdict: string; scores?: unknown };
-  const r = await env.DB.prepare("SELECT frame_id, volunteer_id, kind FROM results WHERE id = ?").bind(resultId)
-    .first<{ frame_id: string; volunteer_id: number; kind: string }>();
-  if (!r) return err(404, "Unknown result");
-  const allowed = r.kind === "paint" ? ["accepted", "rejected"] : ["match", "mismatch"];
-  if (!allowed.includes(verdict)) return err(400, `Verdict must be one of ${allowed.join(", ")}`);
-  const t = now();
-  const good = verdict === "accepted" || verdict === "match";
-  const stmts = [
-    env.DB.prepare("UPDATE results SET verdict = ?, scores = ? WHERE id = ?").bind(verdict, JSON.stringify(scores ?? null), resultId),
-    env.DB.prepare(`UPDATE volunteers SET ${good ? "accepted = accepted + 1" : "rejected = rejected + 1"} WHERE id = ?`).bind(r.volunteer_id),
-  ];
-  if (r.kind === "paint")
-    stmts.push(verdict === "accepted"
-      ? env.DB.prepare("UPDATE frames SET status = 'accepted', accepted_result = ?, updated = ? WHERE id = ?").bind(resultId, t, r.frame_id)
-      : env.DB.prepare("UPDATE frames SET status = 'pending', lease_id = NULL, lease_until = NULL, updated = ? WHERE id = ?").bind(t, r.frame_id));
-  // Stop handing out work to anyone whose paintings keep failing the checks.
-  stmts.push(env.DB.prepare("UPDATE volunteers SET blocked = 1 WHERE id = ? AND rejected >= 3 AND rejected > accepted / 5").bind(r.volunteer_id));
-  await env.DB.batch(stmts);
   return json({ ok: true });
 }
 
@@ -350,6 +328,8 @@ export default {
         await env.BUCKET.put(`thumbs/${mm[1]}.webp`, await req.arrayBuffer(), { httpMetadata: { contentType: "image/webp" } });
         return json({ ok: true });
       }
+      if (m === "GET" && p === "/admin/publications") return pendingPublications(env);
+      if (m === "POST" && p === "/admin/publications/ack") return acknowledgePublications(req, env);
       if (m === "GET" && p === "/admin/submitted") {
         const { results } = await env.DB.prepare(
           `SELECT r.id, r.frame_id, r.kind, r.volunteer_id, v.name, r.device, r.seconds, f.accepted_result

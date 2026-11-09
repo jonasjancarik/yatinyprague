@@ -63,3 +63,19 @@ CREATE TABLE IF NOT EXISTS registrations (
   created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS registrations_ip ON registrations(ip_hash, created);
+
+-- Accepted paintings stay here until thumbnails, affected map tiles and the
+-- viewer version have all been published. Acknowledgement matches result_id,
+-- so an older publisher cannot clear newer work for the same frame.
+CREATE TABLE IF NOT EXISTS map_publications (
+  frame_id TEXT PRIMARY KEY,
+  result_id INTEGER NOT NULL,
+  created INTEGER NOT NULL
+);
+
+-- Applying the schema also repairs publication gaps predating this queue.
+-- Reapplying it safely queues a refresh of all accepted frames.
+INSERT INTO map_publications (frame_id, result_id, created)
+SELECT id, accepted_result, COALESCE(updated, 0) FROM frames
+WHERE status = 'accepted' AND accepted_result IS NOT NULL
+ON CONFLICT(frame_id) DO NOTHING;

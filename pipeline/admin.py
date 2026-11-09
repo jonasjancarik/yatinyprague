@@ -53,7 +53,7 @@ S.headers["authorization"] = f"Bearer {admin_token()}"
 def call(method: str, path: str, **kw):
     r = S.request(method, URL + path, timeout=120, **kw)
     if r.status_code >= 400:
-        sys.exit(f"{method} {path}: {r.status_code} {r.text}")
+        raise RuntimeError(f"{method} {path}: {r.status_code} {r.text}")
     return r
 
 
@@ -110,17 +110,29 @@ def map_tiles() -> MapTiles:
                     ROOT / "data" / "map" / SERVER)
 
 
+def publish_pending() -> None:
+    """Retry unfinished publication, including after a restart with no new submissions."""
+    pending = call("GET", "/admin/publications").json()
+    if not pending:
+        return
+    for item in pending:
+        upload_thumb(item["frame_id"], image(f"/api/painting/{item['result_id']}"))
+    n = map_tiles().update({parse_frame_id(item["frame_id"]) for item in pending})
+    call("PUT", "/admin/tile-version")
+    # Clear work only after every upload and the viewer notification succeeded.
+    # Retrying the whole batch after a failure is safe; no paintings are rejudged.
+    call("POST", "/admin/publications/ack", json=pending)
+    print(f"published {len(pending)} paintings, updated {n} map tiles", flush=True)
+
+
 def review_once() -> int:
+    publish_pending()
     pending = call("GET", "/admin/submitted").json()
-    newly_accepted = set()
     for r in pending:
         if r["kind"] == "paint":
             painting = image(f"/api/painting/{r['id']}")
             ok, s, why = judge(image(f"/admin/input/{r['frame_id']}"), painting)
             verdict = "accepted" if ok else "rejected"
-            if ok:
-                upload_thumb(r["frame_id"], painting)
-                newly_accepted.add(parse_frame_id(r["frame_id"]))
         else:
             ok, s = judge_match(image(f"/api/painting/{r['accepted_result']}"), image(f"/api/painting/{r['id']}"))
             verdict, why = ("match", "ok") if ok else ("mismatch", "differs from the accepted painting")
@@ -128,10 +140,7 @@ def review_once() -> int:
         print(f"{r['frame_id']:>10} {r['kind']:5} by {r['name']:<16} {verdict:9} {s} {'' if ok else why}", flush=True)
         if verdict == "mismatch":
             print(f"           look at /api/painting/{r['accepted_result']} and /api/painting/{r['id']} by eye")
-    if newly_accepted:
-        n = map_tiles().update(newly_accepted)
-        call("PUT", "/admin/tile-version")
-        print(f"updated {n} map tiles", flush=True)
+    publish_pending()
     return len(pending)
 
 
@@ -152,7 +161,14 @@ def cmd_review(a):
     if a.watch:
         print(f"watching {URL} for new paintings", flush=True)
     while True:
-        n = review_once()
+        try:
+            n = review_once()
+        except (requests.RequestException, RuntimeError) as e:
+            if not a.watch:
+                raise
+            print(f"review interrupted: {e}; retrying in 30 seconds", flush=True)
+            time.sleep(30)
+            continue
         if not a.watch:
             print(f"reviewed {n}")
             return

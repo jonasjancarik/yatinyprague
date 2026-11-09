@@ -1,0 +1,86 @@
+{
+  "name": "Prague centre: four adjacent frames",
+  "frame_px": 1024,
+  "step_px": 768,
+  "baseline_note": "Frozen pre-existing local illustrations from out/prague_fast. Their exact software/model revisions were not recorded; use as a visual comparison, not as a reproducibility or Mac/NVIDIA calibration claim. These experimental frames use the camera centre below, not the production frame IDs.",
+  "camera": {
+    "heading": 70,
+    "elevation": 30,
+    "px_per_m": 3.4,
+    "center": [
+      -743144,
+      -1043484,
+      190
+    ]
+  },
+  "frames": [
+    {
+      "id": "r0_c0",
+      "row": 0,
+      "col": 0,
+      "render": {
+        "file": "r0_c0_render.webp",
+        "sha256": "5bd8d8dc3e950b60dcdc3487d79100230bf0a223c5168eb6b7c6cdcf1af81ddd",
+        "source": "renders/a/r0_c0.png",
+        "source_sha256": "49ec077f8d542a98a78eafb4b8d42fa7c3a327715e40d92d31683ae0c77ec805"
+      },
+      "baseline": {
+        "file": "r0_c0_baseline.webp",
+        "sha256": "91a496a32b64938e7a936f1861ef69312d7e30cab060ddc84ad6a61295827aaa",
+        "source": "out/prague_fast/r0_c0.png",
+        "source_sha256": "5d4cf1ab8dbf41cda37265e2a62104888cac25d6cecf4e090e793e35837bb32e"
+      }
+    },
+    {
+      "id": "r0_c1",
+      "row": 0,
+      "col": 1,
+      "render": {
+        "file": "r0_c1_render.webp",
+        "sha256": "440662de864e5627b66d5a66789aa4b5ac02c2c5bbfe43e270ad2e13ec145fff",
+        "source": "renders/a/r0_c1.png",
+        "source_sha256": "a795173ace060bd5209487793d730ab2ce8ffa7453d1d6e35630e87fd710043a"
+      },
+      "baseline": {
+        "file": "r0_c1_baseline.webp",
+        "sha256": "6a8cb6122dcb030e9a370893d382979ab013cb05cbd1abd6bcffb6e544f4e6d4",
+        "source": "out/prague_fast/r0_c1.png",
+        "source_sha256": "821da91ae8b2f2dcb55673de43b444f8cba540265de16659446693220dd99170"
+      }
+    },
+    {
+      "id": "r1_c0",
+      "row": 1,
+      "col": 0,
+      "render": {
+        "file": "r1_c0_render.webp",
+        "sha256": "df7b30798f0f75072982c6ae3a9151481403768f832f203d18a69417e5c24f02",
+        "source": "renders/a/r1_c0.png",
+        "source_sha256": "ce97d9baccba6d4cbb0fb4ed1aa5ca3ed16c3bba5a081029390422cdacf42988"
+      },
+      "baseline": {
+        "file": "r1_c0_baseline.webp",
+        "sha256": "ea146b17c8a9cd4d626130c71e690ac10e4e2c7d158d4e7ae510cba528bf388c",
+        "source": "out/prague_fast/r1_c0.png",
+        "source_sha256": "9ba5f5b419dcaf96df792cd198e7ce2be74344ed24321c58501310b4eb06c3e6"
+      }
+    },
+    {
+      "id": "r1_c1",
+      "row": 1,
+      "col": 1,
+      "render": {
+        "file": "r1_c1_render.webp",
+        "sha256": "a6fd55adf477ffe5d2f76e2bf97fda92166812bc07a8850901ea2da563c1f7aa",
+        "source": "renders/a/r1_c1.png",
+        "source_sha256": "c3488528a97d15bfa8169fba118ef511c62b2997c7ceadaf41883359f848452b"
+      },
+      "baseline": {
+        "file": "r1_c1_baseline.webp",
+        "sha256": "b46f31b109243eb32ce744cfa83db55572f095b7d8d82b3f67cdaf3d66755165",
+        "source": "out/prague_fast/r1_c1.png",
+        "source_sha256": "e207d2a5b74573176e798fbaab8dc47c555d31e533eb9a72dbbfcaa75f3f60ce"
+      }
+    }
+  ]
+}
