@@ -61,8 +61,8 @@ export_map.py   stitch accepted frames
   next view and keep the same spot on the ground in the middle of the screen; a compass shows
   where north is. `/map?view=h270` opens a view and `/map?f=h90_f1_0` one frame (`f1_0` opens it in
   the first view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
-  (the block that frame owns, blended with its neighbours like `export_map.py`), then levels at
-  half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
+  (the block that frame owns, blended with its neighbours like `export_map.py`; the GPT version's
+  2048 px paintings give 2 × 2 tiles per frame and one more level), then levels at half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
   rebuilt; the page picks them up within a minute.
 - **Email updates** are optional: a sign-up form on the website, a one-time question in the
   painting client (Enter skips; `--newsletter you@example.com` for scripts), and a line in the
@@ -290,9 +290,14 @@ Then update the reviewer, which now also checks renders.
 
 A second map of the same frames, painted with OpenAI's image model instead of FLUX.2 klein, the
 way Marcelo Eduardo painted MiniDF with Codex. Each painter pays with their own OpenAI API key,
-so the bill is split between everyone who helps; a frame costs roughly 5–10 US cents at medium
-quality. It shares frames, 3D renders, painters and the reviewer with the main map, but has its
-own frame state, map tiles (`/map?edition=gpt`), leaderboard and spending total.
+so the bill is split between everyone who helps. Each frame is painted at 2048 px, twice the main
+map's size, from the full 2048 px 3D render, at high quality with low planning; that costs about
+12 US cents a frame (about $620 for one view, $2,480 for all four). In tests this drew small
+landmarks (spires, crosses, window frames) far better than 1024 px for twice the price, and better
+than painting a frame's four quarters separately, which cost four times as much and came out
+uneven. It shares frames, 3D renders, painters and the reviewer with the main map, but has its
+own frame state, map tiles (`/map?edition=gpt`, with one more zoom level), leaderboard and
+spending total.
 
 **Painting it (volunteers).** No GPU is needed:
 

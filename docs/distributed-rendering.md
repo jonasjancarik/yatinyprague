@@ -26,7 +26,9 @@ the whole city. A mirror in R2 means IPR's server sends each sheet about once.
    those sheets cover.
 3. **Client.** It downloads each sheet from the mirror, or straight from IPR when the sheet isn't
    mirrored yet. It then unpacks the sheet the same way `prepare_sheet.py` does, renders with
-   Blender exactly like `render_batch.py`, and uploads each render. Downloads go to
+   Blender exactly like `render_batch.py`, and uploads each render at Blender's full 2048 px
+   (`render_px`): the GPT version paints from all of it, the main map's painters shrink it to
+   1024 px. Downloads go to
    `/tmp/yatinyprague` (or `--cache-dir`), are kept under `--cache-gb` by deleting the least
    recently used sheets, and the client offers to delete them when it stops (`--clean` deletes
    them without painting).

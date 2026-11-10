@@ -785,7 +785,7 @@ class Renderer:
                     elif line.startswith("rendered "):
                         fid = line.split()[1]
                         secs, t = time.time() - t, time.time()
-                        if self.upload(fid, Path(tmp) / f"{fid}.png", cam["frame_px"], secs, Image, describe):
+                        if self.upload(fid, Path(tmp) / f"{fid}.png", secs, Image, describe):
                             on_done(fid, secs, kind.get(fid) == "check")
                         progress.update(task, advance=1)
                 proc.wait()
@@ -797,8 +797,8 @@ class Renderer:
             if proc.returncode != 0:
                 raise RuntimeError("Blender stopped with an error:\n" + "\n".join(tail[-12:]))
 
-    def upload(self, fid: str, png: Path, frame_px: int, secs: float, Image, describe) -> bool:
-        im = Image.open(png).convert("RGB").resize((frame_px, frame_px), Image.LANCZOS)
+    def upload(self, fid: str, png: Path, secs: float, Image, describe) -> bool:
+        im = Image.open(png).convert("RGB")  # full size: the GPT version paints from all of it
         buf = io.BytesIO()
         im.save(buf, "JPEG", quality=92)
         r = self.srv.request("PUT", f"/api/render/{self.job}/{fid}", data=buf.getvalue(), headers={
@@ -806,6 +806,14 @@ class Renderer:
         if r.status_code != 200:
             log(f"[yellow]![/] The render of {describe(fid)} wasn't accepted: {r.json().get('error', r.status_code)}")
         return r.status_code == 200
+
+
+def gpt_px(p: dict) -> int:
+    """The square size, in pixels, the GPT version is painted at (from the server's options)."""
+    try:
+        return int(str(p["options"]["size"]).split("x")[0])
+    except (KeyError, ValueError):
+        return FRAME_PX
 
 
 class OpenAIError(RuntimeError):
@@ -828,7 +836,7 @@ class OpenAIPainter:
 
     def next_cost(self) -> float:
         # until the first frame says otherwise, assume a frame costs 10 cents (medium quality is about 7)
-        return self.last_cost or 0.10
+        return self.last_cost or 0.15
 
     def style(self, url: str | None) -> bytes | None:
         if url and url not in self.styles:
@@ -1285,7 +1293,9 @@ class Session:
         t = time.time()
         try:
             render = Image.open(io.BytesIO(srv.request("GET", job["input_url"]).content)).convert("RGB")
-            render = render.resize((FRAME_PX, FRAME_PX), Image.LANCZOS)
+            px = gpt_px(p)  # the size OpenAI paints at, 2048 px from the full render
+            if render.size != (px, px):
+                render = render.resize((px, px), Image.LANCZOS)
             buf = io.BytesIO()
             render.save(buf, "JPEG", quality=95)
             self.progress.update(task, stage=f"OpenAI is painting it ({p['model']})")
@@ -1303,8 +1313,8 @@ class Session:
 
         self.progress.update(task, stage="uploading")
         out = Image.open(io.BytesIO(data)).convert("RGB")
-        if out.size != (FRAME_PX, FRAME_PX):
-            out = out.resize((FRAME_PX, FRAME_PX), Image.LANCZOS)
+        if out.size != (px, px):
+            out = out.resize((px, px), Image.LANCZOS)
         buf = io.BytesIO()
         out.save(buf, "WEBP", quality=90, method=6)
         up = srv.request("PUT", f"/api/result/{job['lease_id']}", data=buf.getvalue(), headers={

@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
-from checks import FRAME_PX, STEP_PX, judge_render  # noqa: E402
+from checks import FRAME_PX, RENDER_PX, STEP_PX, judge_render  # noqa: E402
 
 
 def city(seed=0, px=FRAME_PX + 3 * STEP_PX):
@@ -18,7 +18,8 @@ def city(seed=0, px=FRAME_PX + 3 * STEP_PX):
 def frame(im, i, j):
     """Frame (i, j) of the grid: neighbours overlap by FRAME_PX - STEP_PX, like the map's frames."""
     x, y = (i + 1) * STEP_PX, (j + 1) * STEP_PX
-    return im.crop((x - STEP_PX, y - STEP_PX, x - STEP_PX + FRAME_PX, y - STEP_PX + FRAME_PX))
+    crop = im.crop((x - STEP_PX, y - STEP_PX, x - STEP_PX + FRAME_PX, y - STEP_PX + FRAME_PX))
+    return crop.resize((RENDER_PX, RENDER_PX), Image.LANCZOS)  # uploaded at Blender's full size
 
 
 class RenderChecks(unittest.TestCase):

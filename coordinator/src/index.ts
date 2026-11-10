@@ -6,7 +6,7 @@ import MAP_PAGE from "./map.html";
 import { adminVerdict, pendingPublications, acknowledgePublications } from "./review";
 import { cleanName, isRandomName, lang, MESSAGES, randomName, type Lang } from "./names";
 import { renameVolunteer } from "./rename";
-import { claimGpt, editionFrames, gptMe, gptOverview, gptParams, isEdition, type Edition, type GptEnv } from "./gpt";
+import { claimGpt, editionFrames, GPT_PX, gptMe, gptOverview, gptParams, isEdition, type Edition, type GptEnv } from "./gpt";
 import {
   adminRenderVerdict, adminSheets, claimRenderJob, mirrorStep, pendingRenders, renderDone, renderHeartbeat,
   serveRender, serveSheet, uploadRender, type RenderEnv,
@@ -301,6 +301,8 @@ async function clientScript(req: Request, env: Env, edition: Edition = "flux"): 
 // ----------------------------------------------------------------- zoomable map
 
 const TILE_PX = 768; // one tile per frame at full detail: the 768 px block a frame owns (project.json step_px)
+// the GPT version's paintings are twice as large, so each frame's block is 2 x 2 tiles (pipeline/tiles.py)
+const TILE_SCALE: Record<Edition, number> = { flux: 1, gpt: GPT_PX / 1024 };
 // shown where no tile exists yet (nothing painted there)
 const EMPTY_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
 
@@ -321,9 +323,10 @@ async function mapInfo(env: Env, view: string, edition: Edition): Promise<Respon
   // bumped by the reviewer after it uploads tiles, so browsers fetch the new ones
   const version = (await (await env.BUCKET.get("tiles/version"))?.text()) || "0";
   const cols = all.i1 - all.i0 + 1, rows = all.j1 - all.j0 + 1;
+  const k = TILE_SCALE[edition], block = TILE_PX * k; // block: the pixels one frame owns on this map
   return json({
-    view, edition, tile: TILE_PX, cols, rows, origin: { i: all.i0, j: all.j0 }, width: cols * TILE_PX, height: rows * TILE_PX,
-    levels: Math.max(0, Math.ceil(Math.log2(Math.max(cols, rows)))),
+    view, edition, tile: TILE_PX, block, cols, rows, origin: { i: all.i0, j: all.j0 }, width: cols * block, height: rows * block,
+    levels: Math.max(0, Math.ceil(Math.log2(Math.max(cols, rows) * k))),
     painted: done && done.n ? { frames: done.n, x0: done.i0 - all.i0, x1: done.i1 - all.i0, y0: done.j0 - all.j0, y1: done.j1 - all.j0 } : null,
     version,
   });

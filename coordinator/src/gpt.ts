@@ -22,12 +22,15 @@ export const STYLE_ASSET = "gpt_style.webp"; // optional style reference sent wi
 // Painters pay for every attempt, and the model's mistakes aren't theirs, so rejections pause a
 // painter's key only after many more of them than on the main map.
 export const GPT_BLOCK_AFTER = 10;
+// GPT paintings are twice the main map's 1024 px frames, painted from the full 2048 px render, so
+// its map has one more zoom level (TILE_SCALE in index.ts, pipeline/tiles.py)
+export const GPT_PX = 2048;
 
 /** What every painter's client must send to OpenAI, so all frames of the edition look alike. */
 export async function gptParams(env: GptEnv) {
   const style = await env.BUCKET.head(`assets/${STYLE_ASSET}`);
   return {
-    edition: "gpt", api: "images/edits", model: env.GPT_MODEL, options: { size: "1024x1024", ...JSON.parse(env.GPT_OPTIONS) },
+    edition: "gpt", api: "images/edits", model: env.GPT_MODEL, options: { size: `${GPT_PX}x${GPT_PX}`, ...JSON.parse(env.GPT_OPTIONS) },
     prompt: env.GPT_PROMPT, style_url: style ? `/api/asset/${STYLE_ASSET}?v=${style.etag}` : null,
     prices: JSON.parse(env.GPT_PRICES),
   };

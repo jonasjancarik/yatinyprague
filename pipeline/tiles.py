@@ -1,10 +1,11 @@
 """Zoomable map tiles: the stitched map, cut into a pyramid the website can pan and zoom.
 
-Level `top` (the most detailed) has one 768 px tile per frame: the block that frame owns in the
-stitched map, blended with its neighbours over their 256 px overlap exactly like export_map.py.
-Each level above halves the scale, so level 0 is the whole city in one tile. Tile (x, y) at the
-most detailed level belongs to frame (i0 + x, j0 + y), where i0/j0 are the smallest frame indices
-the coordinator knows. Edge tiles at smaller levels are cut to the map's size (not padded), which
+Each frame owns a block of the stitched map: its middle, blended with its neighbours over their
+overlap exactly like export_map.py. On the main map a block is 768 px and the most detailed level
+(`top`) has one 768 px tile per frame: tile (x, y) belongs to frame (i0 + x, j0 + y), where i0/j0
+are the smallest frame indices the coordinator knows. The GPT version's paintings are twice as
+large (scale 2), so its blocks are 1536 px, cut into 2 x 2 tiles of 768 px, and its map has one
+more level. Each level above halves the scale, so level 0 is the whole city in one tile. Edge tiles at smaller levels are cut to the map's size (not padded), which
 is what OpenSeadragon expects.
 
 Each view (h0, h90, ...) has its own pyramid. Tiles are kept in <cache>/tiles/<view>/<level>/<x>_<y>.webp
@@ -23,20 +24,22 @@ from PIL import Image
 from camera import Camera
 
 class MapTiles:
-    def __init__(self, frames: list[dict], fetch, upload, cache: Path, view: str):
+    def __init__(self, frames: list[dict], fetch, upload, cache: Path, view: str, scale: int = 1):
         """frames: one view's /api/frames rows; fetch(path) -> bytes; upload(level, x, y, webp bytes);
-        cache: a folder for this coordinator's paintings and tiles."""
+        cache: a folder for this coordinator's paintings and tiles; scale: paintings' size over frame_px."""
         self.paintings, self.local = cache / "paintings", cache / "tiles" / view
         cam = Camera.load()
-        self.F, self.T = cam.frame_px, cam.step_px
-        self.margin = (self.F - self.T) // 2
+        self.k = scale
+        self.F, self.T = cam.frame_px * scale, cam.step_px  # painting size; tile size
+        self.B = cam.step_px * scale  # the block a frame owns
+        self.margin = (self.F - self.B) // 2
         self.fetch, self.upload = fetch, upload
         self.i0, self.j0 = min(f["i"] for f in frames), min(f["j"] for f in frames)
         self.cols = max(f["i"] for f in frames) - self.i0 + 1
         self.rows = max(f["j"] for f in frames) - self.j0 + 1
-        self.top = max(0, math.ceil(math.log2(max(self.cols, self.rows))))
+        self.top = max(0, math.ceil(math.log2(max(self.cols, self.rows) * scale)))
         self.accepted = {(f["i"], f["j"]): f for f in frames if f["status"] == "accepted"}
-        ov = self.F - self.T
+        ov = self.F - self.B
         ramp = np.ones(self.F, np.float32)
         ramp[:ov] = np.linspace(0, 1, ov + 2)[1:-1]
         ramp[-ov:] = ramp[:ov][::-1]
@@ -46,7 +49,7 @@ class MapTiles:
     def level_size(self, level: int) -> tuple[int, int]:
         """Map size in pixels at a level (rounded up, as OpenSeadragon does)."""
         k = 2 ** (self.top - level)
-        return math.ceil(self.cols * self.T / k), math.ceil(self.rows * self.T / k)
+        return math.ceil(self.cols * self.B / k), math.ceil(self.rows * self.B / k)
 
     def tile_size(self, level: int, x: int, y: int) -> tuple[int, int]:
         w, h = self.level_size(level)
@@ -67,7 +70,8 @@ class MapTiles:
         return np.asarray(im, np.float32)
 
     def build_base(self, x: int, y: int) -> Image.Image | None:
-        T, F, m = self.T, self.F, self.margin
+        """The block frame (i0 + x, j0 + y) owns, before it is cut into tiles."""
+        T, F, m = self.B, self.F, self.margin
         acc = np.zeros((T, T, 3), np.float32)
         wsum = np.zeros((T, T, 1), np.float32)
         i, j = self.i0 + x, self.j0 + y
@@ -76,7 +80,7 @@ class MapTiles:
                 f = self.accepted.get((i + di, j + dj))
                 if not f:
                     continue
-                # where this frame's 1024 px image sits relative to the tile's top-left corner
+                # where this frame's painting sits relative to the block's top-left corner
                 ox, oy = di * T - m, dj * T - m
                 x0, y0, x1, y1 = max(ox, 0), max(oy, 0), min(ox + F, T), min(oy + F, T)
                 if x0 >= x1 or y0 >= y1:
@@ -121,10 +125,15 @@ class MapTiles:
         for i, j in (self.accepted if frame_ids is None else frame_ids):
             dirty |= {(i - self.i0 + dx, j - self.j0 + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
         dirty = {(x, y) for x, y in dirty if 0 <= x < self.cols and 0 <= y < self.rows}
-        n = 0
+        n, k, T = 0, self.k, self.T
+        tiles = set()
         for x, y in sorted(dirty):
             if im := self.build_base(x, y):
-                self.save(self.top, x, y, im); n += 1
+                for dy in range(k):
+                    for dx in range(k):
+                        self.save(self.top, x * k + dx, y * k + dy, im.crop((dx * T, dy * T, dx * T + T, dy * T + T))); n += 1
+            tiles |= {(x * k + dx, y * k + dy) for dx in range(k) for dy in range(k)}
+        dirty = tiles
         for level in range(self.top - 1, -1, -1):
             dirty = {(x // 2, y // 2) for x, y in dirty}
             for x, y in sorted(dirty):

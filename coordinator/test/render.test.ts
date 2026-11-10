@@ -65,7 +65,7 @@ function fixture() {
     const r = await claimRenderJob(post({ have }), env, v);
     return r.status === 204 ? null : await r.json() as { job_id: string; frames: { id: string; kind: string }[]; sheets: { name: string; mirror_url: string | null }[] };
   };
-  const upload = (v: number, job: string, frame: string, img = jpeg(1024, 1024)) =>
+  const upload = (v: number, job: string, frame: string, img = jpeg(2048, 2048)) =>
     uploadRender(new Request("https://t.invalid/", { method: "PUT", body: img }), env, v, job, frame);
   const status = (id: string) => (sqlite.prepare("SELECT status FROM frames WHERE id = ?").get(id) as { status: string }).status;
   return { sqlite, env, objects, claim, upload, status, post };

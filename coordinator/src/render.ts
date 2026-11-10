@@ -12,9 +12,11 @@ export interface RenderEnv {
 type Sheet = { name: string; file: string; size_mb: number; url: string; mirrored: number };
 type JobFrame = { id: string; kind: "render" | "check" };
 
-export const FRAME_PX = 1024;
+// renders are kept at Blender's full size (project.json render_px): the GPT version paints from all
+// of it, the main map's painters shrink it to the 1024 px frame
+export const RENDER_PX = 2048;
 export const MAX_JOB_FRAMES = 48;
-export const MAX_RENDER_BYTES = 4 * 1024 * 1024;
+export const MAX_RENDER_BYTES = 12 * 1024 * 1024;
 // a render with no checked neighbour waits this long before someone else is asked to render it too
 export const SECOND_OPINION_AFTER = 6 * 3600;
 const MAX_MIRROR_TRIES = 5;
@@ -165,7 +167,7 @@ export async function uploadRender(req: Request, env: RenderEnv, volunteerId: nu
   const bytes = new Uint8Array(await req.arrayBuffer());
   if (bytes.length > MAX_RENDER_BYTES) return err(413, "Render is too large");
   const size = jpegSize(bytes);
-  if (!size || size[0] !== FRAME_PX || size[1] !== FRAME_PX) return err(400, `Upload the render as a ${FRAME_PX} px JPEG`);
+  if (!size || size[0] !== RENDER_PX || size[1] !== RENDER_PX) return err(400, `Upload the render as a ${RENDER_PX} px JPEG`);
 
   const key = `renders/${frameId}/${jobId}.jpg`;
   await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: "image/jpeg" } });

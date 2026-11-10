@@ -139,7 +139,7 @@ const paintings = () => viewer.world.getItemAt(viewer.world.getItemCount() - 1);
 
 // a rectangle of frames (in tile columns/rows) as a viewport rectangle, with some room around it
 function frameRect(x0, y0, x1, y1, pad = 1) {
-  const t = info.tile;
+  const t = info.block || info.tile;
   return paintings().imageToViewportRectangle(new OpenSeadragon.Rect(
     (x0 - pad) * t, (y0 - pad) * t, (x1 - x0 + 1 + 2 * pad) * t, (y1 - y0 + 1 + 2 * pad) * t));
 }
@@ -168,7 +168,8 @@ function axes(headingDeg) {
 // map pixel of one view -> ground point (metres, relative to the anchor), at the anchor's height
 function toGround(px, py, i, heading) {
   const step = cams.step_px / cams.px_per_m, e = cams.elevation_deg * Math.PI / 180;
-  const u = (px / i.tile + i.origin.i - 0.5) * step, v = -(py / i.tile + i.origin.j - 0.5) * step;
+  const b = i.block || i.tile;
+  const u = (px / b + i.origin.i - 0.5) * step, v = -(py / b + i.origin.j - 0.5) * step;
   const { right, fwd } = axes(heading), s = v / Math.sin(e);
   return [u * right[0] + s * fwd[0], u * right[1] + s * fwd[1]];
 }
@@ -176,7 +177,8 @@ function toPixel(g, i, heading) {
   const step = cams.step_px / cams.px_per_m, e = cams.elevation_deg * Math.PI / 180;
   const { right, fwd } = axes(heading);
   const u = g[0] * right[0] + g[1] * right[1], v = Math.sin(e) * (g[0] * fwd[0] + g[1] * fwd[1]);
-  return [(u / step - i.origin.i + 0.5) * i.tile, (-v / step - i.origin.j + 0.5) * i.tile];
+  const b = i.block || i.tile;
+  return [(u / step - i.origin.i + 0.5) * b, (-v / step - i.origin.j + 0.5) * b];
 }
 const headingOf = (v) => cams.views.find((x) => x.id === v).heading_deg;
 

@@ -87,7 +87,8 @@ def judge_match(accepted: Image.Image, check: Image.Image) -> tuple[bool, dict]:
 # difference in the overlap was at most 0.015, while the overlap with a frame two steps away
 # (a render of the wrong place) differed by at least 0.19. The limit leaves room for other
 # GPUs and Blender versions.
-FRAME_PX, STEP_PX = 1024, 768
+FRAME_PX, STEP_PX = 1024, 768  # renders are compared at frame size
+RENDER_PX = 2048  # the size renders are uploaded at (project.json render_px)
 RENDER_MAX_DIFF = 0.05
 
 
@@ -114,8 +115,8 @@ def same_render(a: Image.Image, b: Image.Image) -> tuple[bool, dict]:
 def judge_render(render: Image.Image, neighbours: list[tuple[int, int, Image.Image]],
                  others: list[Image.Image]) -> tuple[str | None, dict, str]:
     """'accepted', 'rejected', or None when there is nothing to compare it with yet."""
-    if render.size != (FRAME_PX, FRAME_PX):
-        return "rejected", {"size": list(render.size)}, f"isn't {FRAME_PX} px"
+    if render.size != (RENDER_PX, RENDER_PX):
+        return "rejected", {"size": list(render.size)}, f"isn't {RENDER_PX} px"
     if neighbours:
         diffs = [round(overlap_diff(render, im, di, dj), 4) for di, dj, im in neighbours]
         s = {"overlap_diff": max(diffs), "neighbours": len(diffs)}

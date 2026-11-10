@@ -137,12 +137,16 @@ def upload_thumb(frame_id: str, painting: Image.Image, edition: str = "flux") ->
     call("PUT", f"/admin/thumb/{ed(edition)}{frame_id}", data=buf.getvalue(), headers={"content-type": "image/webp"})
 
 
+# GPT paintings are 2048 px, twice the main map's frames, so its map gets one more zoom level
+TILE_SCALE = {"flux": 1, "gpt": 2}
+
+
 def map_tiles(view: str, edition: str = "flux") -> MapTiles:
     def upload(level, x, y, data):
         call("PUT", f"/admin/tile/{ed(edition)}{view}/{level}/{x}/{y}", data=data, headers={"content-type": "image/webp"})
     cache = ROOT / "data" / "map" / SERVER / ("" if edition == "flux" else edition)
     return MapTiles(call("GET", "/api/frames", params={"view": view, "edition": edition}).json(),
-                    lambda path: call("GET", path).content, upload, cache, view)
+                    lambda path: call("GET", path).content, upload, cache, view, scale=TILE_SCALE.get(edition, 1))
 
 
 def publish_pending() -> None:
@@ -252,7 +256,7 @@ def cmd_gpt_test(a):
     else:
         # the same settings the server hands out (wrangler.jsonc), without claiming a frame
         cfg = json.loads(re.sub(r"^\s*//.*$", "", (ROOT / "coordinator/wrangler.jsonc").read_text(), flags=re.M))["vars"]
-        params = dict(api="images/edits", model=cfg["GPT_MODEL"], options={"size": "1024x1024", **json.loads(cfg["GPT_OPTIONS"])},
+        params = dict(api="images/edits", model=cfg["GPT_MODEL"], options={"size": "2048x2048", **json.loads(cfg["GPT_OPTIONS"])},
                       prompt=cfg["GPT_PROMPT"], prices=json.loads(cfg["GPT_PRICES"]), style_url=None)
         style = ROOT / "assets" / "gpt_style.webp"
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
@@ -262,7 +266,8 @@ def cmd_gpt_test(a):
     total = 0.0
     for fid in a.frames:
         src = ROOT / "renders" / f"{fid}.jpg"
-        render = Image.open(src).convert("RGB").resize((1024, 1024), Image.LANCZOS)
+        px = pc.gpt_px(params)
+        render = Image.open(src).convert("RGB").resize((px, px), Image.LANCZOS)
         buf = io.BytesIO(); render.save(buf, "JPEG", quality=95)
         t = time.time()
         data, cost = painter.paint(buf.getvalue(), params)

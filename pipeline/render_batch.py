@@ -2,7 +2,7 @@
 
 uv run pipeline/render_batch.py [--plan plan/frames.json] [--only h0_f2_1 ...] [--allow-missing]
 
-Writes renders/<frame id>.jpg (1024 px), for every view whose frames are ready. Frames that already have a render are
+Writes renders/<frame id>.jpg (2048 px, project.json render_px), for every view whose frames are ready. Frames that already have a render are
 skipped, so it can be stopped and re-run. --allow-missing renders frames even
 when some of their sheets aren't downloaded yet (those parts come out dark); use
 it only for testing.
@@ -93,7 +93,7 @@ def main(argv=None) -> int:
                            check=True, stdout=subprocess.DEVNULL)
             for f in fs:
                 im = Image.open(Path(tmp) / f"{f['id']}.png").convert("RGB")
-                im.resize((cam.frame_px, cam.frame_px), Image.LANCZOS).save(RENDERS / f"{f['id']}.jpg", quality=92)
+                im.save(RENDERS / f"{f['id']}.jpg", quality=92)  # full size; painters shrink it as they need
                 print("  ", f["id"], flush=True)
     return len(todo)
 

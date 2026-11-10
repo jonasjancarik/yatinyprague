@@ -50,7 +50,7 @@
     // per million tokens) only feeds the cost each client reports and its spending limit.
     "GPT_EDITION": "closed",
     "GPT_MODEL": "gpt-image-2.6-sunburst",
-    "GPT_OPTIONS": "{\"quality\": \"medium\", \"complexity\": \"low\", \"output_format\": \"webp\"}",
+    "GPT_OPTIONS": "{\"size\": \"2048x2048\", \"quality\": \"high\", \"complexity\": \"low\", \"output_format\": \"webp\"}",
     "GPT_PROMPT": "Repaint this 3D render of Prague as an illustrated isometric pixel-art map tile in the style of the reference image, if one is given. Keep every street, building, roof, river bank and tree exactly where it is in the render, at the same size and angle; change only how it is drawn. Use clean outlines, flat colours and a bright, slightly warm palette. No text, labels, borders, people in the foreground or sky; fill the whole frame edge to edge.",
     "GPT_PRICES": "{\"image_input\": 8, \"text_input\": 5, \"image_output\": 30}",
     // Email updates stay off (form hidden, client doesn't ask) until these and the
