@@ -2,7 +2,10 @@
 
 The map is painted from four directions ("views", listed in project.json): the
 same orthographic camera, tilt and scale, turned 90° at a time around the same
-anchor. Within one view, every frame is that camera moved sideways in its own image
+anchor. A view is named after the compass direction it looks in (h0 looks north, h90
+east, ...). Headings in project.json are in the S-JTSK grid (EPSG:5514), whose north is
+grid_north_deg (7.84°) away from true north at Prague, so h0's heading is 7.84.
+Within one view, every frame is that camera moved sideways in its own image
 plane. Screen coordinates (u, v) are metres in that plane, measured from the
 anchor point: u to the right, v up. Frame (i, j) is centred on
 u = i * step_m, v = -j * step_m, so i grows to the right and j grows downwards,
@@ -33,7 +36,7 @@ class Camera:
 
     @classmethod
     def load(cls, view: str | None = None, path: Path = ROOT / "project.json") -> "Camera":
-        """The camera of one view (h70, h160, ...); without a view, the first one."""
+        """The camera of one view (h0, h90, ...); without a view, the first one."""
         c = json.loads(path.read_text())
         heading = c["views"][view] if view else c["heading_deg"]
         return cls(tuple(c["anchor"]), heading, c["elevation_deg"], c["px_per_m"],

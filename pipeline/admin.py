@@ -86,7 +86,7 @@ def publish_views():
     # Old Town Square, in metres from the anchor (east, north): the painting client says where frames are from it
     centre = dict(name="Old Town Square", xy=[round(x - c["anchor"][0], 1), round(y - c["anchor"][1], 1)])
     # frame_px, render_px and z_range let painting clients render frames exactly like render_batch.py
-    info = dict(anchor=c["anchor"], elevation_deg=c["elevation_deg"], px_per_m=c["px_per_m"], step_px=c["step_px"],
+    info = dict(anchor=c["anchor"], grid_north_deg=c.get("grid_north_deg", 0), elevation_deg=c["elevation_deg"], px_per_m=c["px_per_m"], step_px=c["step_px"],
                 frame_px=c["frame_px"], render_px=c["render_px"], z_range=c["z_range"],
                 views=[dict(id=v, heading_deg=h) for v, h in c["views"].items()], centre=centre)
     call("PUT", "/admin/views", data=json.dumps(info), headers={"content-type": "application/json"})

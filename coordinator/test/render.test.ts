@@ -16,11 +16,11 @@ function fixture() {
       ('57-12', 'ML-57-12.zip', 0.001, 'https://ipr.test/57-12', 0),
       ('57-14', 'ML-57-14.zip', 0.001, 'https://ipr.test/57-14', 1),
       ('56-11', 'ML-56-11.zip', 0.001, 'https://ipr.test/56-11', 2);`);
-  // h70 row j=0: frames 0..2 need 57-12 (+57-14 for 2); frame 5 needs only 56-11, far away
+  // h0 row j=0: frames 0..2 need 57-12 (+57-14 for 2); frame 5 needs only 56-11, far away
   const frames: [string, string, number, number, number, string[]][] = [
-    ["h70_f0_0", "h70", 0, 0, -10, ["57-12"]], ["h70_f1_0", "h70", 1, 0, -20, ["57-12"]],
-    ["h70_f2_0", "h70", 2, 0, -30, ["57-12", "57-14"]], ["h160_f0_0", "h160", 0, 0, -15, ["57-12"]],
-    ["h70_f5_0", "h70", 5, 0, -900, ["56-11"]],
+    ["h0_f0_0", "h0", 0, 0, -10, ["57-12"]], ["h0_f1_0", "h0", 1, 0, -20, ["57-12"]],
+    ["h0_f2_0", "h0", 2, 0, -30, ["57-12", "57-14"]], ["h90_f0_0", "h90", 0, 0, -1000015, ["57-12"]],
+    ["h0_f5_0", "h0", 5, 0, -900, ["56-11"]],
   ];
   for (const [id, view, i, j, priority, sheets] of frames) {
     sqlite.prepare("INSERT INTO frames (id, view, i, j, priority) VALUES (?, ?, ?, ?, ?)").run(id, view, i, j, priority);
@@ -81,42 +81,48 @@ test("jpegSize reads width and height", () => {
   assert.equal(jpegSize(new Uint8Array([1, 2, 3])), null);
 });
 
-test("a job groups the central frames that need the same sheets, across views", async () => {
+test("a job groups the central frames of the first view that need the same sheets", async () => {
   const f = fixture();
   const job = await f.claim(1);
-  assert.deepEqual(job!.frames.map((x) => x.id).sort(), ["h160_f0_0", "h70_f0_0", "h70_f1_0"]);
+  // h90_f0_0 needs the same sheet, but the first view comes first
+  assert.deepEqual(job!.frames.map((x) => x.id).sort(), ["h0_f0_0", "h0_f1_0"]);
   assert.deepEqual(job!.sheets.map((s) => s.name), ["57-12"]);
   assert.equal(job!.sheets[0].mirror_url, null);
   // the next volunteer gets the next group, not the same frames
   const other = await f.claim(2);
-  assert.deepEqual(other!.frames.map((x) => x.id), ["h70_f2_0"]);
+  assert.deepEqual(other!.frames.map((x) => x.id), ["h0_f2_0"]);
+  const third = await f.claim(3);
+  assert.deepEqual(third!.frames.map((x) => x.id), ["h0_f5_0"]);
+  // only once the first view has nothing left to hand out does the next one start
+  const fourth = await f.claim(4, ["57-12"]);
+  assert.deepEqual(fourth!.frames.map((x) => x.id), ["h90_f0_0"]);
 });
 
 test("a client gets frames it can render from the sheets it already has", async () => {
   const f = fixture();
   const job = await f.claim(1, ["56-11"]);
-  assert.deepEqual(job!.frames.map((x) => x.id), ["h70_f5_0"]);
+  assert.deepEqual(job!.frames.map((x) => x.id), ["h0_f5_0"]);
 });
 
 test("uploads must be 1024 px JPEGs of frames in your own job", async () => {
   const f = fixture();
   const job = (await f.claim(1))!;
-  assert.equal((await f.upload(1, job.job_id, "h70_f0_0", jpeg(512, 512))).status, 400);
-  assert.equal((await f.upload(2, job.job_id, "h70_f0_0")).status, 404);
-  assert.equal((await f.upload(1, job.job_id, "h70_f2_0")).status, 404);
-  assert.equal((await f.upload(1, job.job_id, "h70_f0_0")).status, 200);
-  assert.equal(f.status("h70_f0_0"), "rendered");
-  assert.equal((await f.upload(1, job.job_id, "h70_f0_0")).status, 409); // already uploaded
+  assert.equal((await f.upload(1, job.job_id, "h0_f0_0", jpeg(512, 512))).status, 400);
+  assert.equal((await f.upload(2, job.job_id, "h0_f0_0")).status, 404);
+  assert.equal((await f.upload(1, job.job_id, "h0_f2_0")).status, 404);
+  assert.equal((await f.upload(1, job.job_id, "h0_f0_0")).status, 200);
+  assert.equal(f.status("h0_f0_0"), "rendered");
+  assert.equal((await f.upload(1, job.job_id, "h0_f0_0")).status, 409); // already uploaded
   // stopping frees the frames that weren't rendered
   await renderDone(f.env, 1, job.job_id);
-  assert.ok((await f.claim(2))!.frames.some((x) => x.id === "h70_f1_0"));
+  assert.ok((await f.claim(2))!.frames.some((x) => x.id === "h0_f1_0"));
 });
 
 test("an accepted render becomes the input; a rejected one goes back to the pool", async () => {
   const f = fixture();
   const job = (await f.claim(1))!;
-  await f.upload(1, job.job_id, "h70_f0_0");
-  await f.upload(1, job.job_id, "h70_f1_0");
+  await f.upload(1, job.job_id, "h0_f0_0");
+  await f.upload(1, job.job_id, "h0_f1_0");
   const pending = await (await pendingRenders(f.env)).json() as { id: number; frame_id: string; neighbours: unknown[] }[];
   assert.equal(pending.length, 2);
   const [a, b] = pending;
@@ -125,7 +131,7 @@ test("an accepted render becomes the input; a rejected one goes back to the pool
   assert.ok(f.objects.has(`inputs/${a.frame_id}.jpg`));
   // its neighbour now has something to be compared with
   const again = await (await pendingRenders(f.env)).json() as { neighbours: { id: string; di: number; dj: number }[] }[];
-  assert.deepEqual(again[0].neighbours, [{ id: "h70_f0_0", di: -1, dj: 0 }]);
+  assert.deepEqual(again[0].neighbours, [{ id: "h0_f0_0", di: -1, dj: 0 }]);
   assert.equal((await adminRenderVerdict(f.post({ verdict: "rejected" }), f.env, b.id)).status, 200);
   assert.equal(f.status(b.frame_id), "waiting_input");
   assert.equal((await adminRenderVerdict(f.post({ verdict: "accepted" }), f.env, b.id)).status, 409);
@@ -136,12 +142,12 @@ test("an accepted render becomes the input; a rejected one goes back to the pool
 test("a render nobody could check is offered to someone else after a while", async () => {
   const f = fixture();
   const job = (await f.claim(1, ["56-11"]))!;
-  await f.upload(1, job.job_id, "h70_f5_0");
-  f.sqlite.prepare("UPDATE frames SET updated = updated - ? WHERE id = 'h70_f5_0'").run(SECOND_OPINION_AFTER + 1);
-  assert.equal(await f.claim(1, ["56-11"]).then((j) => j?.frames.some((x) => x.id === "h70_f5_0") ?? false), false);
+  await f.upload(1, job.job_id, "h0_f5_0");
+  f.sqlite.prepare("UPDATE frames SET updated = updated - ? WHERE id = 'h0_f5_0'").run(SECOND_OPINION_AFTER + 1);
+  assert.equal(await f.claim(1, ["56-11"]).then((j) => j?.frames.some((x) => x.id === "h0_f5_0") ?? false), false);
   const second = (await f.claim(2, ["56-11"]))!;
-  assert.deepEqual(second.frames.map((x) => x.id), ["h70_f5_0"]);
-  assert.equal((await f.upload(2, second.job_id, "h70_f5_0")).status, 200);
+  assert.deepEqual(second.frames.map((x) => x.id), ["h0_f5_0"]);
+  assert.equal((await f.upload(2, second.job_id, "h0_f5_0")).status, 200);
   const pending = await (await pendingRenders(f.env)).json() as { volunteer_id: number; others: unknown[] }[];
   assert.deepEqual(pending.map((p) => p.others.length), [1, 1]);
 });

@@ -247,13 +247,13 @@ const TEXT = {
     done: "done",
     mapTitle: "Every frame of the map", mapOpen: "Explore the painted map",
     lgAccepted: "Painted (click to see it)", lgClaimed: "Being painted", lgSubmitted: "Painted, waiting for a check", lgPending: "Ready to paint", lgWait: "Not rendered yet",
-    views: { h70: "Looking east", h160: "Looking south", h250: "Looking west", h340: "Looking north" },
+    views: { h0: "Looking north", h90: "Looking east", h180: "Looking south", h270: "Looking west" },
     viewDone: (a, t) => num(a) + " of " + num(t),
     orientation: {
-      h70: "The top of the map faces east-northeast. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.",
-      h160: "The top of the map faces south-southeast. From Old Town in the middle, Pankrác lies towards the top, Holešovice towards the bottom, Žižkov to the left and Malá Strana and Prague Castle to the right.",
-      h250: "The top of the map faces west-southwest. From Old Town in the middle, Malá Strana and Prague Castle lie towards the top, Žižkov towards the bottom, Pankrác to the left and Holešovice to the right.",
-      h340: "The top of the map faces north-northwest. From Old Town in the middle, Holešovice lies towards the top, Pankrác towards the bottom, Malá Strana and Prague Castle to the left and Žižkov to the right.",
+      h0: "The top of the map faces north. From Old Town in the middle, Holešovice lies towards the top, Pankrác towards the bottom, Malá Strana and Prague Castle to the left and Žižkov to the right.",
+      h90: "The top of the map faces east. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.",
+      h180: "The top of the map faces south. From Old Town in the middle, Pankrác lies towards the top, Holešovice towards the bottom, Žižkov to the left and Malá Strana and Prague Castle to the right.",
+      h270: "The top of the map faces west. From Old Town in the middle, Malá Strana and Prague Castle lie towards the top, Žižkov towards the bottom, Pankrác to the left and Holešovice to the right.",
     },
     status: { waiting_input: "not rendered yet", rendered: "3D render being checked", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" },
     by: (name) => " by " + name,
@@ -312,13 +312,13 @@ const TEXT = {
     done: "hotovo",
     mapTitle: "Všechna políčka mapy", mapOpen: "Prohlédnout namalovanou mapu",
     lgAccepted: "Namalováno (kliknutím zobrazíte)", lgClaimed: "Právě se maluje", lgSubmitted: "Namalováno, čeká na kontrolu", lgPending: "Připraveno k malování", lgWait: "Zatím bez 3D podkladu",
-    views: { h70: "Pohled na východ", h160: "Pohled na jih", h250: "Pohled na západ", h340: "Pohled na sever" },
+    views: { h0: "Pohled na sever", h90: "Pohled na východ", h180: "Pohled na jih", h270: "Pohled na západ" },
     viewDone: (a, t) => num(a) + " z " + num(t),
     orientation: {
-      h70: "Horní okraj mapy míří na východoseverovýchod. Od Starého Města uprostřed leží Žižkov směrem nahoru, Malá Strana a Pražský hrad dolů, Holešovice vlevo a Pankrác vpravo.",
-      h160: "Horní okraj mapy míří na jihojihovýchod. Od Starého Města uprostřed leží Pankrác směrem nahoru, Holešovice dolů, Žižkov vlevo a Malá Strana s Pražským hradem vpravo.",
-      h250: "Horní okraj mapy míří na západojihozápad. Od Starého Města uprostřed leží Malá Strana a Pražský hrad směrem nahoru, Žižkov dolů, Pankrác vlevo a Holešovice vpravo.",
-      h340: "Horní okraj mapy míří na severoseverozápad. Od Starého Města uprostřed leží Holešovice směrem nahoru, Pankrác dolů, Malá Strana s Pražským hradem vlevo a Žižkov vpravo.",
+      h0: "Horní okraj mapy míří na sever. Od Starého Města uprostřed leží Holešovice směrem nahoru, Pankrác dolů, Malá Strana s Pražským hradem vlevo a Žižkov vpravo.",
+      h90: "Horní okraj mapy míří na východ. Od Starého Města uprostřed leží Žižkov směrem nahoru, Malá Strana a Pražský hrad dolů, Holešovice vlevo a Pankrác vpravo.",
+      h180: "Horní okraj mapy míří na jih. Od Starého Města uprostřed leží Pankrác směrem nahoru, Holešovice dolů, Žižkov vlevo a Malá Strana s Pražským hradem vpravo.",
+      h270: "Horní okraj mapy míří na západ. Od Starého Města uprostřed leží Malá Strana a Pražský hrad směrem nahoru, Žižkov dolů, Pankrác vlevo a Holešovice vpravo.",
     },
     status: { waiting_input: "zatím bez 3D podkladu", rendered: "3D podklad se kontroluje", pending: "připraveno k malování", claimed: "právě se maluje", submitted: "čeká na kontrolu", accepted: "namalováno" },
     by: (name) => ", malíř: " + name,
@@ -469,7 +469,7 @@ fetch("/api/newsletter").then((r) => r.json()).then((c) => {
 
 // ---- map
 const canvas = $("map"), g = canvas.getContext("2d");
-let frames = [], grid = null, imgs = new Map(), view = "h70", viewCounts = [];
+let frames = [], grid = null, imgs = new Map(), view = "h0", viewCounts = [];
 function showViews() {
   const ids = Object.keys(T.views), counts = Object.fromEntries(viewCounts.map((v) => [v.view, v]));
   $("views").innerHTML = ids.filter((id) => counts[id] || id === view).map((id) =>

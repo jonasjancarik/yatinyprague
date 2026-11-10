@@ -78,7 +78,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-let info = null, viewer = null, cams = null, view = "h70";
+let info = null, viewer = null, cams = null, view = "h0";
 // ?edition=gpt: the GPT version, painted with OpenAI's image model instead of the volunteers' own GPUs
 const EDITION = new URLSearchParams(location.search).get("edition") === "gpt" ? "gpt" : "flux";
 const ED = EDITION === "gpt" ? "&edition=gpt" : "";
@@ -101,7 +101,7 @@ const TEXT = {
     credit: "3D city model © IPR Praha · Prague's outline © OpenStreetMap",
     count: (n) => (n === 1 ? "1 frame" : n.toLocaleString("en-GB") + " frames") + " painted from this side",
     failed: "The map couldn't be loaded. Try reloading the page.",
-    facing: { h70: "Looking east", h160: "Looking south", h250: "Looking west", h340: "Looking north" },
+    facing: { h0: "Looking north", h90: "Looking east", h180: "Looking south", h270: "Looking west" },
     north: "The arrow points north",
     gptTitle: "Yet Another Tiny Prague map, GPT version", gptName: "Yet Another Tiny Prague · GPT version",
     toGpt: "See the GPT version", toMain: "See the main map",
@@ -114,7 +114,7 @@ const TEXT = {
     credit: "3D model města © IPR Praha · Hranice Prahy © OpenStreetMap",
     count: (n) => "Z této strany namalováno " + n.toLocaleString("cs-CZ") + " " + (n === 1 ? "políčko" : n >= 2 && n <= 4 ? "políčka" : "políček"),
     failed: "Mapu se nepodařilo načíst. Zkuste stránku načíst znovu.",
-    facing: { h70: "Pohled na východ", h160: "Pohled na jih", h250: "Pohled na západ", h340: "Pohled na sever" },
+    facing: { h0: "Pohled na sever", h90: "Pohled na východ", h180: "Pohled na jih", h270: "Pohled na západ" },
     north: "Šipka ukazuje na sever",
     gptTitle: "Mapa Yet Another Tiny Prague, verze GPT", gptName: "Yet Another Tiny Prague · verze GPT",
     toGpt: "Ukázat verzi GPT", toMain: "Ukázat hlavní mapu",
@@ -154,8 +154,9 @@ function describe() {
   $("empty").style.display = n ? "none" : "grid";
   $("facing").textContent = T.facing[view] || "";
   const cam = cams && cams.views.find((v) => v.id === view);
-  // north on screen: the camera looks along its heading, so north is turned back by it
-  if (cam) $("compass").firstElementChild.style.transform = `rotate(${-cam.heading_deg}deg)`;
+  // north on screen: the camera looks along its heading, so north is turned back by it. Headings are
+  // in the Czech grid, whose north is grid_north_deg away from true north.
+  if (cam) $("compass").firstElementChild.style.transform = `rotate(${(cams.grid_north_deg || 0) - cam.heading_deg}deg)`;
   $("compass").setAttribute("aria-label", T.north);
 }
 
@@ -232,8 +233,8 @@ async function openView(place) {
 async function load() {
   const q = new URLSearchParams(location.search);
   cams = await fetch("/api/views").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const ids = cams ? cams.views.map((v) => v.id) : ["h70"];
-  // ?f=h160_f3_-2 opens that frame; links from before the four views (?f=f3_-2) are the first view
+  const ids = cams ? cams.views.map((v) => v.id) : ["h0"];
+  // ?f=h90_f3_-2 opens that frame; ?f=f3_-2 opens it in the first view
   const want = q.get("f"), m = want && want.match(/^(?:(h\d+)_)?f(-?\d+)_(-?\d+)$/);
   view = (m && m[1]) || q.get("view") || ids[0];
   if (!ids.includes(view)) view = ids[0];

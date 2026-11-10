@@ -4,8 +4,8 @@ uv run pipeline/plan.py areas/praha.json
   -> plan/frames.json  (every frame of every view: id, view, i, j, priority, the sheets it needs)
   -> plan/sheets.json  (every needed sheet: name, download link, size, outline)
 
-Each view (project.json "views") has its own grid. Priorities only depend on how far a
-frame is from the centre, so the four views are painted together, outwards from it.
+Each view (project.json "views") has its own grid. The views are painted one after another, in
+the order project.json lists them (north first), and each one outwards from the centre.
 """
 from __future__ import annotations
 
@@ -22,7 +22,8 @@ from camera import ROOT, Camera, frame_id, views  # noqa: E402
 
 SHEETS_URL = ("https://services5.arcgis.com/SBTXIEUGWbqzUecw/arcgis/rest/services/"
               "3D_mesh_klad/FeatureServer/0/query")
-OLD_TOWN_SQUARE = (50.0870, 14.4208)  # where painting starts unless the area names its own centre
+OLD_TOWN_SQUARE = (50.0870, 14.4208)
+VIEW_GAP = 1_000_000  # more metres than any frame is from the centre, so views never mix  # where painting starts unless the area names its own centre
 
 
 def fetch_sheets(bounds) -> list[dict]:
@@ -69,8 +70,10 @@ def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
     sheets = fetch_sheets(allfp.bounds)
     sheet_polys = {sh["name"]: Polygon(sh["ring"]) for sh in sheets}
 
-    # Volunteers get frames nearest the centre first: priority is minus the distance in metres
-    # from the frame's middle (on the ground) to the area's centre, so higher means sooner.
+    # Volunteers get the first view's frames first, and within a view the ones nearest the centre:
+    # priority is minus the distance in metres from the frame's middle (on the ground) to the area's
+    # centre, minus VIEW_GAP for every view before it, so higher means sooner.
+    rank = {view: k for k, view in enumerate(cams)}
     clat, clon = area.get("centre_lat_lon", OLD_TOWN_SQUARE)
     centre = Point(to_krovak.transform(clon, clat))
 
@@ -81,7 +84,7 @@ def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
         cam = cams[view]
         mid = Point(cam.to_ground(cam.frame_center(i, j), 200.0)[0, :2])
         out_frames.append(dict(id=frame_id(view, i, j), view=view, i=i, j=j,
-                               priority=-round(mid.distance(centre)), sheets=need))
+                               priority=-round(mid.distance(centre)) - rank[view] * VIEW_GAP, sheets=need))
     out_frames.sort(key=lambda f: -f["priority"])
 
     plan = ROOT / "plan"; plan.mkdir(exist_ok=True)

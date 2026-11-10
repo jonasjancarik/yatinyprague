@@ -166,7 +166,8 @@ class Places:
         s = v / math.sin(e)  # the frame's middle on the ground, at the anchor's height
         east = u * math.cos(h) + s * math.sin(h)
         north = -u * math.sin(h) + s * math.cos(h)
-        looking = self.COMPASS[round(heading / 90) % 4 * 2]
+        grid_north = c.get("grid_north_deg", 0)  # headings are in the Czech grid, turned from true north
+        looking = self.COMPASS[round((heading - grid_north) / 90) % 4 * 2]
         cx, cy = c.get("centre", {}).get("xy", (0, 0))
         name = c.get("centre", {}).get("name", "the centre")
         dx, dy = east - cx, north - cy
@@ -174,7 +175,7 @@ class Places:
         if km < 0.35:
             where = f"at {name}"
         else:
-            bearing = math.degrees(math.atan2(dx, dy)) % 360
+            bearing = (math.degrees(math.atan2(dx, dy)) - grid_north) % 360
             where = f"{km:.1f} km {self.COMPASS[round(bearing / 45) % 8]} of {name}"
         return f"{where}, looking {looking}"
 

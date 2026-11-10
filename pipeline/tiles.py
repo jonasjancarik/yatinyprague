@@ -7,7 +7,7 @@ most detailed level belongs to frame (i0 + x, j0 + y), where i0/j0 are the small
 the coordinator knows. Edge tiles at smaller levels are cut to the map's size (not padded), which
 is what OpenSeadragon expects.
 
-Each view (h70, h160, ...) has its own pyramid. Tiles are kept in <cache>/tiles/<view>/<level>/<x>_<y>.webp
+Each view (h0, h90, ...) has its own pyramid. Tiles are kept in <cache>/tiles/<view>/<level>/<x>_<y>.webp
 (paintings, shared by all views, in <cache>/paintings) and uploaded to the coordinator. Adding frames
 outside the current grid shifts i0/j0, so after that rebuild everything with `admin.py tiles`.
 """

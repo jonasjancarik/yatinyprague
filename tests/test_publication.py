@@ -12,7 +12,7 @@ import admin
 
 class PublicationTests(unittest.TestCase):
     def test_failed_publication_is_retried_without_new_submissions(self):
-        pending = [{"frame_id": "h70_f1_0", "result_id": 7}]
+        pending = [{"frame_id": "h0_f1_0", "result_id": 7}]
         calls = []
         fail_version = True
 
@@ -45,8 +45,8 @@ class PublicationTests(unittest.TestCase):
             tiles.update.assert_called_with({(1, 0)})
 
     def test_each_view_updates_its_own_tiles(self):
-        pending = [{"frame_id": "h70_f1_0", "result_id": 1}, {"frame_id": "h250_f-2_3", "result_id": 2},
-                   {"frame_id": "h70_f1_1", "result_id": 3}]
+        pending = [{"frame_id": "h0_f1_0", "result_id": 1}, {"frame_id": "h180_f-2_3", "result_id": 2},
+                   {"frame_id": "h0_f1_1", "result_id": 3}]
         call = Mock(return_value=Mock(json=lambda: pending))
         made = {}
 
@@ -56,13 +56,13 @@ class PublicationTests(unittest.TestCase):
         with patch.object(admin, "call", call), patch.object(admin, "image"), \
                 patch.object(admin, "upload_thumb"), patch.object(admin, "map_tiles", side_effect=map_tiles):
             admin.publish_pending()
-        self.assertEqual(sorted(made), ["h250", "h70"])
-        made["h70"].update.assert_called_once_with({(1, 0), (1, 1)})
-        made["h250"].update.assert_called_once_with({(-2, 3)})
+        self.assertEqual(sorted(made), ["h0", "h180"])
+        made["h0"].update.assert_called_once_with({(1, 0), (1, 1)})
+        made["h180"].update.assert_called_once_with({(-2, 3)})
 
     def test_gpt_paintings_go_to_their_own_map(self):
-        pending = [{"edition": "flux", "frame_id": "h70_f1_0", "result_id": 1},
-                   {"edition": "gpt", "frame_id": "h70_f1_0", "result_id": 2}]
+        pending = [{"edition": "flux", "frame_id": "h0_f1_0", "result_id": 1},
+                   {"edition": "gpt", "frame_id": "h0_f1_0", "result_id": 2}]
         call = Mock(return_value=Mock(json=lambda: pending))
         made = {}
 
@@ -72,12 +72,12 @@ class PublicationTests(unittest.TestCase):
         with patch.object(admin, "call", call), patch.object(admin, "image"), \
                 patch.object(admin, "upload_thumb") as thumb, patch.object(admin, "map_tiles", side_effect=map_tiles):
             admin.publish_pending()
-        self.assertEqual(sorted(made), [("flux", "h70"), ("gpt", "h70")])
+        self.assertEqual(sorted(made), [("flux", "h0"), ("gpt", "h0")])
         self.assertEqual([c.args[2] for c in thumb.call_args_list], ["flux", "gpt"])
         call.assert_any_call("POST", "/admin/publications/ack", json=pending)
 
     def test_tile_failure_does_not_acknowledge(self):
-        call = Mock(return_value=Mock(json=lambda: [{"frame_id": "h70_f0_0", "result_id": 1}]))
+        call = Mock(return_value=Mock(json=lambda: [{"frame_id": "h0_f0_0", "result_id": 1}]))
         tiles = Mock()
         tiles.update.side_effect = RuntimeError("tile upload failed")
         with patch.object(admin, "call", call), patch.object(admin, "image"), \
@@ -87,7 +87,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual([c.args[1] for c in call.call_args_list], ["/admin/publications"])
 
     def test_lost_ack_response_retries_the_completed_publication(self):
-        pending = [{"frame_id": "h70_f0_0", "result_id": 1}]
+        pending = [{"frame_id": "h0_f0_0", "result_id": 1}]
         attempts = 0
 
         def call(method, path, **kwargs):

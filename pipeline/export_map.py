@@ -1,6 +1,6 @@
 """Stitch every accepted painting into one map image.
 
-uv run pipeline/export_map.py out/map.png [--view h70] [--max-px 16000]
+uv run pipeline/export_map.py out/map.png [--view h0] [--max-px 16000]
 
 Frames sit on a fixed grid with a 768 px step, so neighbours overlap by 256 px;
 the overlap is blended with a linear ramp. Missing frames stay transparent.
@@ -28,7 +28,7 @@ CACHE = ROOT / "data" / "map" / SERVER / "paintings"  # shared with tiles.py
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
-    ap.add_argument("--view", default="h70", help="which view to stitch (project.json views)")
+    ap.add_argument("--view", default="h0", help="which view to stitch (project.json views)")
     ap.add_argument("--max-px", type=int, default=16000)
     a = ap.parse_args()
     cam = Camera.load()

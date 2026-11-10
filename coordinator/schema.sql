@@ -3,11 +3,11 @@
 -- treated as pending again by the claim query). 'rendered': a volunteer's 3D render
 -- waits for the reviewer; renders uploaded by the organiser go straight to pending.
 -- render_job/render_until: the render job working on the frame, until when.
--- view: the camera direction the frame belongs to (h70, h160, h250, h340); ids are
+-- view: the compass direction the frame's camera looks in (h0, h90, h180, h270); ids are
 -- "<view>_f<i>_<j>". A database from before views needs views-migration.sql first.
 CREATE TABLE IF NOT EXISTS frames (
   id TEXT PRIMARY KEY,
-  view TEXT NOT NULL DEFAULT 'h70',
+  view TEXT NOT NULL DEFAULT 'h0',
   i INTEGER NOT NULL,
   j INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'waiting_input',

@@ -1,6 +1,6 @@
 """Render input frames for every planned frame whose mesh sheets are prepared.
 
-uv run pipeline/render_batch.py [--plan plan/frames.json] [--only h70_f2_1 ...] [--allow-missing]
+uv run pipeline/render_batch.py [--plan plan/frames.json] [--only h0_f2_1 ...] [--allow-missing]
 
 Writes renders/<frame id>.jpg (1024 px), for every view whose frames are ready. Frames that already have a render are
 skipped, so it can be stopped and re-run. --allow-missing renders frames even

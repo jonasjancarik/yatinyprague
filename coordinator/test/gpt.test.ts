@@ -11,8 +11,8 @@ function fixture() {
   sqlite.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
   sqlite.exec(`INSERT INTO volunteers (id, name, token_hash, created) VALUES (1, 'Painter', 'test', 0);
     INSERT INTO frames (id, i, j, status, priority) VALUES
-      ('h70_f0_0', 0, 0, 'accepted', 0), ('h70_f1_0', 1, 0, 'pending', -10),
-      ('h70_f2_0', 2, 0, 'waiting_input', 5), ('h70_f3_0', 3, 0, 'rendered', 5), ('h70_f4_0', 4, 0, 'claimed', -20);`);
+      ('h0_f0_0', 0, 0, 'accepted', 0), ('h0_f1_0', 1, 0, 'pending', -10),
+      ('h0_f2_0', 2, 0, 'waiting_input', 5), ('h0_f3_0', 3, 0, 'rendered', 5), ('h0_f4_0', 4, 0, 'claimed', -20);`);
   const DB = {
     prepare(sql: string) {
       let params: unknown[] = [];
@@ -55,13 +55,13 @@ test("claims hand out frames with a checked render, best priority first, never o
   const f = fixture();
   try {
     // the main map's state doesn't matter (accepted, pending, claimed elsewhere), only having an input does
-    assert.equal(await f.claim("a"), "h70_f0_0");
-    assert.equal(await f.claim("b"), "h70_f1_0");
-    assert.equal(await f.claim("c"), "h70_f4_0");
+    assert.equal(await f.claim("a"), "h0_f0_0");
+    assert.equal(await f.claim("b"), "h0_f1_0");
+    assert.equal(await f.claim("c"), "h0_f4_0");
     assert.equal(await f.claim("d"), null);
     // a claim that ran out goes back into the pool; an accepted painting doesn't
-    assert.equal(await f.claim("e", 5000), "h70_f0_0");
-    assert.equal(f.sqlite.prepare("SELECT lease_id FROM edition_frames WHERE frame_id = 'h70_f0_0'").get().lease_id, "e");
+    assert.equal(await f.claim("e", 5000), "h0_f0_0");
+    assert.equal(f.sqlite.prepare("SELECT lease_id FROM edition_frames WHERE frame_id = 'h0_f0_0'").get().lease_id, "e");
   } finally { f.sqlite.close(); }
 });
 
@@ -69,14 +69,14 @@ test("an accepted GPT painting goes on its own map and leaves the main leaderboa
   const f = fixture();
   try {
     await f.claim("a");
-    const id = f.submit("h70_f0_0");
+    const id = f.submit("h0_f0_0");
     assert.equal((await f.verdict(id, "accepted")).status, 200);
     assert.equal((await f.verdict(id, "accepted")).status, 200); // retries are harmless
-    assert.deepEqual({ ...f.state("h70_f0_0") }, { status: "accepted", accepted_result: id });
+    assert.deepEqual({ ...f.state("h0_f0_0") }, { status: "accepted", accepted_result: id });
     assert.deepEqual({ ...f.volunteer() }, { accepted: 0, rejected: 0, blocked: 0 });
-    assert.equal(await f.claim("b"), "h70_f1_0");
+    assert.equal(await f.claim("b"), "h0_f1_0");
     const pending = await (await pendingPublications(f.env)).json();
-    assert.deepEqual(pending, [{ edition: "gpt", frame_id: "h70_f0_0", result_id: id }]);
+    assert.deepEqual(pending, [{ edition: "gpt", frame_id: "h0_f0_0", result_id: id }]);
     // spot checks don't exist in this edition
     assert.equal((await f.verdict(id, "match")).status, 400);
     await acknowledgePublications(f.request(pending), f.env);
@@ -88,10 +88,10 @@ test("rejected GPT paintings are painted again and pause a key only after many f
   const f = fixture();
   try {
     for (let k = 1; k <= 10; k++) {
-      assert.equal(await f.claim(`l${k}`, 1000 * k), "h70_f0_0");
-      const id = f.submit("h70_f0_0");
+      assert.equal(await f.claim(`l${k}`, 1000 * k), "h0_f0_0");
+      const id = f.submit("h0_f0_0");
       assert.equal((await f.verdict(id, "rejected")).status, 200);
-      assert.equal(f.state("h70_f0_0").status, "pending");
+      assert.equal(f.state("h0_f0_0").status, "pending");
       assert.equal(f.volunteer().blocked, k >= 10 ? 1 : 0, `after ${k} rejections`);
     }
     assert.equal(f.volunteer().rejected, 0);

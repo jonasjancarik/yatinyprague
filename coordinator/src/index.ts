@@ -329,7 +329,7 @@ async function mapInfo(env: Env, view: string, edition: Edition): Promise<Respon
   });
 }
 
-/** R2 prefix of an edition's map files: tiles/h70/... for the main map, tiles/gpt/h70/... for the GPT one. */
+/** R2 prefix of an edition's map files: tiles/h0/... for the main map, tiles/gpt/h0/... for the GPT one. */
 const ed = (edition: string | undefined) => (edition && edition !== "flux" ? edition + "/" : "");
 
 async function serveTile(env: Env, edition: string | undefined, view: string, z: string, x: string, y: string): Promise<Response> {
@@ -357,7 +357,7 @@ export default {
     // public
     if (m === "GET" && p === "/") return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (m === "GET" && p === "/api/frames") {
-      // ?view=h70 for one view's frames, or every view without it
+      // ?view=h0 for one view's frames, or every view without it
       // &edition=gpt for the GPT version of the map
       const view = url.searchParams.get("view");
       if (view !== null && !VIEW_RE.test(view)) return err(400, "Unknown view");
@@ -370,7 +370,7 @@ export default {
     if (m === "GET" && (p === "/map" || p === "/map/")) return new Response(MAP_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (m === "GET" && p === "/api/map") {
       const edition = url.searchParams.get("edition") || "flux";
-      return isEdition(edition) ? mapInfo(env, url.searchParams.get("view") || "h70", edition) : err(400, "Unknown edition");
+      return isEdition(edition) ? mapInfo(env, url.searchParams.get("view") || "h0", edition) : err(400, "Unknown edition");
     }
     if (m === "GET" && p === "/api/views") return serveObject(env, "map/views.json", "public, max-age=300");
     if (m === "GET" && (mm0 = p.match(/^\/api\/tile\/(?:(gpt)\/)?(h\d+)\/(\d+)\/(\d+)\/(\d+)$/)))

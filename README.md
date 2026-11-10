@@ -15,10 +15,11 @@ render the real 3D city from one fixed game-style camera, then have an image mod
 - **Painting is spread across many machines.** Each frame is painted on its own, and neighbours
   are blended over their 256 px overlap afterwards, so frames can be painted in any order by anyone.
 
-The target is all of Prague, inside its administrative border: 496 km² and 5,158 frames. Painting
-starts at Old Town Square and spreads outwards. Each frame has a priority (minus its distance from
-the centre in metres), volunteers always get the highest-priority frame that's ready, and the mesh
-sheets are listed centre first. The 598 frames inside the Městský okruh
+The target is all of Prague, inside its administrative border: 496 km², about 5,170 frames per
+view. The view looking north is painted first, then east, south and west, each starting at Old
+Town Square and spreading outwards. Each frame has a priority (minus its distance from the centre
+in metres, minus a million for every view before its own), volunteers always get the
+highest-priority frame that's ready, and the mesh sheets are listed in the same order. The 598 frames inside the Městský okruh
 (`areas/mestsky_okruh.json`) are the first ring to fill in.
 
 Live site: <https://yatinyprague.j11k.eu> (Cloudflare account "Jonas.jancarik@gmail.com's
@@ -39,10 +40,13 @@ export_map.py   stitch accepted frames
 
 - **Four views.** The map is painted from four sides, so the finished map can be turned and walked
   round. Each view is the same orthographic camera (tilt 30°, 3.4 px/m) looking in another
-  direction: `h70` (heading 70°, towards east-northeast, the original view), `h160`, `h250` and
-  `h340`, all turning around the same anchor point. The views are listed in `project.json`.
-- **Frames** live on one grid per view: frame `h160_f{i}_{j}` is the `h160` camera moved `i` steps
-  right and `j` steps down in its image plane, about 5,150 frames per view and 20,672 in all. The
+  direction, named after the compass: `h0` looks north (the first view, shown by default),
+  `h90` east, `h180` south and `h270` west, all turning around the same anchor point. The views
+  are listed in `project.json`, in the order they're painted. Their headings there are in the
+  Czech S-JTSK grid, whose north is 7.84° (`grid_north_deg`) from true north at Prague, so `h0`
+  has heading 7.84.
+- **Frames** live on one grid per view: frame `h90_f{i}_{j}` is the `h90` camera moved `i` steps
+  right and `j` steps down in its image plane, about 5,170 frames per view and 20,670 in all. The
   cameras are defined once in `project.json` and `pipeline/camera.py`. The view is axonometric (parallel projection,
   roofs and sides visible), not strictly isometric, and the painted result is an illustration
   with fine outlines rather than true pixel art, so the site calls it an illustrated bird's-eye map. Never change it after painting starts.
@@ -55,8 +59,8 @@ export_map.py   stitch accepted frames
 - **The painted map** at `/map` is the stitched result so far, which you can pan, zoom and turn
   (OpenSeadragon), drawn over a faint grid of the city's frames. The ↺ ↻ buttons switch to the
   next view and keep the same spot on the ground in the middle of the screen; a compass shows
-  where north is. `/map?view=h250` opens a view and `/map?f=h160_f1_0` one frame (old `f1_0`
-  links open the `h70` view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
+  where north is. `/map?view=h270` opens a view and `/map?f=h90_f1_0` one frame (`f1_0` opens it in
+  the first view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
   (the block that frame owns, blended with its neighbours like `export_map.py`), then levels at
   half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
   rebuilt; the page picks them up within a minute.
@@ -149,11 +153,12 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```bash
    uv run pipeline/plan.py areas/praha.json
    ```
-   This writes `plan/frames.json` (every view's frames) and `plan/sheets.json`. Priorities only
-   depend on a frame's distance from the centre, so volunteers paint all four views together,
-   outwards from Old Town Square. The sheets file lists the IPR mesh sheets the area needs, with
-   download links, in the order to download them (centre first): 525 sheets, about 566 GB for the
-   whole city in all four views. Prague's outline in `areas/praha.json` comes
+   This writes `plan/frames.json` (every view's frames) and `plan/sheets.json`. Priorities put
+   the views in `project.json` order and, within a view, nearer the centre first, so volunteers
+   finish the north view before starting the next, each outwards from Old Town Square. Render jobs
+   also stay in the first view that still has frames to hand out. The sheets file lists the IPR
+   mesh sheets the area needs, with download links, in the order to download them: 521 sheets,
+   about 563 GB for the whole city in all four views. Prague's outline in `areas/praha.json` comes
    from OpenStreetMap; an area file can set its own `centre_lat_lon`.
 2. **Download and prepare mesh sheets.** This fetches each `ML-xx-yy.zip` with curl (IPR's share
    links set a cookie and redirect, so no browser is needed), prepares it and deletes the ZIP:
@@ -245,25 +250,24 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```
    The second command deploys changes to `pipeline/` after they are pushed to GitHub.
 
-## Four views: moving an existing database
+## Facing true north: moving an existing database
 
-Databases from before the four views have frame ids without a view (`f1_0`). Everything in them
-belongs to the original view, `h70`. To move one over, in this order:
+Databases from before the views faced true north have frames from the earlier views (`h70`,
+`h160`, `h250`, `h340`). Their frames cover different ground, so nothing carries over. To move one
+over, in this order:
 
 ```bash
 cd coordinator
-npx wrangler d1 execute pixel-praha --remote --file views-migration.sql   # once: adds frames.view, renames ids
+npx wrangler d1 execute pixel-praha --remote --file reorient-migration.sql   # once: drops the old views
 npx wrangler d1 execute pixel-praha --remote --file schema.sql
 npm run deploy
 cd ..
-uv run pipeline/plan.py areas/praha.json
 uv run pipeline/admin.py frames        # registers the new views' frames and the cameras for /map
-uv run pipeline/admin.py inputs        # re-uploads renders under the new ids
-uv run pipeline/admin.py thumbs && uv run pipeline/admin.py tiles
+uv run pipeline/admin.py asset client/paint_client.py   # if the painting client changed too
 ```
 
-Then update the reviewer. Paintings keep their storage keys; old inputs, thumbnails and tiles stay
-in R2 under the old names but are no longer used.
+Then update the reviewer. Old inputs, renders, paintings, thumbnails and tiles stay in R2 under
+the old ids but are no longer used.
 
 ## Distributed rendering: updating an existing database
 
@@ -320,7 +324,7 @@ paints frames from `renders/` exactly as clients would and scores them with the 
 (paintings go to `out/gpt/`):
 
 ```bash
-OPENAI_API_KEY=sk-... uv run pipeline/admin.py gpt-test h70_f0_0 h70_f1_0 h70_f0_1 h70_f1_1
+OPENAI_API_KEY=sk-... uv run pipeline/admin.py gpt-test h0_f0_0 h0_f1_0 h0_f0_1 h0_f1_1
 ```
 
 Then add the new columns and tables, publish the client and open the edition by setting
@@ -398,8 +402,8 @@ uv run python -m unittest discover -s tests
 - **The painting is not bit-identical across machines.** Macs and NVIDIA cards give slightly
   different colours for the same seed, and the overlap blend hides most of it.
 - **Light differs between views.** The mesh's colours come from aerial photos, so the shaded sides
-  of buildings (most of what `h70` and `h160` see) render darker and the sunlit ones (`h250`,
-  `h340`) brighter. The painting evens most of it out. For the automatic check, honest paintings
+  of buildings (most of what the views looking east and south see) render darker and the sunlit ones (looking west and
+  north) brighter. The painting evens most of it out. For the automatic check, honest paintings
   of sunlit views change the colours least (0.087 at worst, close to a lightly filtered render at
   0.056), so its colour limit is 0.07; see `checks.py`.
 - **The automatic checks catch lazy or broken uploads**, not a determined cheater who paints with
