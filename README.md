@@ -1,6 +1,6 @@
 # Yet Another Tiny Prague
 
-An isometric pixel-art map of Prague, painted frame by frame on volunteers' computers. There are
+An illustrated bird's-eye map of Prague, painted frame by frame on volunteers' computers. There are
 a few tiny Pragues already; this is the one anyone can help paint. The repo, folder and reviewer
 are called `yatinyprague`. The Cloudflare Worker, its databases and storage bucket, the
 volunteers' `~/.config/pixel-praha` keys and the `PIXEL_PRAHA_*` settings keep the older name
@@ -8,7 +8,7 @@ volunteers' `~/.config/pixel-praha` keys and the `PIXEL_PRAHA_*` settings keep t
 
 The method follows Marcelo Eduardo's [pixel LoRA experiments](https://marceloeduardo.com/pixel-lora-training.html):
 render the real 3D city from one fixed game-style camera, then have an image model repaint every
-1024 px frame as pixel art. Two things differ:
+1024 px frame as an illustration. Two things differ:
 
 - **The 3D city is IPR Praha's open photorealistic mesh**, not Google's 3D tiles, so the renders
   can be shared freely (credit "© IPR Praha").
@@ -39,7 +39,9 @@ export_map.py   stitch accepted frames
 
 - **Frames** live on one global grid: frame `f{i}_{j}` is the same orthographic camera (heading 70°,
   tilt 30°, 3.4 px/m) moved `i` steps right and `j` steps down in its image plane. The camera is
-  defined once in `project.json` and `pipeline/camera.py`. Never change it after painting starts.
+  defined once in `project.json` and `pipeline/camera.py`. The view is axonometric (parallel projection,
+  roofs and sides visible), not strictly isometric, and the painted result is an illustration
+  with fine outlines rather than true pixel art, so the site calls it an illustrated bird's-eye map. Never change it after painting starts.
 - **The website** at the coordinator's address shows overall progress, a live map of painted
   frames (click one to see it), the top painters, the latest frames, how to join, and what the
   project is and what it's based on. It's in English and Czech: Czech and Slovak browsers get

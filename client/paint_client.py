@@ -16,7 +16,7 @@
 
     uv run https://<coordinator>/paint_client.py --name "Your name"
 
-It asks the coordinator for a frame, paints the 3D render as pixel art on your
+It asks the coordinator for a frame, repaints the 3D render as an illustration on your
 GPU (Apple Silicon or NVIDIA), uploads the painting, and repeats until you stop
 it with Ctrl+C. The first start downloads about 7.5 GB of model weights.
 
