@@ -24,7 +24,8 @@ shows a live status line and a summary every 10 frames; piped into a log, it wri
 
 The first run signs you up under --name (or a random name) and keeps your key in
 ~/.config/pixel-praha/keys.json, so later runs need no options. To paint under
-the same name on several computers, pass the same --token everywhere.
+the same name on several computers, pass the same --token everywhere. --rename "New name"
+changes your name later; your frames and place on the leaderboard stay yours.
 Once, it also offers occasional email updates (press Enter to skip, or pass
 --newsletter you@example.com).
 --server, --token can also come from PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN.
@@ -212,7 +213,7 @@ def get_token(server: str, a) -> str:
     if saved and saved.get("token") and not a.forget_key:
         if a.name and a.name != saved["name"]:
             log(f"this computer already paints as {saved['name']}; ignoring --name "
-                "(add --forget-key to sign up again under a new name)")
+                f'(to change the name, use --rename "{a.name}")')
         return saved["token"]
     asking = a.name is None and sys.stdin.isatty()
     if asking:
@@ -256,6 +257,20 @@ def offer_newsletter(srv: Server, server: str, email: str | None) -> None:
     r = srv.request("POST", "/api/newsletter", json={"email": email, "lang": "en"})
     d = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     log(d.get("message") if r.status_code == 200 else f"couldn't sign up for email updates: {d.get('error', r.status_code)}")
+
+
+def rename(srv: Server, server: str, name: str) -> None:
+    r = srv.request("POST", "/api/me/name", json={"name": name, "lang": "en"})
+    d = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+    if r.status_code == 404:
+        sys.exit("This server can't change names yet.")
+    if r.status_code != 200:
+        sys.exit(f"Couldn't change your name: {d.get('error', r.status_code)}")
+    keys = load_keys()
+    if server in keys:
+        keys[server]["name"] = d["name"]
+        save_keys(keys)
+    log(d["message"])
 
 
 def pick_device():
@@ -332,6 +347,8 @@ def main() -> None:
     ap.add_argument("--token", default=os.environ.get("PIXEL_PRAHA_TOKEN"), help="an existing key, e.g. from the website")
     ap.add_argument("--newsletter", metavar="EMAIL", help="also sign up for occasional email updates about the map "
                          "(you'll get an email to confirm first)")
+    ap.add_argument("--rename", metavar="NAME", help="change the name you paint under; your frames and place on "
+                         "the leaderboard stay yours")
     ap.add_argument("--forget-key", action="store_true", help="sign up again instead of using the saved key")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = keep going)")
     ap.add_argument("--exit-when-done", action="store_true", help="stop when there is no work left instead of waiting")
@@ -344,10 +361,16 @@ def main() -> None:
         ap.error("--server is required (or download the client from the map's website, which fills it in)")
     server = a.server.rstrip("/")
 
+    if a.rename and not a.token and not a.forget_key and not (load_keys().get(server) or {}).get("token"):
+        a.name = a.rename  # not signed up yet: just sign up under that name
+        a.rename = None
     srv = Server(server, get_token(server, a))
     me = srv.request("GET", "/api/me")
     if me.status_code != 200:
         sys.exit(f"The server didn't accept your key: {me.json().get('error', me.status_code)}")
+    if a.rename:
+        rename(srv, server, a.rename)
+        me = srv.request("GET", "/api/me")
     offer_newsletter(srv, server, a.newsletter)
     watch_ctrl_c()  # after the questions above, which need Ctrl+C to work as usual
 
@@ -431,6 +454,8 @@ class Session:
             return
         lines = [f"Painting as [bold]{self.me['name']}[/] on {self.device}",
                  f"You: {self.you()}"]
+        if self.me.get("random_name"):
+            lines.append('[dim]Want your own name? Start with [/]--rename "Your name"[dim] once; your frames stay yours.[/]')
         if city:
             lines.append(f"The city so far: {city}")
         lines.append(f"[dim]See the map at {self.server}/map · stop any time with Ctrl+C[/]")

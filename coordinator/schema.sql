@@ -61,6 +61,14 @@ CREATE INDEX IF NOT EXISTS results_verdict ON results(verdict);
 -- names are unique regardless of case ("Jonas" and "jonas" are the same painter)
 CREATE UNIQUE INDEX IF NOT EXISTS volunteers_name ON volunteers(name COLLATE NOCASE);
 
+-- name changes, for the daily limit (old_name lets the organiser trace who was who)
+CREATE TABLE IF NOT EXISTS renames (
+  volunteer_id INTEGER NOT NULL,
+  old_name TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS renames_volunteer ON renames(volunteer_id, created);
+
 -- self-registration rate limit, per hashed IP address
 CREATE TABLE IF NOT EXISTS registrations (
   ip_hash TEXT NOT NULL,

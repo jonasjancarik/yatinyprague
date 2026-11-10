@@ -14,6 +14,12 @@ export function randomName(): string {
   return `${pick(ADJECTIVES)} ${pick(NOUNS)} ${10 + Math.floor(Math.random() * 90)}`;
 }
 
+/** Whether a name looks like one randomName() hands out (so the client can suggest picking one). */
+export function isRandomName(name: string): boolean {
+  const m = name.match(/^(\S+) (\S+) (\d{2})$/);
+  return !!m && ADJECTIVES.includes(m[1]) && NOUNS.includes(m[2]);
+}
+
 export type Lang = "en" | "cs";
 export const lang = (x: unknown): Lang => (x === "cs" ? "cs" : "en");
 
@@ -26,6 +32,9 @@ export const MESSAGES = {
     chars: "Use letters, numbers, spaces, dots, dashes or underscores, starting with a letter or number.",
     taken: (name: string) => `Someone is already painting as "${name}". Pick another name.`,
     tooMany: "Too many new painters from this address in the last hour. Try again later, or reuse the key you already have.",
+    same: (name: string) => `You're already painting as "${name}".`,
+    tooManyRenames: "You've changed your name 5 times in the last day. Try again tomorrow.",
+    renamed: (from: string, to: string) => `You're now painting as "${to}" (before: "${from}"). Your frames and place on the leaderboard stay yours.`,
   },
   cs: {
     example: "Místo „Your name“ napište své jméno, nebo pole nechte prázdné a dostanete náhodné.",
@@ -34,6 +43,9 @@ export const MESSAGES = {
     chars: "Použijte písmena, číslice, mezery, tečky, pomlčky nebo podtržítka; na začátku musí být písmeno nebo číslice.",
     taken: (name: string) => `Pod jménem „${name}“ už někdo maluje. Zvolte si jiné.`,
     tooMany: "Z této adresy se za poslední hodinu přihlásilo příliš mnoho nových malířů. Zkuste to později, nebo použijte klíč, který už máte.",
+    same: (name: string) => `Už malujete jako „${name}“.`,
+    tooManyRenames: "Za poslední den jste jméno změnili už pětkrát. Zkuste to zítra.",
+    renamed: (from: string, to: string) => `Teď malujete jako „${to}“ (předtím „${from}“). Vaše políčka i místo v žebříčku zůstávají.`,
   },
 };
 

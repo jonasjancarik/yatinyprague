@@ -4,7 +4,8 @@
 import PAGE from "./page.html";
 import MAP_PAGE from "./map.html";
 import { adminVerdict, pendingPublications, acknowledgePublications } from "./review";
-import { cleanName, lang, MESSAGES, randomName, type Lang } from "./names";
+import { cleanName, isRandomName, lang, MESSAGES, randomName, type Lang } from "./names";
+import { renameVolunteer } from "./rename";
 import {
   newsletterCleanup, newsletterConfig, newsletterConfirm, newsletterPage, newsletterSignup, newsletterUnsubscribe,
   privacyPage, type NewsEnv,
@@ -239,7 +240,7 @@ async function me(env: Env, v: Volunteer): Promise<Response> {
   const m = mine.results[0] as { accepted: number; rejected: number };
   const n = (r: D1Result) => (r.results[0] as { n: number }).n;
   return json({
-    name: v.name, accepted: m.accepted, rejected: m.rejected, waiting: n(waiting),
+    name: v.name, random_name: isRandomName(v.name), accepted: m.accepted, rejected: m.rejected, waiting: n(waiting),
     rank: m.accepted > 0 ? n(ahead) + 1 : null, painters: n(painters),
   });
 }
@@ -392,6 +393,11 @@ export default {
       if ((mm = p.match(/^\/api\/input\/([\w-]+)$/)) && m === "GET") return serveObject(env, `inputs/${mm[1]}.jpg`);
       if ((mm = p.match(/^\/api\/asset\/([\w.-]+)$/)) && m === "GET") return serveObject(env, `assets/${mm[1]}`);
       if (m === "GET" && p === "/api/me") return me(env, v);
+      if (m === "POST" && p === "/api/me/name") {
+        const body = (await req.json().catch(() => ({}))) as { name?: unknown; lang?: string };
+        const r = await renameVolunteer(env.DB, v.id, body.name, lang(body.lang), now());
+        return json(r.body, r.status);
+      }
     }
     return err(404, "Not found");
   },

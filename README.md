@@ -95,6 +95,13 @@ prompt for setting it up with Claude Code, Codex or a similar assistant. To pain
 name on several computers, get a key on the website, or copy the one printed at sign-up, and pass
 `--token <key>` everywhere.
 
+To change your name later, start the client once with `--rename "New name"`. Your frames and
+place on the leaderboard stay yours, because they belong to your key, not your name. Painters with
+a random name see a hint about it. The rename goes to `POST /api/me/name` with the painter's key,
+so it can only change the name of whoever owns that key. It follows the sign-up rules (no name
+another painter uses, in any capitalisation), allows 5 changes a day, and keeps the old names in
+the `renames` table.
+
 In a terminal the client shows a short header (your name, your computer, how far the city is),
 then a live line for the frame it's painting: where it is in words ("0.4 km south of Old Town
 Square, looking west"), the painting steps and the time so far. Each finished frame gets a line
