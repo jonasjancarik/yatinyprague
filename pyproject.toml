@@ -5,6 +5,7 @@ description = "Volunteer-painted illustrated map of Prague: planning, rendering 
 requires-python = ">=3.12"
 dependencies = [
     "numpy",
+    "osmium>=4.3.2",
     "pillow",
     "pyproj",
     "requests",

@@ -16,10 +16,13 @@ render the real 3D city from one fixed game-style camera, then have an image mod
   are blended over their 256 px overlap afterwards, so frames can be painted in any order by anyone.
 
 The target is all of Prague, inside its administrative border: 496 km², about 5,170 frames per
-view. The view looking north is painted first, then east, south and west, each starting at Old
-Town Square and spreading outwards. Each frame has a priority (minus its distance from the centre
-in metres, minus a million for every view before its own), volunteers always get the
-highest-priority frame that's ready, and the mesh sheets are listed in the same order. The 598 frames inside the Městský okruh
+view. The built-up city is painted first, in all four views together, and the big forests and
+fields last: `pipeline/builtup.py` measures how much of each frame's ground is covered by
+buildings (from OpenStreetMap) and sorts frames into three tiers, at least 10 %, at least 3 %, and
+the rest. Within a tier, painting starts at Old Town Square and spreads outwards. Each frame's
+priority is minus its distance from the centre in metres, minus a million for every tier before
+its own; volunteers always get the highest-priority frame that's ready, and the mesh sheets are
+listed in the same order. The 598 frames inside the Městský okruh
 (`areas/mestsky_okruh.json`) are the first ring to fill in.
 
 Live site: <https://yatinyprague.j11k.eu> (Cloudflare account "Jonas.jancarik@gmail.com's
@@ -153,10 +156,11 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```bash
    uv run pipeline/plan.py areas/praha.json
    ```
-   This writes `plan/frames.json` (every view's frames) and `plan/sheets.json`. Priorities put
-   the views in `project.json` order and, within a view, nearer the centre first, so volunteers
-   finish the north view before starting the next, each outwards from Old Town Square. Render jobs
-   also stay in the first view that still has frames to hand out. The sheets file lists the IPR
+   This writes `plan/frames.json` (every view's frames, with `built`, the share of its ground
+   covered by buildings) and `plan/sheets.json`. Priorities put the most built-up tier first and,
+   within a tier, nearer the centre first, with all four views mixed, so one downloaded sheet
+   serves every view. The first run downloads Prague's buildings from OpenStreetMap's Overpass
+   API into `data/osm/buildings.json` (a few minutes; delete the file to fetch them again). The sheets file lists the IPR
    mesh sheets the area needs, with download links, in the order to download them: 521 sheets,
    about 563 GB for the whole city in all four views. Prague's outline in `areas/praha.json` comes
    from OpenStreetMap; an area file can set its own `centre_lat_lon`.

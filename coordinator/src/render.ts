@@ -51,25 +51,18 @@ export async function claimRenderJob(req: Request, env: RenderEnv, volunteerId: 
   const t = now();
   const db = env.DB;
 
-  // The views are rendered one after another (priorities put the first view's frames ahead), so a
-  // job only holds frames of the first view that still has frames to hand out.
-  const lead = await db.prepare(`SELECT f.view FROM frames f WHERE ${RENDERABLE} ORDER BY f.priority DESC LIMIT 1`)
-    .bind(volunteerId, t).first<{ view: string }>();
-  if (!lead) return new Response(null, { status: 204 });
-  const view = lead.view;
-
   // Prefer frames the client can render from sheets it already has; otherwise start from the most
   // central frame without a render (one whose sheets are all mirrored, if there is one).
   let set: string[] = [];
   if (have.length) {
-    const f = await db.prepare(`SELECT f.id FROM frames f WHERE ${RENDERABLE} AND ${SHEETS_IN} AND f.view = ?4 LIMIT 1`)
-      .bind(volunteerId, t, JSON.stringify(have), view).first();
+    const f = await db.prepare(`SELECT f.id FROM frames f WHERE ${RENDERABLE} AND ${SHEETS_IN} ORDER BY f.priority DESC LIMIT 1`)
+      .bind(volunteerId, t, JSON.stringify(have)).first();
     if (f) set = have;
   }
   if (!set.length) {
     const seed = await db.prepare(
-      `SELECT f.id FROM frames f WHERE ${RENDERABLE} AND f.view = ?3 ORDER BY ${ALL_MIRRORED} DESC, f.priority DESC, f.j, f.i LIMIT 1`)
-      .bind(volunteerId, t, view).first<{ id: string }>();
+      `SELECT f.id FROM frames f WHERE ${RENDERABLE} ORDER BY ${ALL_MIRRORED} DESC, f.priority DESC, f.j, f.i LIMIT 1`)
+      .bind(volunteerId, t).first<{ id: string }>();
     if (!seed) return new Response(null, { status: 204 });
     const { results } = await db.prepare("SELECT sheet FROM frame_sheets WHERE frame_id = ?").bind(seed.id).all<{ sheet: string }>();
     set = [...new Set([...results.map((r) => r.sheet), ...have])];
@@ -79,9 +72,8 @@ export async function claimRenderJob(req: Request, env: RenderEnv, volunteerId: 
   const until = t + leaseSeconds(env);
   const picked = await db.prepare(
     `UPDATE frames SET render_job = ?4, render_until = ?5
-     WHERE id IN (SELECT f.id FROM frames f WHERE ${RENDERABLE} AND ${SHEETS_IN} AND f.view = ?6
-                  ORDER BY f.priority DESC, f.j, f.i LIMIT ${MAX_JOB_FRAMES})
-     RETURNING id, view, i, j`).bind(volunteerId, t, JSON.stringify(set), jobId, until, view)
+     WHERE id IN (SELECT f.id FROM frames f WHERE ${RENDERABLE} AND ${SHEETS_IN} ORDER BY f.priority DESC, f.j, f.i LIMIT ${MAX_JOB_FRAMES})
+     RETURNING id, view, i, j`).bind(volunteerId, t, JSON.stringify(set), jobId, until)
     .all<{ id: string; view: string; i: number; j: number }>();
   const frames: (JobFrame & { view: string; i: number; j: number })[] = picked.results.map((f) => ({ ...f, kind: "render" }));
   if (!frames.length) return new Response(null, { status: 204 });

@@ -19,7 +19,7 @@ function fixture() {
   // h0 row j=0: frames 0..2 need 57-12 (+57-14 for 2); frame 5 needs only 56-11, far away
   const frames: [string, string, number, number, number, string[]][] = [
     ["h0_f0_0", "h0", 0, 0, -10, ["57-12"]], ["h0_f1_0", "h0", 1, 0, -20, ["57-12"]],
-    ["h0_f2_0", "h0", 2, 0, -30, ["57-12", "57-14"]], ["h90_f0_0", "h90", 0, 0, -1000015, ["57-12"]],
+    ["h0_f2_0", "h0", 2, 0, -30, ["57-12", "57-14"]], ["h90_f0_0", "h90", 0, 0, -15, ["57-12"]],
     ["h0_f5_0", "h0", 5, 0, -900, ["56-11"]],
   ];
   for (const [id, view, i, j, priority, sheets] of frames) {
@@ -81,21 +81,16 @@ test("jpegSize reads width and height", () => {
   assert.equal(jpegSize(new Uint8Array([1, 2, 3])), null);
 });
 
-test("a job groups the central frames of the first view that need the same sheets", async () => {
+test("a job groups the central frames that need the same sheets, across views", async () => {
   const f = fixture();
   const job = await f.claim(1);
-  // h90_f0_0 needs the same sheet, but the first view comes first
-  assert.deepEqual(job!.frames.map((x) => x.id).sort(), ["h0_f0_0", "h0_f1_0"]);
+  // one download serves all four views, so every view's frames from that sheet come together
+  assert.deepEqual(job!.frames.map((x) => x.id).sort(), ["h0_f0_0", "h0_f1_0", "h90_f0_0"]);
   assert.deepEqual(job!.sheets.map((s) => s.name), ["57-12"]);
   assert.equal(job!.sheets[0].mirror_url, null);
   // the next volunteer gets the next group, not the same frames
   const other = await f.claim(2);
   assert.deepEqual(other!.frames.map((x) => x.id), ["h0_f2_0"]);
-  const third = await f.claim(3);
-  assert.deepEqual(third!.frames.map((x) => x.id), ["h0_f5_0"]);
-  // only once the first view has nothing left to hand out does the next one start
-  const fourth = await f.claim(4, ["57-12"]);
-  assert.deepEqual(fourth!.frames.map((x) => x.id), ["h90_f0_0"]);
 });
 
 test("a client gets frames it can render from the sheets it already has", async () => {

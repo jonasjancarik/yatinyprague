@@ -4,8 +4,10 @@ uv run pipeline/plan.py areas/praha.json
   -> plan/frames.json  (every frame of every view: id, view, i, j, priority, the sheets it needs)
   -> plan/sheets.json  (every needed sheet: name, download link, size, outline)
 
-Each view (project.json "views") has its own grid. The views are painted one after another, in
-the order project.json lists them (north first), and each one outwards from the centre.
+Each view (project.json "views") has its own grid. Built-up frames are painted first, in all four
+views together, and forests and fields last: frames fall into tiers by how much of the ground they
+see is covered by buildings (builtup.py, from OpenStreetMap), and within a tier nearer the centre
+comes first.
 """
 from __future__ import annotations
 
@@ -18,12 +20,15 @@ from pyproj import Transformer
 from shapely.geometry import MultiPoint, Point, Polygon, box, shape
 
 sys.path.insert(0, str(Path(__file__).parent))
+from builtup import buildings, built_share, tier  # noqa: E402
 from camera import ROOT, Camera, frame_id, views  # noqa: E402
 
 SHEETS_URL = ("https://services5.arcgis.com/SBTXIEUGWbqzUecw/arcgis/rest/services/"
               "3D_mesh_klad/FeatureServer/0/query")
-OLD_TOWN_SQUARE = (50.0870, 14.4208)
-VIEW_GAP = 1_000_000  # more metres than any frame is from the centre, so views never mix  # where painting starts unless the area names its own centre
+OLD_TOWN_SQUARE = (50.0870, 14.4208)  # where painting starts unless the area names its own centre
+# a frame whose ground is at least this share buildings is in tier 0, then 1, ...; the rest come last
+BUILT_TIERS = (0.10, 0.03)
+TIER_GAP = 1_000_000  # more metres than any frame is from the centre, so tiers never mix
 
 
 def fetch_sheets(bounds) -> list[dict]:
@@ -70,10 +75,11 @@ def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
     sheets = fetch_sheets(allfp.bounds)
     sheet_polys = {sh["name"]: Polygon(sh["ring"]) for sh in sheets}
 
-    # Volunteers get the first view's frames first, and within a view the ones nearest the centre:
-    # priority is minus the distance in metres from the frame's middle (on the ground) to the area's
-    # centre, minus VIEW_GAP for every view before it, so higher means sooner.
-    rank = {view: k for k, view in enumerate(cams)}
+    # Volunteers get the most built-up frames first (every view alike), and within a tier the ones
+    # nearest the centre: priority is minus the distance in metres from the frame's middle (on the ground) to the area's
+    # centre, minus TIER_GAP for every tier before the frame's own, so higher means sooner.
+    b = buildings()
+    share = dict(zip(footprints, built_share(list(footprints.values()), b)))
     clat, clon = area.get("centre_lat_lon", OLD_TOWN_SQUARE)
     centre = Point(to_krovak.transform(clon, clat))
 
@@ -84,7 +90,9 @@ def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
         cam = cams[view]
         mid = Point(cam.to_ground(cam.frame_center(i, j), 200.0)[0, :2])
         out_frames.append(dict(id=frame_id(view, i, j), view=view, i=i, j=j,
-                               priority=-round(mid.distance(centre)) - rank[view] * VIEW_GAP, sheets=need))
+                               built=round(share[(view, i, j)], 3),
+                               priority=-round(mid.distance(centre)) - tier(share[(view, i, j)], BUILT_TIERS) * TIER_GAP,
+                               sheets=need))
     out_frames.sort(key=lambda f: -f["priority"])
 
     plan = ROOT / "plan"; plan.mkdir(exist_ok=True)

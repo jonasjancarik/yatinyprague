@@ -19,11 +19,9 @@ the whole city. A mirror in R2 means IPR's server sends each sheet about once.
    that uses it has an accepted render, so the mirror shrinks as the map is rendered. Full, it
    costs about $8.50 a month in R2 storage.
 2. **Render jobs.** A volunteer's client asks for a render job and says which sheets it already
-   has. The coordinator gives it a group of frames that need the same few sheets, all from the
-   first view (in `project.json` order) that still has frames to hand out, so the north view is
-   rendered before the others: preferably frames it can render from the sheets the client already
-   has, otherwise the highest-priority frame still without a render, plus every other such frame
-   those sheets cover.
+   has. The coordinator gives it a group of frames (all four views) that need the same few sheets:
+   preferably frames it can render from the sheets the client already has, otherwise the
+   highest-priority frame still without a render, plus every other such frame those sheets cover.
 3. **Client.** It downloads each sheet from the mirror, or straight from IPR when the sheet isn't
    mirrored yet. It then unpacks the sheet the same way `prepare_sheet.py` does, renders with
    Blender exactly like `render_batch.py`, and uploads each render at Blender's full 2048 px
