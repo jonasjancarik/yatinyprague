@@ -227,6 +227,23 @@ async function overview(env: Env): Promise<Response> {
   });
 }
 
+/** A painter's own numbers, for the client's summaries: checked frames, place on the leaderboard. */
+async function me(env: Env, v: Volunteer): Promise<Response> {
+  const [mine, waiting, ahead, painters] = await env.DB.batch([
+    env.DB.prepare("SELECT accepted, rejected FROM volunteers WHERE id = ?").bind(v.id),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM results WHERE volunteer_id = ? AND verdict IS NULL").bind(v.id),
+    env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM volunteers WHERE blocked = 0 AND accepted > (SELECT accepted FROM volunteers WHERE id = ?)`).bind(v.id),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM volunteers WHERE blocked = 0 AND accepted > 0"),
+  ]);
+  const m = mine.results[0] as { accepted: number; rejected: number };
+  const n = (r: D1Result) => (r.results[0] as { n: number }).n;
+  return json({
+    name: v.name, accepted: m.accepted, rejected: m.rejected, waiting: n(waiting),
+    rank: m.accepted > 0 ? n(ahead) + 1 : null, painters: n(painters),
+  });
+}
+
 /** The volunteer client, with this server filled in as its default. */
 async function clientScript(req: Request, env: Env): Promise<Response> {
   const obj = await env.BUCKET.get("assets/paint_client.py");
@@ -374,7 +391,7 @@ export default {
       if ((mm = p.match(/^\/api\/result\/([\w-]+)$/)) && m === "PUT") return submit(req, env, v, mm[1]);
       if ((mm = p.match(/^\/api\/input\/([\w-]+)$/)) && m === "GET") return serveObject(env, `inputs/${mm[1]}.jpg`);
       if ((mm = p.match(/^\/api\/asset\/([\w.-]+)$/)) && m === "GET") return serveObject(env, `assets/${mm[1]}`);
-      if (m === "GET" && p === "/api/me") return json({ name: v.name });
+      if (m === "GET" && p === "/api/me") return me(env, v);
     }
     return err(404, "Not found");
   },

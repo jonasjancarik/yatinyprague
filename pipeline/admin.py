@@ -67,9 +67,15 @@ def cmd_frames(a):
 
 def publish_views():
     """The views' cameras, for the map page to keep its place when it turns."""
+    from pyproj import Transformer
+    from plan import OLD_TOWN_SQUARE
     c = json.loads((ROOT / "project.json").read_text())
+    lat, lon = OLD_TOWN_SQUARE
+    x, y = Transformer.from_crs(4326, 5514, always_xy=True).transform(lon, lat)
+    # Old Town Square, in metres from the anchor (east, north): the painting client says where frames are from it
+    centre = dict(name="Old Town Square", xy=[round(x - c["anchor"][0], 1), round(y - c["anchor"][1], 1)])
     info = dict(anchor=c["anchor"], elevation_deg=c["elevation_deg"], px_per_m=c["px_per_m"], step_px=c["step_px"],
-                views=[dict(id=v, heading_deg=h) for v, h in c["views"].items()])
+                views=[dict(id=v, heading_deg=h) for v, h in c["views"].items()], centre=centre)
     call("PUT", "/admin/views", data=json.dumps(info), headers={"content-type": "application/json"})
 
 
