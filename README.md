@@ -118,11 +118,19 @@ On Windows, install a CUDA build of PyTorch first; the default one from PyPI is 
 
 ### Making 3D renders
 
-Every frame is painted from a 3D render of the city, and volunteers can make those too. With
-[Blender](https://www.blender.org/download/) 4.2 or newer installed, the client makes renders
-whenever there's nothing to paint. `--render only` makes nothing but renders: it never loads the
-painting model, so a computer without a strong GPU can help this way. `--render never` turns it
-off, and `--blender PATH` points at a Blender the client doesn't find by itself.
+Every frame is painted from a 3D render of the city, and volunteers can make those too. The
+client makes renders with [Blender](https://www.blender.org/download/) whenever there's nothing to
+paint. Without Blender 4.2 or newer installed, it downloads its own copy: Blender 5.2.4 LTS from
+blender.org (about 400 MB), checked against the SHA-256 pinned in the client and kept in
+`~/.cache/pixel-praha/blender`. In a terminal it asks first and remembers a "no";
+`--blender download` fetches it later anyway. Without a terminal it downloads without asking.
+There are builds for Apple Silicon Macs, Linux x64 and Windows (x64 and ARM); anything else,
+Intel Macs included, needs Blender installed by hand. 5.2.4 renders the same pixels as the 5.2.0
+the project's own renders were made with.
+
+`--render only` makes nothing but renders: it never loads the painting model, so a computer
+without a strong GPU can help this way. `--render never` turns rendering off, and `--blender PATH`
+points at a Blender the client doesn't find by itself.
 
 A render job is a group of frames that need the same parts of the city's 3D model ("sheets",
 about 1 GB each). The client downloads those from the project's mirror, or straight from IPR

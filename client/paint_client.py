@@ -31,9 +31,12 @@ changes your name later; your frames and place on the leaderboard stay yours.
 Once, it also offers occasional email updates (press Enter to skip, or pass
 --newsletter you@example.com).
 
-With Blender installed (blender.org), it also makes the 3D renders that frames are painted from,
-whenever there's nothing to paint: --render only does nothing else (no painting model needed, so
-any computer can help), --render never skips them. For renders it downloads parts of the city's 3D
+With Blender, it also makes the 3D renders that frames are painted from, whenever there's nothing to
+paint. Without Blender 4.2 or newer installed, it downloads the project's own copy from blender.org
+(about 400 MB, checked against its published checksum, kept in ~/.cache/pixel-praha/blender), asking
+first in a terminal; "no" is remembered, and --blender download changes your mind later.
+--render only does nothing but renders (no painting model needed, so any computer can help);
+--render never skips them. For renders it downloads parts of the city's 3D
 model, about 1 GB each, to /tmp/yatinyprague (--cache-dir), keeps at most --cache-gb of them, and
 offers to delete them when it stops; --clean deletes them right away.
 --server, --token can also come from PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN.
@@ -365,6 +368,20 @@ def export_prompt_embeds(out: str) -> None:
 BLENDER_MIN = (4, 2)
 TEXTURE_PX = 2048  # pipeline/prepare_sheet.py: textures shrunk to this keep Blender's memory use low
 BLENDER_PAGE = "https://www.blender.org/download/"
+# Without Blender installed, the client can download this one from blender.org into CACHE. Everyone
+# who does renders with the same version, the one the project's own renders were made with.
+PORTABLE_BLENDER = "5.2.4"
+PORTABLE_BUILDS = {  # (platform, machine) -> (file, SHA-256 from blender.org's blender-5.2.4.sha256, size in MB)
+    ("darwin", "arm64"): ("blender-5.2.4-macos-arm64.dmg",
+                          "e73d564f97061b2496ccc5a0bd738937d2d3d0acae23621a00bbc7534dfd135f", 346),
+    ("linux", "x86_64"): ("blender-5.2.4-linux-x64.tar.xz",
+                          "2fd14c50987426897ba60237ee996edf2b4151f4b1a72a460ca20be58c1d2d86", 385),
+    ("win32", "amd64"): ("blender-5.2.4-windows-x64.zip",
+                         "bbd78f8931dc940444da4ff2983374930f9f5c092ae0e330588e9760bb9d967c", 406),
+    ("win32", "arm64"): ("blender-5.2.4-windows-arm64.zip",
+                         "7e5227cbea71e06dd19b1b564640768d4517b097a3115d800c92eccaae39a992", 274),
+}
+PORTABLE_URL = "https://download.blender.org/release/Blender5.2/"
 
 
 def default_cache_dir() -> Path:
@@ -380,6 +397,103 @@ def gb(n_bytes: float) -> str:
     return f"{n_bytes / 2**30:.1f} GB"
 
 
+def portable_build() -> tuple[str, str, int] | None:
+    import platform as pf
+    return PORTABLE_BUILDS.get((sys.platform, pf.machine().lower()))
+
+
+def portable_dir() -> Path:
+    return CACHE / "blender" / PORTABLE_BLENDER
+
+
+def portable_exe() -> Path | None:
+    """The downloaded Blender's executable, once it has been completely unpacked."""
+    d = portable_dir()
+    if not (d / "ready").exists():
+        return None
+    for exe in (d / "Blender.app/Contents/MacOS/Blender", *d.glob("blender-*/blender"), *d.glob("blender-*/blender.exe")):
+        if exe.exists():
+            return exe
+    return None
+
+
+def download_blender() -> Path:
+    """Download Blender from blender.org, check it against the pinned SHA-256, and unpack it into CACHE."""
+    import hashlib
+    import shutil
+    import subprocess
+    import tarfile
+    import tempfile
+    import zipfile
+    name, sha, mb = portable_build()
+    d = portable_dir()
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir(parents=True)
+    archive = d / name
+    log(f"Downloading Blender {PORTABLE_BLENDER} from blender.org ({mb} MB) to {d}")
+    digest = hashlib.sha256()
+    with requests.get(PORTABLE_URL + name, stream=True, timeout=60) as r, open(archive, "wb") as f:
+        r.raise_for_status()
+        total = int(r.headers.get("content-length") or mb * 2**20)
+        with Progress(SpinnerColumn(style="cyan"), TextColumn("{task.description}"), BarColumn(bar_width=24),
+                      TextColumn("{task.percentage:>3.0f}%"), TimeElapsedColumn(), console=CONSOLE, transient=True,
+                      disable=not CONSOLE.is_terminal) as bar:
+            task = bar.add_task(f"Downloading Blender {PORTABLE_BLENDER}", total=total)
+            for chunk in r.iter_content(1 << 20):
+                f.write(chunk)
+                digest.update(chunk)
+                bar.advance(task, len(chunk))
+    if digest.hexdigest() != sha:
+        archive.unlink()
+        raise RuntimeError("the downloaded Blender didn't match its published checksum")
+    log("Unpacking Blender")
+    if name.endswith(".dmg"):
+        with tempfile.TemporaryDirectory() as mnt:
+            subprocess.run(["hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mnt, str(archive)],
+                           check=True, capture_output=True)
+            try:
+                subprocess.run(["ditto", f"{mnt}/Blender.app", str(d / "Blender.app")], check=True, capture_output=True)
+            finally:
+                subprocess.run(["hdiutil", "detach", mnt, "-quiet"], capture_output=True)
+    elif name.endswith(".tar.xz"):
+        with tarfile.open(archive) as t:
+            t.extractall(d, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+    else:
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(d)
+    archive.unlink()
+    (d / "ready").write_text(PORTABLE_BLENDER)
+    exe = portable_exe()
+    if not exe:
+        raise RuntimeError("Blender's program wasn't where it should be after unpacking")
+    return exe
+
+
+def offer_blender(render: str) -> tuple[str, str] | None:
+    """Without Blender installed: download one, asking first in a terminal. A "no" is remembered."""
+    build = portable_build()
+    if not build:
+        return None
+    keys = load_keys()
+    if sys.stdin.isatty():
+        if keys.get("blender_declined") and render != "only":
+            return None
+        answer = ask(f"Blender isn't installed. The painter can download its own copy (Blender {PORTABLE_BLENDER}, "
+                     f"{build[2]} MB, from blender.org) to make the 3D renders that frames are painted from, whenever "
+                     "there's nothing to paint. Download it? [Y/n] ").lower()
+        if answer not in ("", "y", "yes"):
+            if render != "only":
+                save_keys({**keys, "blender_declined": True})
+                log("OK. To make renders later, install Blender or start once with --blender download.")
+            return None
+    try:
+        exe = download_blender()
+    except (OSError, RuntimeError, requests.RequestException, __import__("subprocess").CalledProcessError) as e:
+        log(f"[yellow]![/] Couldn't set up Blender: {e}. Carrying on without 3D renders.")
+        return None
+    return find_blender(str(exe))
+
+
 def find_blender(given: str | None) -> tuple[str, str] | None:
     """Blender's path and version, or None when it isn't installed (or too old)."""
     import glob
@@ -387,7 +501,8 @@ def find_blender(given: str | None) -> tuple[str, str] | None:
     import subprocess
     candidates = [given] if given else [
         os.environ.get("BLENDER"), shutil.which("blender"), "/Applications/Blender.app/Contents/MacOS/Blender",
-        *sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender*\blender.exe"), reverse=True)]
+        *sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender*\blender.exe"), reverse=True),
+        str(portable_exe() or "")]
     for c in candidates:
         if not c or not Path(c).exists():
             continue
@@ -819,7 +934,8 @@ def main() -> None:
     ap.add_argument("--render", choices=["auto", "only", "never"], default="auto",
                     help="make 3D renders with Blender: when there's nothing to paint (auto), instead of painting "
                          "(only; no painting model or strong GPU needed), or never")
-    ap.add_argument("--blender", metavar="PATH", help="Blender to render with (found automatically if installed)")
+    ap.add_argument("--blender", metavar="PATH", help="Blender to render with (found automatically if installed; "
+                         "'download' fetches the project's own copy from blender.org)")
     ap.add_argument("--cache-dir", type=Path, default=default_cache_dir(),
                     help="where downloaded 3D model data goes (default %(default)s)")
     ap.add_argument("--cache-gb", type=float, default=20, help="most space the 3D model data may take (default %(default)s)")
@@ -842,8 +958,15 @@ def main() -> None:
         shutil.rmtree(a.cache_dir, ignore_errors=True)
         log(f"Deleted {gb(n)} of 3D model data from {a.cache_dir}." if n else f"Nothing to delete in {a.cache_dir}.")
         return
+    if a.blender == "download":
+        save_keys({k: v for k, v in load_keys().items() if k != "blender_declined"})
+        a.blender = None
+        if not portable_build():
+            sys.exit(f"There's no Blender {PORTABLE_BLENDER} download for this computer; install Blender from {BLENDER_PAGE}")
+        if not portable_exe():
+            download_blender()
     blender = None if a.render == "never" else find_blender(a.blender)
-    if a.render == "only" and not blender:
+    if a.render == "only" and not blender and not portable_build():
         sys.exit(f"--render only needs Blender {'.'.join(map(str, BLENDER_MIN))} or newer: install it from {BLENDER_PAGE} "
                  "or pass --blender PATH")
     if not a.server:
@@ -861,6 +984,11 @@ def main() -> None:
         rename(srv, server, a.rename)
         me = srv.request("GET", "/api/me")
     offer_newsletter(srv, server, a.newsletter)
+    if not blender and a.render != "never" and not a.blender:
+        blender = offer_blender(a.render)
+        if a.render == "only" and not blender:
+            sys.exit(f"--render only needs Blender {'.'.join(map(str, BLENDER_MIN))} or newer: install it from {BLENDER_PAGE} "
+                     "or pass --blender PATH")
     watch_ctrl_c()  # after the questions above, which need Ctrl+C to work as usual
 
     places = Places(srv)
@@ -995,7 +1123,9 @@ class Session:
             return (f"{when} with Blender {r.blender_version}. The 3D model data goes to {r.dir} "
                     f"(at most {r.cap / 2**30:.0f} GB; --cache-dir to change)")
         if self.blender_missing:
-            return f"Install Blender ({BLENDER_PAGE}) to also help make the 3D renders that frames are painted from"
+            return ("Start once with --blender download (or install Blender from " + BLENDER_PAGE + ") to also help make "
+                    "the 3D renders that frames are painted from" if portable_build() else
+                    f"Install Blender ({BLENDER_PAGE}) to also help make the 3D renders that frames are painted from")
         return None
 
     def header(self) -> None:

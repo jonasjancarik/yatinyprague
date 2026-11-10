@@ -40,8 +40,8 @@ the whole city. A mirror in R2 means IPR's server sends each sheet about once.
      failed painting check and is printed for a look by eye.
    An accepted render becomes the frame's input, and the frame is ready to paint.
 
-Who renders: the client renders when there's nothing to paint and Blender is installed
-(`--render auto`, the default), only renders and never loads the painting model
+Who renders: the client renders when there's nothing to paint and it has Blender, either
+installed or its own pinned copy of Blender 5.2.4 downloaded from blender.org (`--render auto`, the default), only renders and never loads the painting model
 (`--render only`, for computers without a strong GPU), or never renders (`--render never`).
 
 The central route still works: `render_batch.py`, `grow.py` and `admin.py inputs` upload
