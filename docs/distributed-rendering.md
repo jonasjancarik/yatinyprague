@@ -11,10 +11,10 @@ the whole city. A mirror in R2 means IPR's server sends each sheet about once.
 
 ## How it works
 
-1. **Mirror.** Every 10 minutes, day and night, the coordinator Worker copies one raw sheet ZIP
+1. **Mirror.** Every 5 minutes, day and night, the coordinator Worker copies one raw sheet ZIP
    from IPR into R2 (`sheets/<file>`), nearest to Old Town Square first. One sheet takes about
-   100 s, so IPR sees a steady ~2 MB/s on average, and the whole city (525 sheets) is mirrored in
-   about four days, before a call for volunteers sends many downloads at once. `MIRROR_AHEAD`
+   100 s, so IPR sees a steady ~4 MB/s on average, and the whole city (525 sheets) is mirrored in
+   about two days, before a call for volunteers sends many downloads at once. `MIRROR_AHEAD`
    (600, so no limit) caps how many sheets it keeps. A sheet is deleted from R2 once every frame
    that uses it has an accepted render, so the mirror shrinks as the map is rendered. Full, it
    costs about $8.50 a month in R2 storage.

@@ -21,9 +21,9 @@
   // confirmation emails for updates (Cloudflare Email Sending; the sender's domain must be onboarded)
   "send_email": [{ "name": "EMAIL" }],
   // 17 3: daily clean-up of unconfirmed sign-ups and rate-limit records (CLEANUP_CRON in src/index.ts).
-  // The other: every 10 minutes, day and night, copy the next 3D model sheet from IPR to R2, so the
-  // whole city is mirrored steadily (in about four days) before many volunteers download it at once.
-  "triggers": { "crons": ["17 3 * * *", "*/10 * * * *"] },
+  // The other: every 5 minutes, day and night, copy the next 3D model sheet from IPR to R2, so the
+  // whole city is mirrored steadily (in about two days) before many volunteers download it at once.
+  "triggers": { "crons": ["17 3 * * *", "*/5 * * * *"] },
   // copying a ~1 GB sheet mostly waits on the network, but allow up to 5 minutes of CPU per run
   // in case streaming it costs more than expected (only CPU time actually used is billed)
   "limits": { "cpu_ms": 300000 },
