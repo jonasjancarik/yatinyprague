@@ -62,6 +62,10 @@
   .note { color: var(--muted); font-size: 13px; }
   .maphead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
   .maphead h2 { margin: 0; }
+  .views { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .views button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: transparent; color: var(--ink); cursor: pointer; }
+  .views button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .views button span { color: var(--muted); margin-left: 4px; }
   a.button { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px; padding: 8px 14px; }
   a.button:hover { filter: brightness(1.05); }
   #dlgmap { margin-right: 10px; font-size: 14px; }
@@ -117,6 +121,7 @@
       <h2 data-t="mapTitle">Every frame of the map</h2>
       <a class="button maplink" href="/map" data-t="mapOpen">Explore the painted map</a>
     </div>
+    <div class="views" id="views" role="tablist"></div>
     <div class="mapwrap" id="mapwrap"><canvas id="map"></canvas></div>
     <div class="legend">
       <span><i style="background:var(--s-accepted)"></i><span data-t="lgAccepted">Painted (click to see it)</span></span>
@@ -124,7 +129,7 @@
       <span><i style="background:var(--s-submitted)"></i><span data-t="lgSubmitted">Painted, waiting for a check</span></span>
       <span><i style="background:var(--s-pending)"></i><span data-t="lgPending">Ready to paint</span></span>
       <span><i style="background:var(--s-wait)"></i><span data-t="lgWait">Not rendered yet</span></span>
-      <span style="margin-left:auto" data-t="orientation">The top of the map faces east-northeast. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.</span>
+      <span style="margin-left:auto" id="orientation"></span>
     </div>
   </section>
   <div class="tip" id="tip"></div>
@@ -217,14 +222,21 @@ function plural(n, forms) {
 const TEXT = {
   en: {
     navAbout: "About the project",
-    intro: "All of Prague as an illustrated bird's-eye map. Every square below is one frame of the map, painted on a volunteer's computer. Painting starts at Old Town Square and spreads outwards.",
+    intro: "All of Prague as an illustrated bird's-eye map, seen from four sides. Every square below is one frame of the map, painted on a volunteer's computer. Painting starts at Old Town Square and spreads outwards on all four sides at once.",
     loading: "Loading…",
     of: (a, t) => num(a) + " of " + num(t) + " frames painted",
     tActive: "computers painting now", tRate: "frames painted in the last hour", tEta: "to finish at this pace", tHours: "hours of computer time given",
     done: "done",
     mapTitle: "Every frame of the map", mapOpen: "Explore the painted map",
     lgAccepted: "Painted (click to see it)", lgClaimed: "Being painted", lgSubmitted: "Painted, waiting for a check", lgPending: "Ready to paint", lgWait: "Not rendered yet",
-    orientation: "The top of the map faces east-northeast. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.",
+    views: { h70: "Looking east", h160: "Looking south", h250: "Looking west", h340: "Looking north" },
+    viewDone: (a, t) => num(a) + " of " + num(t),
+    orientation: {
+      h70: "The top of the map faces east-northeast. From Old Town in the middle, Žižkov lies towards the top, Malá Strana and Prague Castle towards the bottom, Holešovice to the left and Pankrác to the right.",
+      h160: "The top of the map faces south-southeast. From Old Town in the middle, Pankrác lies towards the top, Holešovice towards the bottom, Žižkov to the left and Malá Strana and Prague Castle to the right.",
+      h250: "The top of the map faces west-southwest. From Old Town in the middle, Malá Strana and Prague Castle lie towards the top, Žižkov towards the bottom, Pankrác to the left and Holešovice to the right.",
+      h340: "The top of the map faces north-northwest. From Old Town in the middle, Holešovice lies towards the top, Pankrác towards the bottom, Malá Strana and Prague Castle to the left and Žižkov to the right.",
+    },
     status: { waiting_input: "not rendered yet", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" },
     by: (name) => " by " + name,
     topTitle: "Top painters", thName: "Name", thFrames: "Frames", thLast: "Last painted",
@@ -257,7 +269,7 @@ const TEXT = {
     regDone: (name) => "You're <b>" + esc(name) + "</b>. Keep this key private; it's shown only once. Use this command on each of your computers:",
     aboutTitle: "About the project",
     about1: "Yet Another Tiny Prague turns a real 3D model of Prague into an illustrated bird's-eye map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help paint.",
-    about2: "The city is rendered frame by frame from one fixed camera looking down at an angle. An open image model, FLUX.2 klein, with a style LoRA repaints each frame on a volunteer's computer. A quick automatic check compares every painting with its 3D render, and neighbouring frames are blended where they overlap.",
+    about2: "The city is rendered frame by frame by a camera looking down at an angle, from four sides, so you can turn the finished map and walk round it. An open image model, FLUX.2 klein, with a style LoRA repaints each frame on a volunteer's computer. A quick automatic check compares every painting with its 3D render, and neighbouring frames are blended where they overlap.",
     about3: 'The idea and the painting style come from Marcelo Eduardo\'s <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, an illustrated map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Yet Another Tiny Prague uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.',
     credits: '3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)',
     dlgCap: (id, who) => "Frame " + id + " · painted by " + (who || "someone"),
@@ -274,14 +286,21 @@ const TEXT = {
   },
   cs: {
     navAbout: "O projektu",
-    intro: "Celá Praha jako ilustrovaná mapa z ptačí perspektivy. Každý čtvereček níže je jedno políčko mapy, které namaloval počítač některého z dobrovolníků. Malovat se začíná na Staroměstském náměstí a pokračuje dál od centra.",
+    intro: "Celá Praha jako ilustrovaná mapa z ptačí perspektivy, a to ze čtyř stran. Každý čtvereček níže je jedno políčko mapy, které namaloval počítač některého z dobrovolníků. Malovat se začíná na Staroměstském náměstí a pokračuje dál od centra, na všech čtyřech stranách zároveň.",
     loading: "Načítám…",
     of: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
     tActive: "Počítače, které právě malují", tRate: "Políčka namalovaná za poslední hodinu", tEta: "Zbývá při současném tempu", tHours: "Hodiny strojového času od dobrovolníků",
     done: "hotovo",
     mapTitle: "Všechna políčka mapy", mapOpen: "Prohlédnout namalovanou mapu",
     lgAccepted: "Namalováno (kliknutím zobrazíte)", lgClaimed: "Právě se maluje", lgSubmitted: "Namalováno, čeká na kontrolu", lgPending: "Připraveno k malování", lgWait: "Zatím bez 3D podkladu",
-    orientation: "Horní okraj mapy míří na východoseverovýchod. Od Starého Města uprostřed leží Žižkov směrem nahoru, Malá Strana a Pražský hrad dolů, Holešovice vlevo a Pankrác vpravo.",
+    views: { h70: "Pohled na východ", h160: "Pohled na jih", h250: "Pohled na západ", h340: "Pohled na sever" },
+    viewDone: (a, t) => num(a) + " z " + num(t),
+    orientation: {
+      h70: "Horní okraj mapy míří na východoseverovýchod. Od Starého Města uprostřed leží Žižkov směrem nahoru, Malá Strana a Pražský hrad dolů, Holešovice vlevo a Pankrác vpravo.",
+      h160: "Horní okraj mapy míří na jihojihovýchod. Od Starého Města uprostřed leží Pankrác směrem nahoru, Holešovice dolů, Žižkov vlevo a Malá Strana s Pražským hradem vpravo.",
+      h250: "Horní okraj mapy míří na západojihozápad. Od Starého Města uprostřed leží Malá Strana a Pražský hrad směrem nahoru, Žižkov dolů, Pankrác vlevo a Holešovice vpravo.",
+      h340: "Horní okraj mapy míří na severoseverozápad. Od Starého Města uprostřed leží Holešovice směrem nahoru, Pankrác dolů, Malá Strana s Pražským hradem vlevo a Žižkov vpravo.",
+    },
     status: { waiting_input: "zatím bez 3D podkladu", pending: "připraveno k malování", claimed: "právě se maluje", submitted: "čeká na kontrolu", accepted: "namalováno" },
     by: (name) => ", malíř: " + name,
     topTitle: "Nejpilnější malíři", thName: "Jméno", thFrames: "Políčka", thLast: "Naposledy",
@@ -314,7 +333,7 @@ const TEXT = {
     regDone: (name) => "Jste <b>" + esc(name) + "</b>. Klíč si nechte pro sebe, ukáže se jen jednou. Na každém svém počítači použijte tento příkaz:",
     aboutTitle: "O projektu",
     about1: "Yet Another Tiny Prague převádí skutečný 3D model Prahy do ilustrované mapy z ptačí perspektivy ve stylu poklidných budovatelských her. Každá budova, ulice i strom zůstávají tam, kde ve skutečnosti jsou. Ano, pár malých Prah už existuje; tuhle může pomoct namalovat kdokoli.",
-    about2: "Město se políčko po políčku vyrenderuje z jedné pevné kamery, která se dívá šikmo shora. Otevřený obrazový model FLUX.2 klein se stylovým LoRA pak každé políčko přemaluje na počítači některého z dobrovolníků. Rychlá automatická kontrola porovná každý obrázek s jeho 3D podkladem a sousední políčka se v místě překryvu prolnou.",
+    about2: "Město se políčko po políčku vyrenderuje kamerou, která se dívá šikmo shora, a to ze čtyř stran, takže hotovou mapu jde otáčet a obejít město dokola. Otevřený obrazový model FLUX.2 klein se stylovým LoRA pak každé políčko přemaluje na počítači některého z dobrovolníků. Rychlá automatická kontrola porovná každý obrázek s jeho 3D podkladem a sousední políčka se v místě překryvu prolnou.",
     about3: 'Nápad i styl malby pocházejí z <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, ilustrované mapy Brasílie od Marcela Eduarda, a z jeho <a href="https://marceloeduardo.com/pixel-lora-training.html">pokusů s trénováním otevřených pixelartových modelů</a>. MiniDF namaloval Codex; jeho LoRA modely přinášejí stejný vzhled otevřeným modelům, které zvládnou běžné počítače. Yet Another Tiny Prague jeho LoRA používá beze změn, vlastní jsou 3D podklad Prahy, mřížka políček a zapojení dobrovolníků. Jde o samostatný projekt, který s ním není nijak spojený.',
     credits: '3D model města: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Obrazový model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> od Black Forest Labs (Apache 2.0) · Pixelartový LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> od Marcela Eduarda · Hranice města: přispěvatelé OpenStreetMap (ODbL)',
     dlgCap: (id, who) => "Políčko " + id + " · malíř: " + (who || "neznámý"),
@@ -430,7 +449,22 @@ fetch("/api/newsletter").then((r) => r.json()).then((c) => {
 
 // ---- map
 const canvas = $("map"), g = canvas.getContext("2d");
-let frames = [], grid = null, imgs = new Map();
+let frames = [], grid = null, imgs = new Map(), view = "h70", viewCounts = [];
+function showViews() {
+  const ids = Object.keys(T.views), counts = Object.fromEntries(viewCounts.map((v) => [v.view, v]));
+  $("views").innerHTML = ids.filter((id) => counts[id] || id === view).map((id) =>
+    "<button role='tab' data-view='" + id + "' aria-selected='" + (id === view) + "'>" + esc(T.views[id]) +
+    (counts[id] ? "<span>" + esc(T.viewDone(counts[id].accepted, counts[id].total)) + "</span>" : "") + "</button>").join("");
+  $("orientation").textContent = T.orientation[view] || "";
+  document.querySelectorAll("a.maplink").forEach((a) => (a.href = "/map?lang=" + LANG + "&view=" + view));
+}
+$("views").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b || b.dataset.view === view) return;
+  view = b.dataset.view; frames = []; grid = null;
+  showViews();
+  tryRefresh();
+});
 const colour = { waiting_input: "--s-wait", pending: "--s-pending", claimed: "--s-claimed", submitted: "--s-submitted", accepted: "--s-accepted" };
 
 function layout() {
@@ -499,9 +533,13 @@ window.addEventListener("resize", () => { layout(); draw(); });
 
 // ---- numbers
 async function refresh() {
-  const [fr, ov] = await Promise.all([fetch("/api/frames").then((r) => r.json()), fetch("/api/overview").then((r) => r.json())]);
+  const shown = view;
+  const [fr, ov] = await Promise.all([fetch("/api/frames?view=" + shown).then((r) => r.json()), fetch("/api/overview").then((r) => r.json())]);
+  if (shown !== view) return;  // the view changed while loading
   const first = !frames.length;
   frames = fr;
+  viewCounts = ov.views || [];
+  showViews();
   if (first) layout();
   draw();
 

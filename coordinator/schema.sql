@@ -1,8 +1,11 @@
 -- Frames move: waiting_input -> pending -> claimed -> submitted -> accepted
 -- (a rejected result sends the frame back to pending; an expired claim is
 -- treated as pending again by the claim query)
+-- view: the camera direction the frame belongs to (h70, h160, h250, h340); ids are
+-- "<view>_f<i>_<j>". A database from before views needs views-migration.sql first.
 CREATE TABLE IF NOT EXISTS frames (
   id TEXT PRIMARY KEY,
+  view TEXT NOT NULL DEFAULT 'h70',
   i INTEGER NOT NULL,
   j INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'waiting_input',
@@ -13,6 +16,7 @@ CREATE TABLE IF NOT EXISTS frames (
   updated INTEGER
 );
 CREATE INDEX IF NOT EXISTS frames_status ON frames(status, priority, j, i);
+CREATE INDEX IF NOT EXISTS frames_view ON frames(view, status);
 
 CREATE TABLE IF NOT EXISTS volunteers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

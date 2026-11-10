@@ -55,7 +55,7 @@ export async function pendingPublications(env: Env): Promise<Response> {
 export async function acknowledgePublications(req: Request, env: Env): Promise<Response> {
   const items: unknown = await req.json();
   if (!Array.isArray(items) || items.length > 200 || items.some((p) =>
-    !p || typeof p.frame_id !== "string" || !/^f-?\d+_-?\d+$/.test(p.frame_id) ||
+    !p || typeof p.frame_id !== "string" || !/^h\d+_f-?\d+_-?\d+$/.test(p.frame_id) ||
     !Number.isSafeInteger(p.result_id) || p.result_id < 1))
     return json({ error: "Send up to 200 frame and result IDs" }, 400);
   if (items.length) await env.DB.batch(items.map((p) => env.DB.prepare(

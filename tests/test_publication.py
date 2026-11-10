@@ -12,7 +12,7 @@ import admin
 
 class PublicationTests(unittest.TestCase):
     def test_failed_publication_is_retried_without_new_submissions(self):
-        pending = [{"frame_id": "f1_0", "result_id": 7}]
+        pending = [{"frame_id": "h70_f1_0", "result_id": 7}]
         calls = []
         fail_version = True
 
@@ -44,8 +44,24 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(tiles.update.call_count, 2)
             tiles.update.assert_called_with({(1, 0)})
 
+    def test_each_view_updates_its_own_tiles(self):
+        pending = [{"frame_id": "h70_f1_0", "result_id": 1}, {"frame_id": "h250_f-2_3", "result_id": 2},
+                   {"frame_id": "h70_f1_1", "result_id": 3}]
+        call = Mock(return_value=Mock(json=lambda: pending))
+        made = {}
+
+        def map_tiles(view):
+            made[view] = Mock(update=Mock(return_value=1))
+            return made[view]
+        with patch.object(admin, "call", call), patch.object(admin, "image"), \
+                patch.object(admin, "upload_thumb"), patch.object(admin, "map_tiles", side_effect=map_tiles):
+            admin.publish_pending()
+        self.assertEqual(sorted(made), ["h250", "h70"])
+        made["h70"].update.assert_called_once_with({(1, 0), (1, 1)})
+        made["h250"].update.assert_called_once_with({(-2, 3)})
+
     def test_tile_failure_does_not_acknowledge(self):
-        call = Mock(return_value=Mock(json=lambda: [{"frame_id": "f0_0", "result_id": 1}]))
+        call = Mock(return_value=Mock(json=lambda: [{"frame_id": "h70_f0_0", "result_id": 1}]))
         tiles = Mock()
         tiles.update.side_effect = RuntimeError("tile upload failed")
         with patch.object(admin, "call", call), patch.object(admin, "image"), \
@@ -55,7 +71,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual([c.args[1] for c in call.call_args_list], ["/admin/publications"])
 
     def test_lost_ack_response_retries_the_completed_publication(self):
-        pending = [{"frame_id": "f0_0", "result_id": 1}]
+        pending = [{"frame_id": "h70_f0_0", "result_id": 1}]
         attempts = 0
 
         def call(method, path, **kwargs):

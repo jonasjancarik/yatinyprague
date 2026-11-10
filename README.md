@@ -37,9 +37,13 @@ admin.py        upload, tokens, review   /  progress page                       
 export_map.py   stitch accepted frames
 ```
 
-- **Frames** live on one global grid: frame `f{i}_{j}` is the same orthographic camera (heading 70°,
-  tilt 30°, 3.4 px/m) moved `i` steps right and `j` steps down in its image plane. The camera is
-  defined once in `project.json` and `pipeline/camera.py`. The view is axonometric (parallel projection,
+- **Four views.** The map is painted from four sides, so the finished map can be turned and walked
+  round. Each view is the same orthographic camera (tilt 30°, 3.4 px/m) looking in another
+  direction: `h70` (heading 70°, towards east-northeast, the original view), `h160`, `h250` and
+  `h340`, all turning around the same anchor point. The views are listed in `project.json`.
+- **Frames** live on one grid per view: frame `h160_f{i}_{j}` is the `h160` camera moved `i` steps
+  right and `j` steps down in its image plane, about 5,150 frames per view and 20,672 in all. The
+  cameras are defined once in `project.json` and `pipeline/camera.py`. The view is axonometric (parallel projection,
   roofs and sides visible), not strictly isometric, and the painted result is an illustration
   with fine outlines rather than true pixel art, so the site calls it an illustrated bird's-eye map. Never change it after painting starts.
 - **The website** at the coordinator's address shows overall progress, a live map of painted
@@ -48,9 +52,11 @@ export_map.py   stitch accepted frames
   Czech, the switch in the top corner (or `?lang=cs` / `?lang=en`) changes it, and the choice is
   remembered for the map page too. Sign-up errors come back in the page's language. The painting
   client itself only speaks English.
-- **The painted map** at `/map` is the stitched result so far, which you can pan and zoom
-  (OpenSeadragon), drawn over a faint grid of the city's frames. `/map?f=f1_0` opens it on one
-  frame. Its tiles are built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
+- **The painted map** at `/map` is the stitched result so far, which you can pan, zoom and turn
+  (OpenSeadragon), drawn over a faint grid of the city's frames. The ↺ ↻ buttons switch to the
+  next view and keep the same spot on the ground in the middle of the screen; a compass shows
+  where north is. `/map?view=h250` opens a view and `/map?f=h160_f1_0` one frame (old `f1_0`
+  links open the `h70` view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
   (the block that frame owns, blended with its neighbours like `export_map.py`), then levels at
   half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
   rebuilt; the page picks them up within a minute.
@@ -102,9 +108,11 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```bash
    uv run pipeline/plan.py areas/praha.json
    ```
-   This writes `plan/frames.json` and `plan/sheets.json`. The sheets file lists the IPR mesh
-   sheets the area needs, with download links, in the order to download them (centre first):
-   504 sheets, about 545 GB for the whole city. Prague's outline in `areas/praha.json` comes
+   This writes `plan/frames.json` (every view's frames) and `plan/sheets.json`. Priorities only
+   depend on a frame's distance from the centre, so volunteers paint all four views together,
+   outwards from Old Town Square. The sheets file lists the IPR mesh sheets the area needs, with
+   download links, in the order to download them (centre first): 525 sheets, about 566 GB for the
+   whole city in all four views. Prague's outline in `areas/praha.json` comes
    from OpenStreetMap; an area file can set its own `centre_lat_lon`.
 2. **Download and prepare mesh sheets.** This fetches each `ML-xx-yy.zip` with curl (IPR's share
    links set a cookie and redirect, so no browser is needed), prepares it and deletes the ZIP:
@@ -115,9 +123,17 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    Preparing shrinks the textures to 2048 px (about 800 MB per sheet on disk). A ZIP downloaded
    by hand can be prepared with `uv run pipeline/prepare_sheet.py ~/Downloads/ML-57-14.zip`.
 3. **Render inputs.** This needs Blender on the `PATH`. Only frames whose sheets are all prepared
-   get rendered:
+   get rendered, in every view:
    ```bash
    uv run pipeline/render_batch.py
+   ```
+   To grow the map without filling the disk, `grow.py` repeats steps 2 and 3: it renders what's
+   ready, uploads it with `--upload`, deletes prepared sheets that no unrendered frame needs, and
+   downloads the next few, keeping prepared sheets under `--disk-gb` (default 60). Each sheet is
+   downloaded once and serves all four views:
+   ```bash
+   PIXEL_PRAHA_URL=https://yatinyprague.j11k.eu PIXEL_PRAHA_ADMIN_TOKEN=$(cat .secrets/admin_token) \
+     uv run pipeline/grow.py --upload
    ```
 4. **Run the coordinator** locally:
    ```bash
@@ -180,6 +196,26 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```
    The second command deploys changes to `pipeline/` after they are pushed to GitHub.
 
+## Four views: moving an existing database
+
+Databases from before the four views have frame ids without a view (`f1_0`). Everything in them
+belongs to the original view, `h70`. To move one over, in this order:
+
+```bash
+cd coordinator
+npx wrangler d1 execute pixel-praha --remote --file views-migration.sql   # once: adds frames.view, renames ids
+npx wrangler d1 execute pixel-praha --remote --file schema.sql
+npm run deploy
+cd ..
+uv run pipeline/plan.py areas/praha.json
+uv run pipeline/admin.py frames        # registers the new views' frames and the cameras for /map
+uv run pipeline/admin.py inputs        # re-uploads renders under the new ids
+uv run pipeline/admin.py thumbs && uv run pipeline/admin.py tiles
+```
+
+Then update the reviewer. Paintings keep their storage keys; old inputs, thumbnails and tiles stay
+in R2 under the old names but are no longer used.
+
 ## Reviewer recovery
 
 Accepted paintings are queued in D1 for publication in the same transaction as their review verdict.
@@ -229,13 +265,18 @@ uv run python -m unittest discover -s tests
 
 ## Known gaps
 
-- **Mesh downloads are large**: 504 sheets (545 GB) for the whole city, at about 5 MB/s from
+- **Mesh downloads are large**: 525 sheets (566 GB) for the whole city, at about 5 MB/s from
   IPR, though only about 800 MB per sheet stays on disk after preparing it. This, not painting,
   is what limits how fast the map can grow.
 - **Frames near very tall things** (Žižkov TV tower, Petřín hill) need extra neighbouring sheets.
   The planner allows for heights up to 480 m, which is why most frames list 2–4 sheets.
 - **The painting is not bit-identical across machines.** Macs and NVIDIA cards give slightly
   different colours for the same seed, and the overlap blend hides most of it.
+- **Light differs between views.** The mesh's colours come from aerial photos, so the shaded sides
+  of buildings (most of what `h70` and `h160` see) render darker and the sunlit ones (`h250`,
+  `h340`) brighter. The painting evens most of it out. For the automatic check, honest paintings
+  of sunlit views change the colours least (0.087 at worst, close to a lightly filtered render at
+  0.056), so its colour limit is 0.07; see `checks.py`.
 - **The automatic checks catch lazy or broken uploads**, not a determined cheater who paints with
   a different model. The spot checks and a look at the progress page cover the rest.
 - **Licence of the LoRA.** It is Apache 2.0, but its model card calls it a research experiment,

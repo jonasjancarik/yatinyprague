@@ -1,8 +1,8 @@
 """Render input frames for every planned frame whose mesh sheets are prepared.
 
-uv run pipeline/render_batch.py [--plan plan/frames.json] [--only f2_1 ...] [--allow-missing]
+uv run pipeline/render_batch.py [--plan plan/frames.json] [--only h70_f2_1 ...] [--allow-missing]
 
-Writes renders/<frame id>.jpg (1024 px). Frames that already have a render are
+Writes renders/<frame id>.jpg (1024 px), for every view whose frames are ready. Frames that already have a render are
 skipped, so it can be stopped and re-run. --allow-missing renders frames even
 when some of their sheets aren't downloaded yet (those parts come out dark); use
 it only for testing.
@@ -21,7 +21,7 @@ from PIL import Image
 from shapely.geometry import MultiPoint, box
 
 sys.path.insert(0, str(Path(__file__).parent))
-from camera import ROOT, Camera  # noqa: E402
+from camera import ROOT, Camera, views  # noqa: E402
 
 SHEETS = ROOT / "data" / "sheets"
 RENDERS = ROOT / "renders"
@@ -40,16 +40,25 @@ def tiles_for(footprint, sheet_names):
     return objs
 
 
-def main() -> None:
+def prepared_sheets() -> set[str]:
+    return {p.name for p in SHEETS.iterdir() if (p / "tiles.json").exists()} if SHEETS.exists() else set()
+
+
+def rendered(frame: dict) -> bool:
+    return (RENDERS / f"{frame['id']}.jpg").exists()
+
+
+def main(argv=None) -> int:
+    """Returns how many frames it rendered."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--plan", default=str(ROOT / "plan/frames.json"))
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--allow-missing", action="store_true")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
 
-    cam = Camera.load()
+    cams = {v: Camera.load(v) for v in views()}
     frames = json.loads(Path(a.plan).read_text())["frames"]
-    have = {p.name for p in SHEETS.iterdir() if (p / "tiles.json").exists()} if SHEETS.exists() else set()
+    have = prepared_sheets()
     todo = []
     for f in frames:
         if a.only and f["id"] not in a.only:
@@ -61,14 +70,15 @@ def main() -> None:
             continue
         todo.append(f)
     if not todo:
-        print("nothing to render"); return
+        print("nothing to render"); return 0
 
-    # one Blender run per set of sheets, loading only the tiles those frames can see
+    # one Blender run per view and set of sheets, loading only the tiles those frames can see
     groups = defaultdict(list)
     for f in todo:
-        groups[tuple(sorted(set(f["sheets"]) & have))].append(f)
+        groups[(f["view"], tuple(sorted(set(f["sheets"]) & have)))].append(f)
     RENDERS.mkdir(exist_ok=True)
-    for sheets, fs in groups.items():
+    for (view, sheets), fs in groups.items():
+        cam = cams[view]
         fp = MultiPoint([p for f in fs for p in cam.frame_footprint(f["i"], f["j"])]).convex_hull
         objs = tiles_for(fp, sheets)
         with tempfile.TemporaryDirectory() as tmp:
@@ -78,13 +88,14 @@ def main() -> None:
                        frames=[dict(id=f["id"], u=cam.frame_center(f["i"], f["j"])[0],
                                     v=cam.frame_center(f["i"], f["j"])[1]) for f in fs])
             jp = Path(tmp) / "job.json"; jp.write_text(json.dumps(job))
-            print(f"rendering {len(fs)} frames from {len(objs)} tiles of sheets {', '.join(sheets)}", flush=True)
+            print(f"rendering {len(fs)} {view} frames from {len(objs)} tiles of sheets {', '.join(sheets)}", flush=True)
             subprocess.run([BLENDER, "-b", "-P", str(ROOT / "pipeline/blender_render.py"), "--", str(jp)],
                            check=True, stdout=subprocess.DEVNULL)
             for f in fs:
                 im = Image.open(Path(tmp) / f"{f['id']}.png").convert("RGB")
                 im.resize((cam.frame_px, cam.frame_px), Image.LANCZOS).save(RENDERS / f"{f['id']}.jpg", quality=92)
                 print("  ", f["id"], flush=True)
+    return len(todo)
 
 
 if __name__ == "__main__":

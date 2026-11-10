@@ -1,13 +1,26 @@
 {
   "crs": "EPSG:5514",
-  "anchor": [-743000.0, -1043000.0, 200.0],
+  "anchor": [
+    -743000.0,
+    -1043000.0,
+    200.0
+  ],
   "heading_deg": 70.0,
+  "views": {
+    "h70": 70.0,
+    "h160": 160.0,
+    "h250": 250.0,
+    "h340": 340.0
+  },
   "elevation_deg": 30.0,
   "px_per_m": 3.4,
   "frame_px": 1024,
   "step_px": 768,
   "render_px": 2048,
-  "z_range": [170.0, 480.0],
+  "z_range": [
+    170.0,
+    480.0
+  ],
   "paint": {
     "pipeline": "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8",
     "steps": 4,

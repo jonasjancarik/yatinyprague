@@ -138,11 +138,15 @@ async function submit(req: Request, env: Env, v: Volunteer, leaseId: string): Pr
 
 // --------------------------------------------------------------------- admin
 
+const VIEW_RE = /^h\d+$/;
+
 async function adminFrames(req: Request, env: Env): Promise<Response> {
-  const frames = (await req.json()) as { id: string; i: number; j: number; priority?: number }[];
+  const frames = (await req.json()) as { id: string; view: string; i: number; j: number; priority?: number }[];
+  const bad = frames.find((f) => !VIEW_RE.test(f.view) || f.id !== `${f.view}_f${f.i}_${f.j}`);
+  if (bad) return err(400, `Frame ids must be <view>_f<i>_<j>, got ${JSON.stringify(bad)}`);
   const stmts = frames.map((f) =>
-    env.DB.prepare("INSERT INTO frames (id, i, j, priority, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET priority = excluded.priority")
-      .bind(f.id, f.i, f.j, f.priority ?? 0, now()));
+    env.DB.prepare("INSERT INTO frames (id, view, i, j, priority, updated) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET priority = excluded.priority")
+      .bind(f.id, f.view, f.i, f.j, f.priority ?? 0, now()));
   for (let k = 0; k < stmts.length; k += 100) await env.DB.batch(stmts.slice(k, k + 100));
   return json({ frames: frames.length });
 }
@@ -193,7 +197,7 @@ async function register(req: Request, env: Env): Promise<Response> {
 
 async function overview(env: Env): Promise<Response> {
   const t = now();
-  const [counts, lastHour, last3h, active, compute, painters, recent] = await env.DB.batch([
+  const [counts, lastHour, last3h, active, compute, painters, recent, perView] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS total, SUM(status = 'accepted') AS accepted FROM frames"),
     env.DB.prepare("SELECT COUNT(*) AS n FROM results WHERE kind = 'paint' AND verdict = 'accepted' AND created > ?").bind(t - 3600),
     env.DB.prepare("SELECT COUNT(*) AS n FROM results WHERE kind = 'paint' AND verdict = 'accepted' AND created > ?").bind(t - 3 * 3600),
@@ -205,6 +209,7 @@ async function overview(env: Env): Promise<Response> {
     env.DB.prepare(
       `SELECT r.frame_id, v.name, r.created AS at FROM results r JOIN volunteers v ON v.id = r.volunteer_id
        WHERE r.kind = 'paint' AND r.verdict = 'accepted' ORDER BY r.id DESC LIMIT 12`),
+    env.DB.prepare("SELECT view, COUNT(*) AS total, COALESCE(SUM(status = 'accepted'), 0) AS accepted FROM frames GROUP BY view"),
   ]);
   const c = counts.results[0] as { total: number; accepted: number | null };
   const accepted = c.accepted ?? 0;
@@ -218,6 +223,7 @@ async function overview(env: Env): Promise<Response> {
     compute_hours: (compute.results[0] as { s: number }).s / 3600,
     painters: painters.results,
     recent: recent.results,
+    views: perView.results,
   });
 }
 
@@ -236,27 +242,28 @@ const TILE_PX = 768; // one tile per frame at full detail: the 768 px block a fr
 // shown where no tile exists yet (nothing painted there)
 const EMPTY_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
 
-/** Size of the tile pyramid (matches pipeline/tiles.py) and where painting has happened so far. */
-async function mapInfo(env: Env): Promise<Response> {
-  const all = await env.DB.prepare("SELECT MIN(i) AS i0, MAX(i) AS i1, MIN(j) AS j0, MAX(j) AS j1 FROM frames")
-    .first<{ i0: number; i1: number; j0: number; j1: number }>();
-  if (!all || all.i0 === null) return err(404, "No frames yet");
+/** Size of one view's tile pyramid (matches pipeline/tiles.py) and where painting has happened so far. */
+async function mapInfo(env: Env, view: string): Promise<Response> {
+  if (!VIEW_RE.test(view)) return err(400, "Unknown view");
+  const all = await env.DB.prepare("SELECT MIN(i) AS i0, MAX(i) AS i1, MIN(j) AS j0, MAX(j) AS j1 FROM frames WHERE view = ?")
+    .bind(view).first<{ i0: number; i1: number; j0: number; j1: number }>();
+  if (!all || all.i0 === null) return err(404, "No frames in this view yet");
   const done = await env.DB.prepare(
-    "SELECT COUNT(*) AS n, MIN(i) AS i0, MAX(i) AS i1, MIN(j) AS j0, MAX(j) AS j1 FROM frames WHERE status = 'accepted'")
-    .first<{ n: number; i0: number; i1: number; j0: number; j1: number }>();
+    "SELECT COUNT(*) AS n, MIN(i) AS i0, MAX(i) AS i1, MIN(j) AS j0, MAX(j) AS j1 FROM frames WHERE view = ? AND status = 'accepted'")
+    .bind(view).first<{ n: number; i0: number; i1: number; j0: number; j1: number }>();
   // bumped by the reviewer after it uploads tiles, so browsers fetch the new ones
   const version = (await (await env.BUCKET.get("tiles/version"))?.text()) || "0";
   const cols = all.i1 - all.i0 + 1, rows = all.j1 - all.j0 + 1;
   return json({
-    tile: TILE_PX, cols, rows, origin: { i: all.i0, j: all.j0 }, width: cols * TILE_PX, height: rows * TILE_PX,
+    view, tile: TILE_PX, cols, rows, origin: { i: all.i0, j: all.j0 }, width: cols * TILE_PX, height: rows * TILE_PX,
     levels: Math.max(0, Math.ceil(Math.log2(Math.max(cols, rows)))),
     painted: done && done.n ? { frames: done.n, x0: done.i0 - all.i0, x1: done.i1 - all.i0, y0: done.j0 - all.j0, y1: done.j1 - all.j0 } : null,
     version,
   });
 }
 
-async function serveTile(env: Env, z: string, x: string, y: string): Promise<Response> {
-  const obj = await env.BUCKET.get(`tiles/${z}/${x}_${y}.webp`);
+async function serveTile(env: Env, view: string, z: string, x: string, y: string): Promise<Response> {
+  const obj = await env.BUCKET.get(`tiles/${view}/${z}/${x}_${y}.webp`);
   const cache = "public, max-age=300";
   if (!obj) return new Response(EMPTY_PNG, { headers: { "content-type": "image/png", "cache-control": cache } });
   return new Response(obj.body, { headers: { "content-type": "image/webp", "cache-control": cache } });
@@ -280,15 +287,20 @@ export default {
     // public
     if (m === "GET" && p === "/") return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (m === "GET" && p === "/api/frames") {
+      // ?view=h70 for one view's frames, or every view without it
+      const view = url.searchParams.get("view");
+      if (view !== null && !VIEW_RE.test(view)) return err(400, "Unknown view");
       const { results } = await env.DB.prepare(
-        `SELECT f.id, f.i, f.j, f.status, f.accepted_result AS r, v.name AS painter
-         FROM frames f LEFT JOIN results r ON r.id = f.accepted_result LEFT JOIN volunteers v ON v.id = r.volunteer_id`).all();
+        `SELECT f.id, f.view, f.i, f.j, f.status, f.accepted_result AS r, v.name AS painter
+         FROM frames f LEFT JOIN results r ON r.id = f.accepted_result LEFT JOIN volunteers v ON v.id = r.volunteer_id
+         WHERE ?1 IS NULL OR f.view = ?1`).bind(view).all();
       return json(results);
     }
     if (m === "GET" && p === "/api/overview") return overview(env);
     if (m === "GET" && (p === "/map" || p === "/map/")) return new Response(MAP_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
-    if (m === "GET" && p === "/api/map") return mapInfo(env);
-    if (m === "GET" && (mm0 = p.match(/^\/api\/tile\/(\d+)\/(\d+)\/(\d+)$/))) return serveTile(env, mm0[1], mm0[2], mm0[3]);
+    if (m === "GET" && p === "/api/map") return mapInfo(env, url.searchParams.get("view") || "h70");
+    if (m === "GET" && p === "/api/views") return serveObject(env, "map/views.json", "public, max-age=300");
+    if (m === "GET" && (mm0 = p.match(/^\/api\/tile\/(h\d+)\/(\d+)\/(\d+)\/(\d+)$/))) return serveTile(env, mm0[1], mm0[2], mm0[3], mm0[4]);
     if (m === "POST" && p === "/api/register") return register(req, env);
     if (m === "GET" && p === "/privacy") return privacyPage(req, env, url);
     if (m === "GET" && p === "/api/newsletter") return newsletterConfig(env);
@@ -320,8 +332,13 @@ export default {
         await env.BUCKET.put("tiles/version", String(Date.now()));
         return json({ ok: true });
       }
-      if ((mm = p.match(/^\/admin\/tile\/(\d+)\/(\d+)\/(\d+)$/)) && m === "PUT") {
-        await env.BUCKET.put(`tiles/${mm[1]}/${mm[2]}_${mm[3]}.webp`, await req.arrayBuffer(), { httpMetadata: { contentType: "image/webp" } });
+      if ((mm = p.match(/^\/admin\/tile\/(h\d+)\/(\d+)\/(\d+)\/(\d+)$/)) && m === "PUT") {
+        await env.BUCKET.put(`tiles/${mm[1]}/${mm[2]}/${mm[3]}_${mm[4]}.webp`, await req.arrayBuffer(), { httpMetadata: { contentType: "image/webp" } });
+        return json({ ok: true });
+      }
+      // the cameras of the views, so the map can keep its place when it turns (written by admin.py frames)
+      if (m === "PUT" && p === "/admin/views") {
+        await env.BUCKET.put("map/views.json", await req.arrayBuffer(), { httpMetadata: { contentType: "application/json" } });
         return json({ ok: true });
       }
       if ((mm = p.match(/^\/admin\/thumb\/([\w-]+)$/)) && m === "PUT") {

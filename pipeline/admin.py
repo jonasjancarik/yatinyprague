@@ -1,6 +1,6 @@
 """Coordinator admin tasks.
 
-uv run pipeline/admin.py frames [--plan plan/frames.json]   register planned frames
+uv run pipeline/admin.py frames [--plan plan/frames.json]   register planned frames (and the views' cameras)
 uv run pipeline/admin.py inputs                             upload renders/*.jpg not uploaded yet
 uv run pipeline/admin.py asset FILE                         upload a file for clients (prompt embeddings,
                                                             client/paint_client.py, served at /paint_client.py)
@@ -8,7 +8,7 @@ uv run pipeline/admin.py volunteer NAME                     create a volunteer t
 uv run pipeline/admin.py review [--watch]                   check submitted paintings, accept/reject them,
                                                             and update the zoomable map's tiles
 uv run pipeline/admin.py thumbs                             (re)make map thumbnails for accepted frames
-uv run pipeline/admin.py tiles                              (re)make every zoomable map tile
+uv run pipeline/admin.py tiles                              (re)make every zoomable map tile of every view
 
 Server and admin token come from PIXEL_PRAHA_URL (default http://localhost:8787)
 and PIXEL_PRAHA_ADMIN_TOKEN (default: ADMIN_TOKEN in coordinator/.dev.vars).
@@ -28,7 +28,7 @@ import requests
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
-from camera import ROOT, parse_frame_id  # noqa: E402
+from camera import ROOT, parse_frame_id, views  # noqa: E402
 from checks import judge, judge_match  # noqa: E402
 from tiles import MapTiles  # noqa: E402
 
@@ -59,16 +59,26 @@ def call(method: str, path: str, **kw):
 
 def cmd_frames(a):
     frames = json.loads(Path(a.plan).read_text())["frames"]
-    call("POST", "/admin/frames", json=[dict(id=f["id"], i=f["i"], j=f["j"], priority=f.get("priority", 0)) for f in frames])
+    call("POST", "/admin/frames", json=[dict(id=f["id"], view=f["view"], i=f["i"], j=f["j"], priority=f.get("priority", 0))
+                                        for f in frames])
+    publish_views()
     print(f"registered {len(frames)} frames")
+
+
+def publish_views():
+    """The views' cameras, for the map page to keep its place when it turns."""
+    c = json.loads((ROOT / "project.json").read_text())
+    info = dict(anchor=c["anchor"], elevation_deg=c["elevation_deg"], px_per_m=c["px_per_m"], step_px=c["step_px"],
+                views=[dict(id=v, heading_deg=h) for v, h in c["views"].items()])
+    call("PUT", "/admin/views", data=json.dumps(info), headers={"content-type": "application/json"})
 
 
 def cmd_inputs(a):
     sent_file = ROOT / "renders" / f".uploaded-{SERVER}"
     sent = set(sent_file.read_text().split()) if sent_file.exists() else set()
     n = 0
-    for p in sorted((ROOT / "renders").glob("f*_*.jpg")):
-        if p.stem in sent or not re.fullmatch(r"f-?\d+_-?\d+", p.stem):
+    for p in sorted((ROOT / "renders").glob("h*_f*_*.jpg")):
+        if p.stem in sent or not re.fullmatch(r"h\d+_f-?\d+_-?\d+", p.stem):
             continue
         call("PUT", f"/admin/input/{p.stem}", data=p.read_bytes(), headers={"content-type": "image/jpeg"})
         sent.add(p.stem); n += 1
@@ -103,11 +113,11 @@ def upload_thumb(frame_id: str, painting: Image.Image) -> None:
     call("PUT", f"/admin/thumb/{frame_id}", data=buf.getvalue(), headers={"content-type": "image/webp"})
 
 
-def map_tiles() -> MapTiles:
+def map_tiles(view: str) -> MapTiles:
     def upload(level, x, y, data):
-        call("PUT", f"/admin/tile/{level}/{x}/{y}", data=data, headers={"content-type": "image/webp"})
-    return MapTiles(call("GET", "/api/frames").json(), lambda path: call("GET", path).content, upload,
-                    ROOT / "data" / "map" / SERVER)
+        call("PUT", f"/admin/tile/{view}/{level}/{x}/{y}", data=data, headers={"content-type": "image/webp"})
+    return MapTiles(call("GET", "/api/frames", params={"view": view}).json(), lambda path: call("GET", path).content,
+                    upload, ROOT / "data" / "map" / SERVER, view)
 
 
 def publish_pending() -> None:
@@ -117,7 +127,11 @@ def publish_pending() -> None:
         return
     for item in pending:
         upload_thumb(item["frame_id"], image(f"/api/painting/{item['result_id']}"))
-    n = map_tiles().update({parse_frame_id(item["frame_id"]) for item in pending})
+    by_view: dict[str, set] = {}
+    for item in pending:
+        view, i, j = parse_frame_id(item["frame_id"])
+        by_view.setdefault(view, set()).add((i, j))
+    n = sum(map_tiles(view).update(ij) for view, ij in by_view.items())
     call("PUT", "/admin/tile-version")
     # Clear work only after every upload and the viewer notification succeeded.
     # Retrying the whole batch after a failure is safe; no paintings are rejudged.
@@ -137,7 +151,7 @@ def review_once() -> int:
             ok, s = judge_match(image(f"/api/painting/{r['accepted_result']}"), image(f"/api/painting/{r['id']}"))
             verdict, why = ("match", "ok") if ok else ("mismatch", "differs from the accepted painting")
         call("POST", f"/admin/verdict/{r['id']}", json={"verdict": verdict, "scores": s})
-        print(f"{r['frame_id']:>10} {r['kind']:5} by {r['name']:<16} {verdict:9} {s} {'' if ok else why}", flush=True)
+        print(f"{r['frame_id']:>16} {r['kind']:5} by {r['name']:<16} {verdict:9} {s} {'' if ok else why}", flush=True)
         if verdict == "mismatch":
             print(f"           look at /api/painting/{r['accepted_result']} and /api/painting/{r['id']} by eye")
     publish_pending()
@@ -152,7 +166,7 @@ def cmd_thumbs(a):
 
 
 def cmd_tiles(a):
-    n = map_tiles().update()
+    n = sum(map_tiles(view).update() for view in views())
     call("PUT", "/admin/tile-version")
     print(f"made {n} map tiles")
 

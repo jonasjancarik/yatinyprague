@@ -1,8 +1,11 @@
-"""Plan the frame grid for an area and work out which IPR mesh sheets each frame needs.
+"""Plan the frame grids for an area and work out which IPR mesh sheets each frame needs.
 
 uv run pipeline/plan.py areas/praha.json
-  -> plan/frames.json  (every frame: id, i, j, priority, the sheets it needs)
+  -> plan/frames.json  (every frame of every view: id, view, i, j, priority, the sheets it needs)
   -> plan/sheets.json  (every needed sheet: name, download link, size, outline)
+
+Each view (project.json "views") has its own grid. Priorities only depend on how far a
+frame is from the centre, so the four views are painted together, outwards from it.
 """
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ from pyproj import Transformer
 from shapely.geometry import MultiPoint, Point, Polygon, box, shape
 
 sys.path.insert(0, str(Path(__file__).parent))
-from camera import ROOT, Camera, frame_id  # noqa: E402
+from camera import ROOT, Camera, frame_id, views  # noqa: E402
 
 SHEETS_URL = ("https://services5.arcgis.com/SBTXIEUGWbqzUecw/arcgis/rest/services/"
               "3D_mesh_klad/FeatureServer/0/query")
@@ -39,27 +42,29 @@ def fetch_sheets(bounds) -> list[dict]:
     return out
 
 
+def grid(cam: Camera, ground: Polygon) -> list[tuple[int, int]]:
+    """Frames (i, j) whose owned block covers part of the area on screen."""
+    z_mid = 200.0  # a typical ground height
+    scr = Polygon(cam.to_screen([(x, y, z_mid) for x, y in ground.exterior.coords]))
+    u0, v0, u1, v1 = scr.bounds
+    s = cam.step_m
+    return [(i, j) for j in range(int(-v1 // s) - 1, int(-v0 // s) + 2)
+            for i in range(int(u0 // s) - 1, int(u1 // s) + 2)
+            if box(*cam.frame_rect(i, j, owned=True)).intersects(scr)]
+
+
 def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
-    cam = Camera.load()
-    if z_range:
-        from dataclasses import replace
-        cam = replace(cam, z_range=tuple(z_range))
+    from dataclasses import replace
     area = json.loads(Path(area_path).read_text())
     to_krovak = Transformer.from_crs(4326, 5514, always_xy=True)
     ground = Polygon([to_krovak.transform(lon, lat) for lat, lon in area["lat_lon"]])
 
-    # the area as it appears on screen, at a typical ground height
-    z_mid = 200.0
-    scr = Polygon(cam.to_screen([(x, y, z_mid) for x, y in ground.exterior.coords]))
-    u0, v0, u1, v1 = scr.bounds
-    s = cam.step_m
-    frames = []
-    for j in range(int(-v1 // s) - 1, int(-v0 // s) + 2):
-        for i in range(int(u0 // s) - 1, int(u1 // s) + 2):
-            if box(*cam.frame_rect(i, j, owned=True)).intersects(scr):
-                frames.append((i, j))
-
-    footprints = {(i, j): MultiPoint(cam.frame_footprint(i, j)).convex_hull for i, j in frames}
+    cams = {}
+    for view in views():
+        cam = Camera.load(view)
+        cams[view] = replace(cam, z_range=tuple(z_range)) if z_range else cam
+    footprints = {(view, i, j): MultiPoint(cam.frame_footprint(i, j)).convex_hull
+                  for view, cam in cams.items() for i, j in grid(cam, ground)}
     allfp = MultiPoint([p for fp in footprints.values() for p in fp.exterior.coords])
     sheets = fetch_sheets(allfp.bounds)
     sheet_polys = {sh["name"]: Polygon(sh["ring"]) for sh in sheets}
@@ -70,11 +75,13 @@ def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
     centre = Point(to_krovak.transform(clon, clat))
 
     out_frames, used = [], set()
-    for (i, j), fp in footprints.items():
+    for (view, i, j), fp in footprints.items():
         need = sorted(n for n, p in sheet_polys.items() if p.intersects(fp))
         used.update(need)
-        mid = Point(cam.to_ground(cam.frame_center(i, j), z_mid)[0, :2])
-        out_frames.append(dict(id=frame_id(i, j), i=i, j=j, priority=-round(mid.distance(centre)), sheets=need))
+        cam = cams[view]
+        mid = Point(cam.to_ground(cam.frame_center(i, j), 200.0)[0, :2])
+        out_frames.append(dict(id=frame_id(view, i, j), view=view, i=i, j=j,
+                               priority=-round(mid.distance(centre)), sheets=need))
     out_frames.sort(key=lambda f: -f["priority"])
 
     plan = ROOT / "plan"; plan.mkdir(exist_ok=True)
@@ -87,7 +94,7 @@ def main(area_path: str, z_range=None, out_name: str = "frames.json") -> None:
     used_sheets = sorted((sh for sh in sheets if sh["name"] in used), key=lambda sh: first_need[sh["name"]])
     (plan / "sheets.json").write_text(json.dumps(used_sheets, indent=1))
     gb = sum(sh["size_mb"] for sh in used_sheets) / 1024
-    print(f"{area['name']}: {ground.area/1e6:.1f} km², {len(out_frames)} frames, "
+    print(f"{area['name']}: {ground.area/1e6:.1f} km², {len(out_frames)} frames in {len(cams)} views, "
           f"{len(used_sheets)} mesh sheets ({gb:.0f} GB to download)")
 
 

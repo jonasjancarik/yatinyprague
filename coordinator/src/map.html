@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Yet Another Tiny Prague map</title>
-<meta name="description" content="The illustrated map of Prague as painted so far. Pan and zoom to explore it.">
+<meta name="description" content="The illustrated map of Prague as painted so far. Pan, zoom and turn it to see the city from four sides.">
 <style>
   :root {
     --bg: #f5f2ec; --card: #fffdf9; --ink: #1f1d1a; --muted: #6d685f; --line: #e2dcd0;
@@ -25,20 +25,27 @@
   body { margin: 0; background: var(--map); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
   a { color: var(--accent); }
   #viewer { position: fixed; inset: 0; }
-  .bar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: center; justify-content: space-between; pointer-events: none; }
+  .bar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; pointer-events: none; }
   .panel { pointer-events: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
   .title b { font-size: 16px; }
   .title span { color: var(--muted); font-size: 13px; margin-left: 8px; }
-  .controls { display: flex; gap: 6px; padding: 6px; }
+  .side { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .controls { display: flex; gap: 6px; padding: 6px; align-items: center; }
   button { font: inherit; font-size: 14px; border: 0; border-radius: 8px; padding: 7px 12px; background: var(--accent-soft); color: var(--ink); cursor: pointer; min-width: 36px; }
   button:hover { filter: brightness(0.96); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button:disabled { opacity: .45; cursor: default; filter: none; }
+  .turn button { font-size: 17px; line-height: 1; padding: 7px 10px; }
+  .compass { display: inline-grid; place-items: center; width: 34px; height: 34px; }
+  .compass svg { transition: transform .5s; }
+  .facing { font-size: 13px; color: var(--muted); padding: 0 6px 0 2px; white-space: nowrap; }
   .empty { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 16px; color: #d8d2c6; pointer-events: none; }
   .empty div { max-width: 36ch; }
   .credit { position: fixed; right: 12px; bottom: 10px; font-size: 12px; color: #b8b1a5; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
   @media (max-width: 640px) {
     .bar { flex-direction: column; align-items: stretch; }
     .title span { display: block; margin: 0; }
+    .side { align-items: stretch; }
     .controls { justify-content: space-between; }
     .credit { left: 12px; }
   }
@@ -50,11 +57,19 @@
 
 <div class="bar">
   <div class="panel title"><b>Yet Another Tiny Prague</b><span id="count" data-t="loading">Loading the map…</span> <a id="home" href="/" style="font-size:13px;margin-left:8px" data-t="home">See progress and help paint</a></div>
-  <div class="panel controls">
-    <button id="zin" aria-label="Zoom in" data-ta="zoomIn">+</button>
-    <button id="zout" aria-label="Zoom out" data-ta="zoomOut">−</button>
-    <button id="painted" data-t="painted">Painted area</button>
-    <button id="city" data-t="city">Whole city</button>
+  <div class="side">
+    <div class="panel controls">
+      <button id="zin" aria-label="Zoom in" data-ta="zoomIn">+</button>
+      <button id="zout" aria-label="Zoom out" data-ta="zoomOut">−</button>
+      <button id="painted" data-t="painted">Painted area</button>
+      <button id="city" data-t="city">Whole city</button>
+    </div>
+    <div class="panel controls turn">
+      <button id="left" aria-label="Turn the map left" data-ta="turnLeft" disabled>↺</button>
+      <span class="compass" id="compass" role="img"><svg width="28" height="28" viewBox="-14 -14 28 28" aria-hidden="true"><path d="M0-12 4.5 0h-9Z" fill="var(--accent)"/><path d="M0 12 4.5 0h-9Z" fill="var(--muted)"/></svg></span>
+      <button id="right" aria-label="Turn the map right" data-ta="turnRight" disabled>↻</button>
+      <span class="facing" id="facing"></span>
+    </div>
   </div>
 </div>
 
@@ -63,7 +78,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-let info = null, viewer = null;
+let info = null, viewer = null, cams = null, view = "h70";
 
 // ---- language: ?lang= wins, then the last choice (shared with the progress page), then the browser
 const LANGS = ["en", "cs"];
@@ -78,18 +93,24 @@ const TEXT = {
   en: {
     title: "Yet Another Tiny Prague map", loading: "Loading the map…", home: "See progress and help paint",
     zoomIn: "Zoom in", zoomOut: "Zoom out", painted: "Painted area", city: "Whole city",
+    turnLeft: "Turn the map left", turnRight: "Turn the map right",
     emptyTitle: "Nothing is painted yet.", emptyText: "As volunteers paint frames, the map fills in here, starting from Old Town Square.",
     credit: "3D city model © IPR Praha · Prague's outline © OpenStreetMap",
-    count: (n) => (n === 1 ? "1 frame" : n.toLocaleString("en-GB") + " frames") + " painted so far",
+    count: (n) => (n === 1 ? "1 frame" : n.toLocaleString("en-GB") + " frames") + " painted from this side",
     failed: "The map couldn't be loaded. Try reloading the page.",
+    facing: { h70: "Looking east", h160: "Looking south", h250: "Looking west", h340: "Looking north" },
+    north: "The arrow points north",
   },
   cs: {
     title: "Mapa Yet Another Tiny Prague", loading: "Načítám mapu…", home: "Průběh a jak se zapojit",
     zoomIn: "Přiblížit", zoomOut: "Oddálit", painted: "Namalovaná část", city: "Celé město",
+    turnLeft: "Otočit mapu doleva", turnRight: "Otočit mapu doprava",
     emptyTitle: "Zatím není nic namalováno.", emptyText: "Jak budou dobrovolníci malovat, mapa se tu bude zaplňovat, počínaje Staroměstským náměstím.",
     credit: "3D model města © IPR Praha · Hranice Prahy © OpenStreetMap",
-    count: (n) => "Zatím namalováno " + n.toLocaleString("cs-CZ") + " " + (n === 1 ? "políčko" : n >= 2 && n <= 4 ? "políčka" : "políček"),
+    count: (n) => "Z této strany namalováno " + n.toLocaleString("cs-CZ") + " " + (n === 1 ? "políčko" : n >= 2 && n <= 4 ? "políčka" : "políček"),
     failed: "Mapu se nepodařilo načíst. Zkuste stránku načíst znovu.",
+    facing: { h70: "Pohled na východ", h160: "Pohled na jih", h250: "Pohled na západ", h340: "Pohled na sever" },
+    north: "Šipka ukazuje na sever",
   },
 };
 const T = TEXT[LANG];
@@ -102,15 +123,15 @@ $("home").href = "/?lang=" + LANG;
 function tileSource(i) {
   return {
     width: i.width, height: i.height, tileSize: i.tile, tileOverlap: 0, minLevel: 0, maxLevel: i.levels,
-    getTileUrl: (level, x, y) => `/api/tile/${level}/${x}/${y}?v=${encodeURIComponent(i.version)}`,
+    getTileUrl: (level, x, y) => `/api/tile/${i.view}/${level}/${x}/${y}?v=${encodeURIComponent(i.version)}`,
   };
 }
+const paintings = () => viewer.world.getItemAt(viewer.world.getItemCount() - 1);
 
 // a rectangle of frames (in tile columns/rows) as a viewport rectangle, with some room around it
 function frameRect(x0, y0, x1, y1, pad = 1) {
   const t = info.tile;
-  const paintings = viewer.world.getItemAt(viewer.world.getItemCount() - 1);
-  return paintings.imageToViewportRectangle(new OpenSeadragon.Rect(
+  return paintings().imageToViewportRectangle(new OpenSeadragon.Rect(
     (x0 - pad) * t, (y0 - pad) * t, (x1 - x0 + 1 + 2 * pad) * t, (y1 - y0 + 1 + 2 * pad) * t));
 }
 function showPainted(immediately) {
@@ -122,11 +143,60 @@ function describe() {
   const n = info.painted ? info.painted.frames : 0;
   $("count").textContent = T.count(n);
   $("empty").style.display = n ? "none" : "grid";
+  $("facing").textContent = T.facing[view] || "";
+  const cam = cams && cams.views.find((v) => v.id === view);
+  // north on screen: the camera looks along its heading, so north is turned back by it
+  if (cam) $("compass").firstElementChild.style.transform = `rotate(${-cam.heading_deg}deg)`;
+  $("compass").setAttribute("aria-label", T.north);
+}
+
+// ---- turning: the same camera from four sides. A spot on the ground keeps its place on screen.
+function axes(headingDeg) {
+  const h = headingDeg * Math.PI / 180;
+  return { right: [Math.cos(h), -Math.sin(h)], fwd: [Math.sin(h), Math.cos(h)] };
+}
+// map pixel of one view -> ground point (metres, relative to the anchor), at the anchor's height
+function toGround(px, py, i, heading) {
+  const step = cams.step_px / cams.px_per_m, e = cams.elevation_deg * Math.PI / 180;
+  const u = (px / i.tile + i.origin.i - 0.5) * step, v = -(py / i.tile + i.origin.j - 0.5) * step;
+  const { right, fwd } = axes(heading), s = v / Math.sin(e);
+  return [u * right[0] + s * fwd[0], u * right[1] + s * fwd[1]];
+}
+function toPixel(g, i, heading) {
+  const step = cams.step_px / cams.px_per_m, e = cams.elevation_deg * Math.PI / 180;
+  const { right, fwd } = axes(heading);
+  const u = g[0] * right[0] + g[1] * right[1], v = Math.sin(e) * (g[0] * fwd[0] + g[1] * fwd[1]);
+  return [(u / step - i.origin.i + 0.5) * i.tile, (-v / step - i.origin.j + 0.5) * i.tile];
+}
+const headingOf = (v) => cams.views.find((x) => x.id === v).heading_deg;
+
+async function turn(by) {
+  const ids = cams.views.map((v) => v.id);
+  const next = ids[(ids.indexOf(view) + by + ids.length) % ids.length];
+  const nextInfo = await (await fetch("/api/map?view=" + next)).json();
+  if (nextInfo.error) return;
+  const vp = viewer.viewport, img = paintings();
+  const c = img.viewportToImageCoordinates(vp.getCenter(true));
+  const zoom = img.viewportToImageZoom(vp.getZoom(true));
+  const ground = toGround(c.x, c.y, info, headingOf(view));
+  view = next; info = nextInfo;
+  remember();
+  describe();
+  await openView((img2) => {
+    const p = toPixel(ground, info, headingOf(view));
+    vp.panTo(img2.imageToViewportCoordinates(p[0], p[1]), true);
+    vp.zoomTo(img2.imageToViewportZoom(zoom), null, true);
+  });
+}
+function remember() {
+  const q = new URLSearchParams(location.search);
+  q.set("view", view); q.delete("f");
+  history.replaceState(null, "", "?" + q.toString());
 }
 
 // the city's outline: one faint block per frame, drawn under the paintings so you can see what's left
 async function footprint() {
-  const frames = await (await fetch("/api/frames")).json();
+  const frames = await (await fetch("/api/frames?view=" + view)).json();
   const c = document.createElement("canvas");
   c.width = info.cols; c.height = info.rows;
   const g = c.getContext("2d");
@@ -138,12 +208,26 @@ async function footprint() {
   return { type: "image", url: c.toDataURL("image/png") };
 }
 
+// show the current view; place(paintings layer) positions it, once it has opened
+async function openView(place) {
+  const sources = [{ tileSource: await footprint(), x: 0, y: 0, width: 1 }, { tileSource: tileSource(info), x: 0, y: 0, width: 1 }];
+  viewer.addOnceHandler("open", () => place(paintings()));
+  viewer.open(sources);
+}
+
 async function load() {
-  info = await (await fetch("/api/map")).json();
+  const q = new URLSearchParams(location.search);
+  cams = await fetch("/api/views").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const ids = cams ? cams.views.map((v) => v.id) : ["h70"];
+  // ?f=h160_f3_-2 opens that frame; links from before the four views (?f=f3_-2) are the first view
+  const want = q.get("f"), m = want && want.match(/^(?:(h\d+)_)?f(-?\d+)_(-?\d+)$/);
+  view = (m && m[1]) || q.get("view") || ids[0];
+  if (!ids.includes(view)) view = ids[0];
+  info = await (await fetch("/api/map?view=" + view)).json();
   describe();
+  $("left").disabled = $("right").disabled = !cams || ids.length < 2;
   viewer = OpenSeadragon({
     element: $("viewer"),
-    tileSources: [{ tileSource: await footprint(), x: 0, y: 0, width: 1 }, { tileSource: tileSource(info), x: 0, y: 0, width: 1 }],
     drawer: "canvas",
     imageSmoothingEnabled: false,   // keep the pixel art crisp when zoomed in
     showNavigationControl: false,
@@ -153,11 +237,9 @@ async function load() {
     animationTime: 0.6,
     gestureSettingsMouse: { clickToZoom: false, dblClickToZoom: true },
   });
-  viewer.addOnceHandler("open", () => {
-    const want = new URLSearchParams(location.search).get("f");
-    const m = want && want.match(/^f(-?\d+)_(-?\d+)$/);
+  await openView(() => {
     if (m && info.origin) {
-      const x = +m[1] - info.origin.i, y = +m[2] - info.origin.j;
+      const x = +m[2] - info.origin.i, y = +m[3] - info.origin.j;
       viewer.viewport.fitBounds(frameRect(x, y, x, y, 0.6), true);
     } else showPainted(true);
   });
@@ -165,12 +247,15 @@ async function load() {
   $("zout").onclick = () => viewer.viewport.zoomBy(1 / 1.6);
   $("painted").onclick = () => showPainted(false);
   $("city").onclick = () => viewer.viewport.goHome();
+  // turning the map left means walking round the city clockwise: the next heading
+  $("left").onclick = () => turn(1).catch(() => {});
+  $("right").onclick = () => turn(-1).catch(() => {});
 
   // pick up newly painted frames without losing your place
   setInterval(async () => {
     try {
-      const next = await (await fetch("/api/map")).json();
-      if (next.version === info.version) return;
+      const shown = view, next = await (await fetch("/api/map?view=" + shown)).json();
+      if (shown !== view || next.version === info.version) return;
       info = next;
       describe();
       viewer.addTiledImage({ tileSource: tileSource(info), x: 0, y: 0, width: 1, index: 1, replace: true });

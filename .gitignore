@@ -20,3 +20,4 @@ coordinator/.wrangler/
 # server-only settings for the reviewer container
 deploy/reviewer/.env
 fetch_sheets.log
+logs_*.txt

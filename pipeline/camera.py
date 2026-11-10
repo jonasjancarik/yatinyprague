@@ -1,6 +1,8 @@
-"""The one fixed map camera, shared by planning, rendering and stitching.
+"""The map cameras, shared by planning, rendering and stitching.
 
-Every frame is the same orthographic camera moved sideways in its own image
+The map is painted from four directions ("views", listed in project.json): the
+same orthographic camera, tilt and scale, turned 90° at a time around the same
+anchor. Within one view, every frame is that camera moved sideways in its own image
 plane. Screen coordinates (u, v) are metres in that plane, measured from the
 anchor point: u to the right, v up. Frame (i, j) is centred on
 u = i * step_m, v = -j * step_m, so i grows to the right and j grows downwards,
@@ -30,9 +32,11 @@ class Camera:
     z_range: tuple[float, float]
 
     @classmethod
-    def load(cls, path: Path = ROOT / "project.json") -> "Camera":
+    def load(cls, view: str | None = None, path: Path = ROOT / "project.json") -> "Camera":
+        """The camera of one view (h70, h160, ...); without a view, the first one."""
         c = json.loads(path.read_text())
-        return cls(tuple(c["anchor"]), c["heading_deg"], c["elevation_deg"], c["px_per_m"],
+        heading = c["views"][view] if view else c["heading_deg"]
+        return cls(tuple(c["anchor"]), heading, c["elevation_deg"], c["px_per_m"],
                    c["frame_px"], c["step_px"], c["render_px"], tuple(c["z_range"]))
 
     # --- geometry -----------------------------------------------------------
@@ -88,10 +92,16 @@ class Camera:
         return np.vstack(pts)
 
 
-def frame_id(i: int, j: int) -> str:
-    return f"f{i}_{j}"
+def views() -> dict[str, float]:
+    """View name -> camera heading in degrees, in the order the map turns through them."""
+    return json.loads((ROOT / "project.json").read_text())["views"]
 
 
-def parse_frame_id(fid: str) -> tuple[int, int]:
-    i, j = fid[1:].split("_")
-    return int(i), int(j)
+def frame_id(view: str, i: int, j: int) -> str:
+    return f"{view}_f{i}_{j}"
+
+
+def parse_frame_id(fid: str) -> tuple[str, int, int]:
+    view, rest = fid.split("_f", 1)
+    i, j = rest.split("_")
+    return view, int(i), int(j)

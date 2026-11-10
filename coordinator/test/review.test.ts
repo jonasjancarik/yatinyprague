@@ -9,8 +9,8 @@ function fixture(kind = "paint") {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
   sqlite.exec(`INSERT INTO volunteers (id, name, token_hash, created) VALUES (1, 'Painter', 'test', 0);
-    INSERT INTO frames (id, i, j, status) VALUES ('f1_0', 1, 0, 'submitted');`);
-  sqlite.prepare("INSERT INTO results (id, frame_id, lease_id, volunteer_id, kind, r2_key, created) VALUES (1, 'f1_0', 'lease', 1, ?, 'test.webp', 0)").run(kind);
+    INSERT INTO frames (id, i, j, status) VALUES ('h70_f1_0', 1, 0, 'submitted');`);
+  sqlite.prepare("INSERT INTO results (id, frame_id, lease_id, volunteer_id, kind, r2_key, created) VALUES (1, 'h70_f1_0', 'lease', 1, ?, 'test.webp', 0)").run(kind);
   let failBatch = false;
   const DB = {
     prepare(sql: string) {
@@ -92,11 +92,11 @@ test("publication survives verdict retries and only the matching acknowledgement
   try {
     await f.verdict("accepted");
     const pending = await (await pendingPublications(f.env)).json();
-    assert.deepEqual(pending, [{ frame_id: "f1_0", result_id: 1 }]);
+    assert.deepEqual(pending, [{ frame_id: "h70_f1_0", result_id: 1 }]);
     f.sqlite.exec("UPDATE map_publications SET result_id = 2");
     await acknowledgePublications(f.request(pending), f.env);
     assert.equal(f.queue().length, 1);
-    assert.equal((await acknowledgePublications(f.request([{ frame_id: "f1_0", result_id: 2 }]), f.env)).status, 200);
+    assert.equal((await acknowledgePublications(f.request([{ frame_id: "h70_f1_0", result_id: 2 }]), f.env)).status, 200);
     assert.equal(f.queue().length, 0);
     await f.verdict("accepted");
     assert.equal(f.queue().length, 0);

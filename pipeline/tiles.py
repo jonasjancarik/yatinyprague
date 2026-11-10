@@ -7,8 +7,8 @@ most detailed level belongs to frame (i0 + x, j0 + y), where i0/j0 are the small
 the coordinator knows. Edge tiles at smaller levels are cut to the map's size (not padded), which
 is what OpenSeadragon expects.
 
-Tiles are kept in <cache>/tiles/<level>/<x>_<y>.webp (paintings in <cache>/paintings) and uploaded
-to the coordinator. Adding frames
+Each view (h70, h160, ...) has its own pyramid. Tiles are kept in <cache>/tiles/<view>/<level>/<x>_<y>.webp
+(paintings, shared by all views, in <cache>/paintings) and uploaded to the coordinator. Adding frames
 outside the current grid shifts i0/j0, so after that rebuild everything with `admin.py tiles`.
 """
 from __future__ import annotations
@@ -23,10 +23,10 @@ from PIL import Image
 from camera import Camera
 
 class MapTiles:
-    def __init__(self, frames: list[dict], fetch, upload, cache: Path):
-        """frames: /api/frames rows; fetch(path) -> bytes; upload(level, x, y, webp bytes);
+    def __init__(self, frames: list[dict], fetch, upload, cache: Path, view: str):
+        """frames: one view's /api/frames rows; fetch(path) -> bytes; upload(level, x, y, webp bytes);
         cache: a folder for this coordinator's paintings and tiles."""
-        self.paintings, self.local = cache / "paintings", cache / "tiles"
+        self.paintings, self.local = cache / "paintings", cache / "tiles" / view
         cam = Camera.load()
         self.F, self.T = cam.frame_px, cam.step_px
         self.margin = (self.F - self.T) // 2
