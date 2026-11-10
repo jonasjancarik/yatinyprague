@@ -11,6 +11,8 @@
 #   "requests",
 #   "huggingface_hub",
 #   "rich>=13",
+#   "numpy",
+#   "shapely",
 # ]
 # ///
 """Yet Another Tiny Prague painting client: paints map frames for the shared Prague map.
@@ -28,6 +30,12 @@ the same name on several computers, pass the same --token everywhere. --rename "
 changes your name later; your frames and place on the leaderboard stay yours.
 Once, it also offers occasional email updates (press Enter to skip, or pass
 --newsletter you@example.com).
+
+With Blender installed (blender.org), it also makes the 3D renders that frames are painted from,
+whenever there's nothing to paint: --render only does nothing else (no painting model needed, so
+any computer can help), --render never skips them. For renders it downloads parts of the city's 3D
+model, about 1 GB each, to /tmp/yatinyprague (--cache-dir), keeps at most --cache-gb of them, and
+offers to delete them when it stops; --clean deletes them right away.
 --server, --token can also come from PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN.
 """
 from __future__ import annotations
@@ -339,6 +347,341 @@ def export_prompt_embeds(out: str) -> None:
     print(f"wrote {out} {tuple(pe.shape)}")
 
 
+# ------------------------------------------------------------------ 3D renders
+# Every frame is painted from a 3D render of the city, made with Blender from the city's 3D model
+# (IPR Praha's mesh sheets). Clients with Blender make those renders too, exactly like the
+# project's pipeline/render_batch.py, when there's nothing to paint (or always, with --render only).
+
+BLENDER_MIN = (4, 2)
+TEXTURE_PX = 2048  # pipeline/prepare_sheet.py: textures shrunk to this keep Blender's memory use low
+BLENDER_PAGE = "https://www.blender.org/download/"
+
+
+def default_cache_dir() -> Path:
+    import tempfile
+    return Path("/tmp/yatinyprague") if os.name == "posix" else Path(tempfile.gettempdir()) / "yatinyprague"
+
+
+def folder_bytes(path: Path) -> int:
+    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.exists() else 0
+
+
+def gb(n_bytes: float) -> str:
+    return f"{n_bytes / 2**30:.1f} GB"
+
+
+def find_blender(given: str | None) -> tuple[str, str] | None:
+    """Blender's path and version, or None when it isn't installed (or too old)."""
+    import glob
+    import shutil
+    import subprocess
+    candidates = [given] if given else [
+        os.environ.get("BLENDER"), shutil.which("blender"), "/Applications/Blender.app/Contents/MacOS/Blender",
+        *sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender*\blender.exe"), reverse=True)]
+    for c in candidates:
+        if not c or not Path(c).exists():
+            continue
+        try:
+            out = subprocess.run([c, "--version"], capture_output=True, text=True, timeout=120).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        words = out.splitlines()[0].split() if out else []
+        if len(words) >= 2 and words[0] == "Blender":
+            version = words[1]
+            try:
+                if tuple(int(x) for x in version.split(".")[:2]) >= BLENDER_MIN:
+                    return c, version
+            except ValueError:
+                pass
+            if given:
+                sys.exit(f"--blender {given} is Blender {version}; rendering needs {'.'.join(map(str, BLENDER_MIN))} or newer")
+    if given:
+        sys.exit(f"--blender {given} doesn't look like Blender")
+    return None
+
+
+class Renderer:
+    """Render jobs: download the 3D model sheets a group of frames needs, render them with Blender, upload."""
+
+    def __init__(self, srv: Server, views: dict | None, blender: tuple[str, str], cache_dir: Path, cache_gb: float):
+        self.srv, self.views = srv, views
+        self.blender, self.blender_version = blender
+        self.dir, self.cap = cache_dir, cache_gb * 2**30
+        self.sheets_dir, self.downloads = cache_dir / "sheets", cache_dir / "downloads"
+        self.script: Path | None = None
+        self.job: str | None = None
+        self.progress = None
+
+    def ready(self) -> str | None:
+        """Why this server can't hand out render jobs to this client, or None if it can."""
+        need = ("frame_px", "render_px", "z_range", "anchor", "views")
+        if not self.views or any(k not in self.views for k in need):
+            return "this server doesn't hand out render jobs yet"
+        return None
+
+    # ---------------------------------------------------------------- the cache
+    def prepared(self) -> list[str]:
+        if not self.sheets_dir.exists():
+            return []
+        return sorted(p.name for p in self.sheets_dir.iterdir() if (p / "tiles.json").exists())
+
+    def make_room(self, keep: set[str], need: float) -> None:
+        """Delete the least recently used sheets (not needed now) until `need` more bytes fit under the limit."""
+        used = folder_bytes(self.dir)
+        old = sorted((p for p in self.sheets_dir.glob("*") if p.name not in keep and (p / "tiles.json").exists()),
+                     key=lambda p: (p / "tiles.json").stat().st_mtime) if self.sheets_dir.exists() else []
+        import shutil
+        while old and used + need > self.cap:
+            p = old.pop(0)
+            size = folder_bytes(p)
+            shutil.rmtree(p, ignore_errors=True)
+            used -= size
+        if used + need > self.cap:
+            log(f"[yellow]![/] This job needs about {gb(need)} more; that goes over --cache-gb by {gb(used + need - self.cap)}")
+
+    def clean(self) -> int:
+        import shutil
+        n = folder_bytes(self.dir)
+        shutil.rmtree(self.dir, ignore_errors=True)
+        return n
+
+    # ---------------------------------------------------------------- sheets
+    def zip_ok(self, path: Path, sheet: dict) -> bool:
+        import zipfile
+        mb = path.stat().st_size / 2**20
+        if abs(mb - sheet["size_mb"]) > max(5, 0.02 * sheet["size_mb"]):
+            return False
+        try:
+            with zipfile.ZipFile(path) as z:
+                z.namelist()
+            return True
+        except zipfile.BadZipFile:
+            return False
+
+    def fetch(self, session: requests.Session, url: str, part: Path, task, label: str) -> None:
+        """Download to `part`, resuming what an earlier run left there."""
+        have = part.stat().st_size if part.exists() else 0
+        r = session.get(url, stream=True, timeout=60, headers={"range": f"bytes={have}-"} if have else {})
+        if r.status_code == 416:  # nothing left to download
+            return
+        if r.status_code not in (200, 206):
+            raise RuntimeError(f"answered {r.status_code}")
+        if r.status_code == 200:
+            have = 0
+        total = have + int(r.headers.get("content-length") or 0)
+        self.progress.update(task, total=total or None, completed=have)
+        of = f" of {total / 2**20:,.0f}" if total else ""
+        with open(part, "ab" if have else "wb") as f:
+            for chunk in r.iter_content(1 << 20):
+                f.write(chunk)
+                have += len(chunk)
+                self.progress.update(task, completed=have, stage=f"{have / 2**20:,.0f}{of} MB {label}")
+
+    def download(self, sheet: dict, task) -> Path:
+        self.downloads.mkdir(parents=True, exist_ok=True)
+        out = self.downloads / sheet["file"]
+        part = out.with_suffix(".zip.part")
+        sources = []
+        if sheet.get("mirror_url"):
+            sources.append(("from the project's mirror", self.srv.url + sheet["mirror_url"], self.srv.s))
+        # IPR gets a session of its own, so the painting key never goes to another server
+        sources.append(("from IPR Praha", sheet["ipr_url"], requests.Session()))
+        for label, url, session in sources:
+            for attempt in range(3):
+                self.progress.update(task, stage=label)
+                try:
+                    self.fetch(session, url, part, task, label)
+                except (requests.RequestException, RuntimeError) as e:
+                    if attempt == 2:
+                        log(f"[yellow]![/] Couldn't download sheet {sheet['name']} {label} ({e})")
+                    time.sleep(10 * (attempt + 1))
+                    continue
+                part.rename(out)
+                if self.zip_ok(out, sheet):
+                    return out
+                out.unlink()  # incomplete or wrong: start this source again from scratch
+        raise RuntimeError(f"couldn't download sheet {sheet['name']}")
+
+    def unpack(self, zip_path: Path, name: str, task) -> None:
+        """Like pipeline/prepare_sheet.py: shrink the textures and note each tile's ground outline."""
+        import re
+        import shutil
+        import zipfile
+        import numpy as np
+        from PIL import Image
+        Image.MAX_IMAGE_PIXELS = None
+        tmp = self.sheets_dir / f"{name}.part"
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        tiles = {}
+        with zipfile.ZipFile(zip_path) as z:
+            infos = [i for i in z.infolist() if Path(i.filename).name]
+            self.progress.update(task, total=len(infos), completed=0, stage="unpacking")
+            for info in infos:
+                fn = Path(info.filename).name
+                data = z.read(info)
+                if fn.endswith(".jpg"):
+                    im = Image.open(io.BytesIO(data))
+                    im.thumbnail((TEXTURE_PX, TEXTURE_PX), Image.LANCZOS)
+                    im.save(tmp / fn, quality=90)
+                else:
+                    (tmp / fn).write_bytes(data)
+                    if fn.endswith(".obj"):
+                        xyz = np.array(re.findall(rb"^v (\S+) (\S+) (\S+)", data, flags=re.M), dtype=float)
+                        tiles[fn] = dict(min=xyz.min(0).tolist(), max=xyz.max(0).tolist())
+                self.progress.advance(task)
+        (tmp / "tiles.json").write_text(json.dumps(tiles, indent=1))
+        final = self.sheets_dir / name
+        shutil.rmtree(final, ignore_errors=True)
+        tmp.rename(final)
+        zip_path.unlink()
+
+    # ---------------------------------------------------------------- cameras
+    def camera(self, view: str) -> dict:
+        c = self.views
+        heading = next(v["heading_deg"] for v in c["views"] if v["id"] == view)
+        return dict(heading=heading, elevation=c["elevation_deg"], anchor=c["anchor"],
+                    frame_m=c["frame_px"] / c["px_per_m"], step_m=c["step_px"] / c["px_per_m"],
+                    render_px=c["render_px"], frame_px=c["frame_px"], z_range=c["z_range"])
+
+    @staticmethod
+    def footprint(cam: dict, i: int, j: int) -> list[tuple[float, float]]:
+        """Ground points that can appear in frame (i, j) at any height in z_range (pipeline/camera.py)."""
+        h, e = math.radians(cam["heading"]), math.radians(cam["elevation"])
+        cu, cv, half = i * cam["step_m"], -j * cam["step_m"], cam["frame_m"] / 2
+        ax, ay, az = cam["anchor"]
+        pts = []
+        for z in cam["z_range"]:
+            for u, v in ((cu - half, cv - half), (cu + half, cv - half), (cu + half, cv + half), (cu - half, cv + half)):
+                s = (v - math.cos(e) * (z - az)) / math.sin(e)
+                pts.append((ax + u * math.cos(h) + s * math.sin(h), ay - u * math.sin(h) + s * math.cos(h)))
+        return pts
+
+    def tiles_for(self, points, sheet_names) -> list[str]:
+        from shapely.geometry import MultiPoint, box
+        area = MultiPoint(points).convex_hull
+        objs = []
+        for name in sheet_names:
+            d = self.sheets_dir / name
+            for fn, t in json.loads((d / "tiles.json").read_text()).items():
+                if box(t["min"][0], t["min"][1], t["max"][0], t["max"][1]).intersects(area):
+                    objs.append(str(d / fn))
+        return objs
+
+    # ---------------------------------------------------------------- jobs
+    def claim(self) -> dict | None:
+        r = self.srv.request("POST", "/api/render/claim", json={"have": self.prepared(), "blender": self.blender_version})
+        if r.status_code == 204 or r.status_code == 404:
+            return None
+        if r.status_code != 200:
+            log(f"[yellow]![/] The server didn't hand out a render job: {r.json().get('error', r.status_code)}")
+            return None
+        return r.json()
+
+    def release(self) -> None:
+        if self.job:
+            try:
+                self.srv.request("POST", f"/api/render/{self.job}/done", tries=1)
+            except SystemExit:
+                pass
+            self.job = None
+
+    def run(self, job: dict, progress, describe, on_done) -> None:
+        """Make every render in `job`; on_done(frame, seconds, check) after each upload."""
+        import subprocess
+        import tempfile
+        from collections import defaultdict
+        from PIL import Image
+        self.job, self.progress = job["job_id"], progress
+        stop = threading.Event()
+
+        def keep_claim():
+            while not stop.wait(600):
+                self.srv.request("POST", f"/api/render/{job['job_id']}/heartbeat", tries=2)
+
+        threading.Thread(target=keep_claim, daemon=True).start()
+        try:
+            sheets = job["sheets"]
+            have = set(self.prepared())
+            missing = [s for s in sheets if s["name"] not in have]
+            biggest = max((s["size_mb"] for s in missing), default=0) * 2**20
+            self.make_room({s["name"] for s in sheets}, sum(s["size_mb"] * 0.75 * 2**20 for s in missing) + biggest)
+            for k, s in enumerate(missing, 1):
+                what = f"3D model sheet {s['name']}" + (f" ({k} of {len(missing)})" if len(missing) > 1 else "")
+                task = progress.add_task(f"Downloading {what}", total=None, stage="")
+                try:
+                    z = self.download(s, task)
+                    progress.update(task, description=f"Unpacking {what}")
+                    self.unpack(z, s["name"], task)
+                finally:
+                    progress.remove_task(task)
+                log(f"[green]✓[/] Downloaded {what}" if CONSOLE.is_terminal else f"downloaded sheet {s['name']}")
+            for s in sheets:  # recently used: kept longest when the cache is full
+                os.utime(self.sheets_dir / s["name"] / "tiles.json")
+            if self.script is None:
+                r = self.srv.request("GET", "/api/asset/blender_render.py")
+                r.raise_for_status()
+                self.script = self.dir / "blender_render.py"
+                self.dir.mkdir(parents=True, exist_ok=True)
+                self.script.write_bytes(r.content)
+
+            by_view = defaultdict(list)
+            for f in job["frames"]:
+                by_view[f["view"]].append(f)
+            names = [s["name"] for s in sheets]
+            for view, frames in by_view.items():
+                self.render_view(view, frames, names, progress, describe, on_done, subprocess, tempfile, Image)
+        finally:
+            stop.set()
+            self.release()
+
+    def render_view(self, view, frames, sheet_names, progress, describe, on_done, subprocess, tempfile, Image) -> None:
+        cam = self.camera(view)
+        points = [p for f in frames for p in self.footprint(cam, f["i"], f["j"])]
+        objs = self.tiles_for(points, sheet_names)
+        kind = {f["id"]: f["kind"] for f in frames}
+        looking = describe(frames[0]["id"]).rsplit("looking ", 1)[-1]
+        task = progress.add_task(f"Rendering {len(frames)} {'frame' if len(frames) == 1 else 'frames'} looking {looking}",
+                                 total=len(frames) + 1, stage=f"loading {len(objs)} pieces of the 3D model")
+        with tempfile.TemporaryDirectory() as tmp:
+            spec = dict(objs=objs, offset=cam["anchor"][:2], anchor_z=cam["anchor"][2], heading_deg=cam["heading"],
+                        elevation_deg=cam["elevation"], frame_m=cam["frame_m"], render_px=cam["render_px"], out_dir=tmp,
+                        frames=[dict(id=f["id"], u=f["i"] * cam["step_m"], v=-f["j"] * cam["step_m"]) for f in frames])
+            (Path(tmp) / "job.json").write_text(json.dumps(spec))
+            proc = subprocess.Popen([self.blender, "-b", "-P", str(self.script), "--", str(Path(tmp) / "job.json")],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+            tail, t = [], time.time()
+            try:
+                for line in proc.stdout:
+                    tail = (tail + [line.rstrip()])[-30:]
+                    if line.startswith("imported"):
+                        progress.update(task, advance=1, stage="rendering")
+                    elif line.startswith("rendered "):
+                        fid = line.split()[1]
+                        secs, t = time.time() - t, time.time()
+                        if self.upload(fid, Path(tmp) / f"{fid}.png", cam["frame_px"], secs, Image, describe):
+                            on_done(fid, secs, kind.get(fid) == "check")
+                        progress.update(task, advance=1)
+                proc.wait()
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait()
+                progress.remove_task(task)
+            if proc.returncode != 0:
+                raise RuntimeError("Blender stopped with an error:\n" + "\n".join(tail[-12:]))
+
+    def upload(self, fid: str, png: Path, frame_px: int, secs: float, Image, describe) -> bool:
+        im = Image.open(png).convert("RGB").resize((frame_px, frame_px), Image.LANCZOS)
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=92)
+        r = self.srv.request("PUT", f"/api/render/{self.job}/{fid}", data=buf.getvalue(), headers={
+            "content-type": "image/jpeg", "x-blender": self.blender_version, "x-seconds": f"{secs:.1f}"})
+        if r.status_code != 200:
+            log(f"[yellow]![/] The render of {describe(fid)} wasn't accepted: {r.json().get('error', r.status_code)}")
+        return r.status_code == 200
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Paint frames for the Yet Another Tiny Prague map.")
     ap.add_argument("--server", default=os.environ.get("PIXEL_PRAHA_URL") or DEFAULT_SERVER)
@@ -352,11 +695,29 @@ def main() -> None:
     ap.add_argument("--forget-key", action="store_true", help="sign up again instead of using the saved key")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = keep going)")
     ap.add_argument("--exit-when-done", action="store_true", help="stop when there is no work left instead of waiting")
+    ap.add_argument("--render", choices=["auto", "only", "never"], default="auto",
+                    help="make 3D renders with Blender: when there's nothing to paint (auto), instead of painting "
+                         "(only; no painting model or strong GPU needed), or never")
+    ap.add_argument("--blender", metavar="PATH", help="Blender to render with (found automatically if installed)")
+    ap.add_argument("--cache-dir", type=Path, default=default_cache_dir(),
+                    help="where downloaded 3D model data goes (default %(default)s)")
+    ap.add_argument("--cache-gb", type=float, default=20, help="most space the 3D model data may take (default %(default)s)")
+    ap.add_argument("--clean", action="store_true", help="delete the downloaded 3D model data and stop")
     ap.add_argument("--export-prompt-embeds", metavar="FILE", help=argparse.SUPPRESS)
     a = ap.parse_args()
 
     if a.export_prompt_embeds:
         return export_prompt_embeds(a.export_prompt_embeds)
+    if a.clean:
+        import shutil
+        n = folder_bytes(a.cache_dir)
+        shutil.rmtree(a.cache_dir, ignore_errors=True)
+        log(f"Deleted {gb(n)} of 3D model data from {a.cache_dir}." if n else f"Nothing to delete in {a.cache_dir}.")
+        return
+    blender = None if a.render == "never" else find_blender(a.blender)
+    if a.render == "only" and not blender:
+        sys.exit(f"--render only needs Blender {'.'.join(map(str, BLENDER_MIN))} or newer: install it from {BLENDER_PAGE} "
+                 "or pass --blender PATH")
     if not a.server:
         ap.error("--server is required (or download the client from the map's website, which fills it in)")
     server = a.server.rstrip("/")
@@ -374,6 +735,23 @@ def main() -> None:
     offer_newsletter(srv, server, a.newsletter)
     watch_ctrl_c()  # after the questions above, which need Ctrl+C to work as usual
 
+    places = Places(srv)
+    renderer = Renderer(srv, places.info, blender, a.cache_dir, a.cache_gb) if blender else None
+    if renderer and (why := renderer.ready()):
+        if a.render == "only":
+            sys.exit(f"Can't render: {why}.")
+        renderer = None
+    if a.render == "only":
+        session = Session(srv, server, me.json(), "this computer", places, renderer, blender_missing=False)
+        session.header()
+        try:
+            session.run(None, None, a.max_frames, a.exit_when_done, None, None)
+        except KeyboardInterrupt:
+            session.stopped()
+        else:
+            session.summary(final=True)
+        return session.offer_cleanup()
+
     from diffusers.utils import logging as dlog
     dlog.set_verbosity_error()
     dlog.disable_progress_bar()
@@ -382,7 +760,7 @@ def main() -> None:
     from safetensors.torch import load_file
 
     device, device_name = pick_device()
-    session = Session(srv, server, me.json(), device_name)
+    session = Session(srv, server, me.json(), device_name, places, renderer, blender_missing=a.render == "auto" and not blender)
     session.header()
     CACHE.mkdir(parents=True, exist_ok=True)
     emb_path = CACHE / EMBEDS
@@ -400,17 +778,20 @@ def main() -> None:
         session.run(pipe, prompt_embeds, a.max_frames, a.exit_when_done, torch, Image)
     except KeyboardInterrupt:
         session.stopped()
-        return
-    session.summary(final=True)
+    else:
+        session.summary(final=True)
+    session.offer_cleanup()
 
 
 class Session:
     """The painting loop and everything it tells the volunteer."""
 
-    def __init__(self, srv: Server, server: str, me: dict, device_name: str):
+    def __init__(self, srv: Server, server: str, me: dict, device_name: str, places: Places,
+                 renderer: Renderer | None = None, blender_missing: bool = False):
         self.srv, self.server, self.me, self.device = srv, server, me, device_name
-        self.places = Places(srv)
+        self.places, self.renderer, self.blender_missing = places, renderer, blender_missing
         self.done, self.seconds, self.started = 0, 0.0, time.time()
+        self.rendered, self.render_seconds = 0, 0.0
         self.progress = None
         self.busy = False
 
@@ -425,56 +806,81 @@ class Session:
 
     def you(self) -> str:
         m = self.me
+        renders = f"{num(m['rendered'])} {'3D render' if m['rendered'] == 1 else '3D renders'}" if m.get("rendered") else ""
         if not m.get("accepted"):
-            return "no frames on the map yet"
+            return renders + " made" if renders else "no frames on the map yet"
         rank = f", {ordinal(m['rank'])} of {num(m['painters'])} painters" if m.get("rank") else ""
-        return f"{num(m['accepted'])} frames on the map{rank}"
+        return f"{num(m['accepted'])} frames on the map{rank}" + (f", {renders}" if renders else "")
 
     def check_verdicts(self) -> None:
-        """Tell the volunteer when the reviewer has checked their earlier paintings."""
+        """Tell the volunteer when the reviewer has checked their earlier paintings and renders."""
         r = self.srv.request("GET", "/api/me", tries=2)
         if r.status_code != 200:
             return
-        new = r.json()
-        passed = new.get("accepted", 0) - self.me.get("accepted", 0)
-        failed = new.get("rejected", 0) - self.me.get("rejected", 0)
+        old, new = self.me, r.json()
         self.me = new
-        if passed > 0:
-            log(f"[green]✓[/] {'Your painting' if passed == 1 else f'{passed} of your paintings'} passed the check "
-                f"and {'is' if passed == 1 else 'are'} on the map now")
-        if failed > 0:
-            log(f"[yellow]![/] {'A painting' if failed == 1 else f'{failed} paintings'} didn't pass the automatic check "
+        change = lambda k: new.get(k, 0) - old.get(k, 0)  # noqa: E731
+        if (n := change("accepted")) > 0:
+            log(f"[green]✓[/] {'Your painting' if n == 1 else f'{n} of your paintings'} passed the check "
+                f"and {'is' if n == 1 else 'are'} on the map now")
+        if (n := change("rejected")) > 0:
+            log(f"[yellow]![/] {'A painting' if n == 1 else f'{n} paintings'} didn't pass the automatic check "
                 "and will be painted again. If this keeps happening, please update the client.")
+        if (n := change("rendered")) > 0:
+            log(f"[green]✓[/] {'Your 3D render' if n == 1 else f'{n} of your 3D renders'} passed the check "
+                f"and {'is' if n == 1 else 'are'} ready to paint")
+        if (n := change("render_rejected")) > 0:
+            log(f"[yellow]![/] {'A 3D render' if n == 1 else f'{n} 3D renders'} didn't match the neighbouring frames "
+                "and will be made again. If this keeps happening, please update Blender and the client.")
 
     # ---------------------------------------------------------------- output
+    def render_note(self) -> str | None:
+        if self.renderer:
+            r = self.renderer
+            when = "Making 3D renders" if self.device == "this computer" else "Also making 3D renders when there's nothing to paint"
+            return (f"{when} with Blender {r.blender_version}. The 3D model data goes to {r.dir} "
+                    f"(at most {r.cap / 2**30:.0f} GB; --cache-dir to change)")
+        if self.blender_missing:
+            return f"Install Blender ({BLENDER_PAGE}) to also help make the 3D renders that frames are painted from"
+        return None
+
     def header(self) -> None:
         city = self.city()
+        note = self.render_note()
+        doing = "Rendering" if self.device == "this computer" else "Painting"
         if not CONSOLE.is_terminal:
-            log(f"painting as {self.me['name']} on {self.device}" + (f"; the city so far: {city}" if city else ""))
+            log(f"{doing.lower()} as {self.me['name']} on {self.device}" + (f"; the city so far: {city}" if city else ""))
+            if note:
+                log(note)
             return
-        lines = [f"Painting as [bold]{self.me['name']}[/] on {self.device}",
+        lines = [f"{doing} as [bold]{self.me['name']}[/] on {self.device}",
                  f"You: {self.you()}"]
         if self.me.get("random_name"):
             lines.append('[dim]Want your own name? Start with [/]--rename "Your name"[dim] once; your frames stay yours.[/]')
         if city:
             lines.append(f"The city so far: {city}")
+        if note:
+            lines.append(f"[dim]{note}[/]")
         lines.append(f"[dim]See the map at {self.server}/map · stop any time with Ctrl+C[/]")
         CONSOLE.print(Panel("\n".join(lines), title="[bold]Yet Another Tiny Prague[/]", title_align="left",
                             border_style="dim", expand=False, padding=(0, 2)))
 
     def summary(self, final: bool = False) -> None:
-        if not self.done:
+        if not self.done and not self.rendered:
             return
-        each = self.seconds / self.done
         city = self.city()
+        what = []
+        if self.done:
+            what.append(f"{num(self.done)} {'frame' if self.done == 1 else 'frames'} painted, about {self.seconds / self.done:.0f} s each")
+        if self.rendered:
+            what.append(f"{num(self.rendered)} 3D {'render' if self.rendered == 1 else 'renders'} made, "
+                        f"about {self.render_seconds / self.rendered:.0f} s each")
         if not CONSOLE.is_terminal:
-            log(f"this session: {self.done} {'frame' if self.done == 1 else 'frames'}, {each:.0f} s each; "
-                f"you: {self.you()}" + (f"; city: {city}" if city else ""))
+            log(f"this session: {'; '.join(what)}; you: {self.you()}" + (f"; city: {city}" if city else ""))
             return
-        title = "This session" if final else f"After {self.done} frames"
-        lines = [f"[bold]{num(self.done)}[/] {'frame' if self.done == 1 else 'frames'} in "
-                 f"{duration(time.time() - self.started)}, about {each:.0f} s each",
-                 f"You: {self.you()}"]
+        took = duration(time.time() - self.started)
+        title = f"This session · {took}" if final else f"After {num(self.done + self.rendered)} frames · {took}"
+        lines = what + [f"You: {self.you()}"]
         if city:
             lines.append(f"The city: {city}")
         CONSOLE.print(Panel("\n".join(lines), title=title, title_align="left", border_style="dim",
@@ -483,41 +889,88 @@ class Session:
     def stopped(self) -> None:
         if self.progress:
             self.progress.stop()
-        if self.busy:
+        if self.renderer and self.renderer.job:
+            self.renderer.release()
+            log("Stopped. The frames you were rendering go back to the pool.")
+        elif self.busy:
             log("Stopped. The frame you were painting goes back to the pool after a while.")
         else:
             log("Stopped.")
         self.summary(final=True)
-        if self.done:
-            log("Thank you for painting!" + ("" if not CONSOLE.is_terminal else " The same command starts again later."))
+        if self.done or self.rendered:
+            log("Thank you for helping!" + ("" if not CONSOLE.is_terminal else " The same command starts again later."))
+
+    def offer_cleanup(self) -> None:
+        """When the client stops: offer to delete the 3D model data (in a terminal), or say where it is."""
+        r = self.renderer
+        size = folder_bytes(r.dir) if r else 0
+        if not size:
+            return
+        if not sys.stdin.isatty():
+            log(f"The 3D model data stays in {r.dir} ({gb(size)}) for next time; --clean deletes it.")
+            return
+        if ask(f"Delete the downloaded 3D model data ({gb(size)} in {r.dir})? Keeping it saves downloading "
+               "it again next time. [y/N] ").lower() in ("y", "yes"):
+            log(f"Deleted {gb(r.clean())}.")
 
     # ---------------------------------------------------------------- the loop
     def run(self, pipe, prompt_embeds, max_frames: int, exit_when_done: bool, torch, Image) -> None:
+        """Paint (unless pipe is None: render only); make renders when there's nothing to paint."""
         tty = CONSOLE.is_terminal
         self.progress = Progress(SpinnerColumn(style="cyan"), TextColumn("{task.description}"),
                                  BarColumn(bar_width=24), TextColumn("{task.fields[stage]}", style="dim"),
                                  TimeElapsedColumn(), console=CONSOLE, transient=True, disable=not tty)
         with self.progress:
-            while not max_frames or self.done < max_frames:
-                r = self.srv.request("POST", "/api/claim", json={"pipeline": PIPELINE})
-                if r.status_code == 204:
-                    if exit_when_done:
-                        log("No frames are left to paint. Thank you!")
-                        return
-                    self.wait()
+            while not max_frames or self.done + self.rendered < max_frames:
+                if pipe is not None:
+                    r = self.srv.request("POST", "/api/claim", json={"pipeline": PIPELINE})
+                    if r.status_code == 200:
+                        self.paint(r.json(), pipe, prompt_embeds, torch, Image)
+                        if self.done % SUMMARY_EVERY == 0:
+                            self.summary()
+                        continue
+                    if r.status_code != 204:
+                        sys.exit(f"The server refused: {r.json().get('error', r.status_code)}")
+                if self.renderer and self.render_job():
                     continue
-                if r.status_code != 200:
-                    sys.exit(f"The server refused: {r.json().get('error', r.status_code)}")
-                self.paint(r.json(), pipe, prompt_embeds, torch, Image)
-                if self.done % SUMMARY_EVERY == 0:
-                    self.summary()
+                if exit_when_done:
+                    log("Nothing is left to do right now. Thank you!")
+                    return
+                self.wait()
+
+    def render_job(self) -> bool:
+        """Claim and make one render job; False when there was none."""
+        job = self.renderer.claim()
+        if not job:
+            return False
+        before = self.rendered
+
+        def done(fid: str, secs: float, check: bool) -> None:
+            self.rendered += 1
+            self.render_seconds += secs
+            where = self.places.describe(fid)
+            what = "Re-rendered as a check" if check else "Rendered"
+            log(f"[green]✓[/] {what} {where}  [dim]{secs:.0f} s · #{self.rendered}[/]" if CONSOLE.is_terminal
+                else f"{what.lower()} {fid} ({where}) in {secs:.0f} s ({self.rendered} so far)")
+            if self.rendered % SUMMARY_EVERY == 0:
+                self.summary()
+
+        try:
+            self.renderer.run(job, self.progress, self.places.describe, done)
+        except (RuntimeError, OSError, requests.RequestException) as e:
+            log(f"[yellow]![/] The render job stopped: {e}")
+            time.sleep(30)
+        if self.rendered > before:
+            self.check_verdicts()
+        return True
 
     def wait(self) -> None:
+        what = "Nothing to render right now" if self.device == "this computer" else "No frames are waiting right now"
         if not CONSOLE.is_terminal:
-            log("no frames waiting right now, checking again in a minute")
+            log(f"{what.lower()}, checking again in a minute")
             time.sleep(60)
             return
-        task = self.progress.add_task("No frames are waiting right now", total=None, stage="checking again in a minute")
+        task = self.progress.add_task(what, total=None, stage="checking again in a minute")
         for left in range(60, 0, -1):
             self.progress.update(task, stage=f"checking again in {left} s")
             time.sleep(1)
