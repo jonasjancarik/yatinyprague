@@ -429,7 +429,7 @@ export default {
     return err(404, "Not found");
   },
 
-  // wrangler.jsonc triggers: at night, mirror the next 3D model sheet; once a day, forget
+  // wrangler.jsonc triggers: every 10 minutes, mirror the next 3D model sheet; once a day, forget
   // unconfirmed sign-ups and old rate-limit records
   async scheduled(event: ScheduledController, env: Env): Promise<void> {
     if (event.cron !== CLEANUP_CRON) {

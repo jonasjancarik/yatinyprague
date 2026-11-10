@@ -163,9 +163,9 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    Volunteers' clients can do this step instead (see "Making 3D renders" above); for that the
    coordinator needs the frames' sheets (step 5 registers them), the render script
    (`uv run pipeline/admin.py asset pipeline/blender_render.py`) and, ideally, the sheet mirror.
-   At night (UTC) the Worker copies one sheet ZIP from IPR into R2 every 10 minutes, nearest the
-   centre first and at most `MIRROR_AHEAD` (40) sheets ahead, and deletes sheets whose frames all
-   have renders. `uv run pipeline/admin.py mirror` shows how far it is; `--next` copies one more
+   Every 10 minutes, day and night, the Worker copies one sheet ZIP from IPR into R2, nearest the
+   centre first, so the whole city is mirrored in about four days at a steady pace for IPR. It
+   deletes sheets whose frames all have renders. `uv run pipeline/admin.py mirror` shows how far it is; `--next` copies one more
    sheet straight away.
 
    To grow the map without filling the disk, `grow.py` repeats steps 2 and 3: it renders what's

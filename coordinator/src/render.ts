@@ -1,4 +1,4 @@
-// Distributed rendering (docs/distributed-rendering.md): the nightly sheet mirror, render jobs
+// Distributed rendering (docs/distributed-rendering.md): the sheet mirror, render jobs
 // for volunteers' clients, and the reviewer's side of checking their renders.
 
 export interface RenderEnv {

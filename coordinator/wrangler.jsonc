@@ -21,8 +21,9 @@
   // confirmation emails for updates (Cloudflare Email Sending; the sender's domain must be onboarded)
   "send_email": [{ "name": "EMAIL" }],
   // 17 3: daily clean-up of unconfirmed sign-ups and rate-limit records (CLEANUP_CRON in src/index.ts).
-  // The other: every 10 minutes at night (UTC), copy the next 3D model sheet from IPR to R2.
-  "triggers": { "crons": ["17 3 * * *", "*/10 22,23,0,1,2,3,4 * * *"] },
+  // The other: every 10 minutes, day and night, copy the next 3D model sheet from IPR to R2, so the
+  // whole city is mirrored steadily (in about four days) before many volunteers download it at once.
+  "triggers": { "crons": ["17 3 * * *", "*/10 * * * *"] },
   // copying a ~1 GB sheet mostly waits on the network, but allow up to 5 minutes of CPU per run
   // in case streaming it costs more than expected (only CPU time actually used is billed)
   "limits": { "cpu_ms": 300000 },
@@ -39,9 +40,10 @@
     "SEED": "0",
     // render jobs (docs/distributed-rendering.md): seconds a client has between heartbeats, the share of
     // jobs that also re-render someone else's frame as a check, and how many sheets the R2 mirror keeps
+    // (600: all 525 of them, about 566 GB)
     "RENDER_LEASE_SECONDS": "3600",
     "RENDER_CHECK_RATE": "0.1",
-    "MIRROR_AHEAD": "40",
+    "MIRROR_AHEAD": "600",
     // Email updates stay off (form hidden, client doesn't ask) until these and the
     // TURNSTILE_SECRET secret are all set. j11k.eu is onboarded in Cloudflare Email Sending.
     "NEWSLETTER_FROM": "yatinyprague@j11k.eu",
