@@ -116,6 +116,23 @@ The first start downloads about 7.5 GB of model weights. After that, each frame 
 
 On Windows, install a CUDA build of PyTorch first; the default one from PyPI is CPU-only there.
 
+### Making 3D renders
+
+Every frame is painted from a 3D render of the city, and volunteers can make those too. With
+[Blender](https://www.blender.org/download/) 4.2 or newer installed, the client makes renders
+whenever there's nothing to paint. `--render only` makes nothing but renders: it never loads the
+painting model, so a computer without a strong GPU can help this way. `--render never` turns it
+off, and `--blender PATH` points at a Blender the client doesn't find by itself.
+
+A render job is a group of frames that need the same parts of the city's 3D model ("sheets",
+about 1 GB each). The client downloads those from the project's mirror, or straight from IPR
+Praha when a sheet isn't mirrored yet, unpacks them and renders the frames in Blender exactly the
+way `pipeline/render_batch.py` does. The downloads go to `/tmp/yatinyprague` (`--cache-dir` for
+somewhere else). The client keeps at most `--cache-gb` of them (default 20), deleting the least
+recently used, and reuses what it has for the next job. When it stops, it offers to delete them;
+`--clean` deletes them right away. The reviewer checks every render before anyone paints from it;
+see [docs/distributed-rendering.md](docs/distributed-rendering.md).
+
 ## Running the project (organiser)
 
 Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
@@ -143,6 +160,14 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    ```bash
    uv run pipeline/render_batch.py
    ```
+   Volunteers' clients can do this step instead (see "Making 3D renders" above); for that the
+   coordinator needs the frames' sheets (step 5 registers them), the render script
+   (`uv run pipeline/admin.py asset pipeline/blender_render.py`) and, ideally, the sheet mirror.
+   At night (UTC) the Worker copies one sheet ZIP from IPR into R2 every 10 minutes, nearest the
+   centre first and at most `MIRROR_AHEAD` (40) sheets ahead, and deletes sheets whose frames all
+   have renders. `uv run pipeline/admin.py mirror` shows how far it is; `--next` copies one more
+   sheet straight away.
+
    To grow the map without filling the disk, `grow.py` repeats steps 2 and 3: it renders what's
    ready, uploads it with `--upload`, deletes prepared sheets that no unrendered frame needs, and
    downloads the next few, keeping prepared sheets under `--disk-gb` (default 60). Each sheet is
@@ -232,6 +257,23 @@ uv run pipeline/admin.py thumbs && uv run pipeline/admin.py tiles
 Then update the reviewer. Paintings keep their storage keys; old inputs, thumbnails and tiles stay
 in R2 under the old names but are no longer used.
 
+## Distributed rendering: updating an existing database
+
+Databases from before render jobs need four new columns, then the new tables:
+
+```bash
+cd coordinator
+npx wrangler d1 execute pixel-praha --remote --file render-migration.sql   # once
+npx wrangler d1 execute pixel-praha --remote --file schema.sql
+npm run deploy
+cd ..
+uv run pipeline/admin.py frames      # registers each frame's sheets, the sheet list, and the cameras clients render with
+uv run pipeline/admin.py asset pipeline/blender_render.py
+uv run pipeline/admin.py asset client/paint_client.py
+```
+
+Then update the reviewer, which now also checks renders.
+
 ## Reviewer recovery
 
 Accepted paintings are queued in D1 for publication in the same transaction as their review verdict.
@@ -282,8 +324,11 @@ uv run python -m unittest discover -s tests
 ## Known gaps
 
 - **Mesh downloads are large**: 525 sheets (566 GB) for the whole city, at about 5 MB/s from
-  IPR, though only about 800 MB per sheet stays on disk after preparing it. This, not painting,
-  is what limits how fast the map can grow.
+  IPR, though only about 800 MB per sheet stays on disk after preparing it. Volunteers' render jobs
+  and the R2 mirror spread this out, so no machine has to download the whole city.
+- **Renders were only measured on one Mac.** Neighbouring renders made there agree to within
+  0.015 where they overlap, and the check allows 0.05. Other GPUs and Blender versions may differ
+  a little more; if honest renders fail, raise `RENDER_MAX_DIFF` in `checks.py`.
 - **Frames near very tall things** (Žižkov TV tower, Petřín hill) need extra neighbouring sheets.
   The planner allows for heights up to 480 m, which is why most frames list 2–4 sheets.
 - **The painting is not bit-identical across machines.** Macs and NVIDIA cards give slightly
