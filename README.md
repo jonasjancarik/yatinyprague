@@ -95,6 +95,15 @@ prompt for setting it up with Claude Code, Codex or a similar assistant. To pain
 name on several computers, get a key on the website, or copy the one printed at sign-up, and pass
 `--token <key>` everywhere.
 
+In a terminal the client shows a short header (your name, your computer, how far the city is),
+then a live line for the frame it's painting: where it is in words ("0.4 km south of Old Town
+Square, looking west"), the painting steps and the time so far. Each finished frame gets a line
+with a link to it on the map, and when the reviewer has checked earlier paintings the client says
+whether they passed. Every 10 frames, and when you stop, it sums up the session, your total and
+place on the leaderboard, and the city's progress. Ctrl+C is answered at once: it stops after the
+current painting step (a step already running on the GPU can't be cut short), and a second Ctrl+C
+quits right away. With its output going to a file instead, it writes one plain line per event.
+
 The first start downloads about 7.5 GB of model weights. After that, each frame takes about
 1.5–3 minutes on an M5 MacBook, and less on a recent NVIDIA card. Stop it any time with Ctrl+C.
 

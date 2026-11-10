@@ -10,6 +10,7 @@
 #   "pillow",
 #   "requests",
 #   "huggingface_hub",
+#   "rich>=13",
 # ]
 # ///
 """Paint the angle-test renders exactly like a volunteer's client would (same model,
