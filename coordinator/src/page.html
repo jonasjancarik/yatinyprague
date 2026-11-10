@@ -237,7 +237,7 @@ const TEXT = {
       h250: "The top of the map faces west-southwest. From Old Town in the middle, Malá Strana and Prague Castle lie towards the top, Žižkov towards the bottom, Pankrác to the left and Holešovice to the right.",
       h340: "The top of the map faces north-northwest. From Old Town in the middle, Holešovice lies towards the top, Pankrác towards the bottom, Malá Strana and Prague Castle to the left and Žižkov to the right.",
     },
-    status: { waiting_input: "not rendered yet", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" },
+    status: { waiting_input: "not rendered yet", rendered: "3D render being checked", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" },
     by: (name) => " by " + name,
     topTitle: "Top painters", thName: "Name", thFrames: "Frames", thLast: "Last painted",
     latestTitle: "Latest frames",
@@ -301,7 +301,7 @@ const TEXT = {
       h250: "Horní okraj mapy míří na západojihozápad. Od Starého Města uprostřed leží Malá Strana a Pražský hrad směrem nahoru, Žižkov dolů, Pankrác vlevo a Holešovice vpravo.",
       h340: "Horní okraj mapy míří na severoseverozápad. Od Starého Města uprostřed leží Holešovice směrem nahoru, Pankrác dolů, Malá Strana s Pražským hradem vlevo a Žižkov vpravo.",
     },
-    status: { waiting_input: "zatím bez 3D podkladu", pending: "připraveno k malování", claimed: "právě se maluje", submitted: "čeká na kontrolu", accepted: "namalováno" },
+    status: { waiting_input: "zatím bez 3D podkladu", rendered: "3D podklad se kontroluje", pending: "připraveno k malování", claimed: "právě se maluje", submitted: "čeká na kontrolu", accepted: "namalováno" },
     by: (name) => ", malíř: " + name,
     topTitle: "Nejpilnější malíři", thName: "Jméno", thFrames: "Políčka", thLast: "Naposledy",
     latestTitle: "Nejnovější políčka",
@@ -465,7 +465,7 @@ $("views").addEventListener("click", (ev) => {
   showViews();
   tryRefresh();
 });
-const colour = { waiting_input: "--s-wait", pending: "--s-pending", claimed: "--s-claimed", submitted: "--s-submitted", accepted: "--s-accepted" };
+const colour = { waiting_input: "--s-wait", rendered: "--s-wait", pending: "--s-pending", claimed: "--s-claimed", submitted: "--s-submitted", accepted: "--s-accepted" };
 
 function layout() {
   if (!frames.length) return;

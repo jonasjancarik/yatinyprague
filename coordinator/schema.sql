@@ -1,6 +1,8 @@
--- Frames move: waiting_input -> pending -> claimed -> submitted -> accepted
+-- Frames move: waiting_input -> [rendered ->] pending -> claimed -> submitted -> accepted
 -- (a rejected result sends the frame back to pending; an expired claim is
--- treated as pending again by the claim query)
+-- treated as pending again by the claim query). 'rendered': a volunteer's 3D render
+-- waits for the reviewer; renders uploaded by the organiser go straight to pending.
+-- render_job/render_until: the render job working on the frame, until when.
 -- view: the camera direction the frame belongs to (h70, h160, h250, h340); ids are
 -- "<view>_f<i>_<j>". A database from before views needs views-migration.sql first.
 CREATE TABLE IF NOT EXISTS frames (
@@ -13,7 +15,9 @@ CREATE TABLE IF NOT EXISTS frames (
   lease_id TEXT,
   lease_until INTEGER,
   accepted_result INTEGER,
-  updated INTEGER
+  updated INTEGER,
+  render_job TEXT,
+  render_until INTEGER
 );
 CREATE INDEX IF NOT EXISTS frames_status ON frames(status, priority, j, i);
 CREATE INDEX IF NOT EXISTS frames_view ON frames(view, status);
@@ -25,7 +29,9 @@ CREATE TABLE IF NOT EXISTS volunteers (
   created INTEGER NOT NULL,
   blocked INTEGER NOT NULL DEFAULT 0,
   accepted INTEGER NOT NULL DEFAULT 0,
-  rejected INTEGER NOT NULL DEFAULT 0
+  rejected INTEGER NOT NULL DEFAULT 0,
+  rendered INTEGER NOT NULL DEFAULT 0,
+  render_rejected INTEGER NOT NULL DEFAULT 0
 );
 
 -- kind: 'paint' (a frame nobody has finished) or 'check' (repaint of an
@@ -57,6 +63,61 @@ CREATE TABLE IF NOT EXISTS results (
   scores TEXT
 );
 CREATE INDEX IF NOT EXISTS results_verdict ON results(verdict);
+
+-- IPR mesh sheets, in download order (rank: centre first). mirrored: 0 not yet,
+-- 1 the raw ZIP is in R2 at sheets/<file>, 2 removed again because every frame using it
+-- has a render. mirroring_since: a copy in progress (stale after 30 minutes).
+CREATE TABLE IF NOT EXISTS sheets (
+  name TEXT PRIMARY KEY,
+  file TEXT NOT NULL,
+  size_mb REAL NOT NULL,
+  url TEXT NOT NULL,
+  rank INTEGER NOT NULL,
+  mirrored INTEGER NOT NULL DEFAULT 0,
+  mirroring_since INTEGER,
+  tries INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  updated INTEGER
+);
+CREATE INDEX IF NOT EXISTS sheets_mirror ON sheets(mirrored, rank);
+
+-- which sheets each frame's render needs
+CREATE TABLE IF NOT EXISTS frame_sheets (
+  frame_id TEXT NOT NULL,
+  sheet TEXT NOT NULL,
+  PRIMARY KEY (frame_id, sheet)
+);
+CREATE INDEX IF NOT EXISTS frame_sheets_sheet ON frame_sheets(sheet);
+
+-- a group of frames handed to one volunteer to render; frames: JSON [{id, kind}]
+CREATE TABLE IF NOT EXISTS render_jobs (
+  id TEXT PRIMARY KEY,
+  volunteer_id INTEGER NOT NULL,
+  frames TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+);
+
+-- volunteers' renders. kind: 'render' (a frame without an input) or 'check' (a re-render of
+-- a frame someone else rendered). verdict: NULL (waiting), 'accepted' / 'rejected', or for
+-- checks 'match' / 'mismatch'
+CREATE TABLE IF NOT EXISTS renders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  frame_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  volunteer_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  r2_key TEXT NOT NULL,
+  blender TEXT,
+  seconds REAL,
+  created INTEGER NOT NULL,
+  verdict TEXT,
+  scores TEXT,
+  UNIQUE (job_id, frame_id)
+);
+CREATE INDEX IF NOT EXISTS renders_verdict ON renders(verdict);
+CREATE INDEX IF NOT EXISTS renders_frame ON renders(frame_id);
 
 -- names are unique regardless of case ("Jonas" and "jonas" are the same painter)
 CREATE UNIQUE INDEX IF NOT EXISTS volunteers_name ON volunteers(name COLLATE NOCASE);

@@ -7,11 +7,15 @@ import { adminVerdict, pendingPublications, acknowledgePublications } from "./re
 import { cleanName, isRandomName, lang, MESSAGES, randomName, type Lang } from "./names";
 import { renameVolunteer } from "./rename";
 import {
+  adminRenderVerdict, adminSheets, claimRenderJob, mirrorStep, pendingRenders, renderDone, renderHeartbeat,
+  serveRender, serveSheet, uploadRender, type RenderEnv,
+} from "./render";
+import {
   newsletterCleanup, newsletterConfig, newsletterConfirm, newsletterPage, newsletterSignup, newsletterUnsubscribe,
   privacyPage, type NewsEnv,
 } from "./newsletter";
 
-export interface Env extends NewsEnv {
+export interface Env extends NewsEnv, RenderEnv {
   DB: D1Database;
   BUCKET: R2Bucket;
   ADMIN_TOKEN: string;
@@ -26,6 +30,7 @@ export interface Env extends NewsEnv {
 type Volunteer = { id: number; name: string; blocked: number };
 
 const MAX_RESULT_BYTES = 6 * 1024 * 1024;
+const CLEANUP_CRON = "17 3 * * *"; // the other trigger mirrors sheets
 const REGISTRATIONS_PER_HOUR = 5;
 const now = () => Math.floor(Date.now() / 1000);
 const json = (data: unknown, status = 200) =>
@@ -142,12 +147,16 @@ async function submit(req: Request, env: Env, v: Volunteer, leaseId: string): Pr
 const VIEW_RE = /^h\d+$/;
 
 async function adminFrames(req: Request, env: Env): Promise<Response> {
-  const frames = (await req.json()) as { id: string; view: string; i: number; j: number; priority?: number }[];
+  const frames = (await req.json()) as { id: string; view: string; i: number; j: number; priority?: number; sheets?: string[] }[];
   const bad = frames.find((f) => !VIEW_RE.test(f.view) || f.id !== `${f.view}_f${f.i}_${f.j}`);
   if (bad) return err(400, `Frame ids must be <view>_f<i>_<j>, got ${JSON.stringify(bad)}`);
   const stmts = frames.map((f) =>
     env.DB.prepare("INSERT INTO frames (id, view, i, j, priority, updated) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET priority = excluded.priority")
       .bind(f.id, f.view, f.i, f.j, f.priority ?? 0, now()));
+  // the sheets each frame's render needs, for render jobs and the mirror
+  for (const f of frames)
+    for (const sheet of f.sheets ?? [])
+      stmts.push(env.DB.prepare("INSERT INTO frame_sheets (frame_id, sheet) VALUES (?, ?) ON CONFLICT DO NOTHING").bind(f.id, sheet));
   for (let k = 0; k < stmts.length; k += 100) await env.DB.batch(stmts.slice(k, k + 100));
   return json({ frames: frames.length });
 }
@@ -199,7 +208,8 @@ async function register(req: Request, env: Env): Promise<Response> {
 async function overview(env: Env): Promise<Response> {
   const t = now();
   const [counts, lastHour, last3h, active, compute, painters, recent, perView] = await env.DB.batch([
-    env.DB.prepare("SELECT COUNT(*) AS total, SUM(status = 'accepted') AS accepted FROM frames"),
+    env.DB.prepare(`SELECT COUNT(*) AS total, SUM(status = 'accepted') AS accepted,
+                    SUM(status NOT IN ('waiting_input', 'rendered')) AS with_input FROM frames`),
     env.DB.prepare("SELECT COUNT(*) AS n FROM results WHERE kind = 'paint' AND verdict = 'accepted' AND created > ?").bind(t - 3600),
     env.DB.prepare("SELECT COUNT(*) AS n FROM results WHERE kind = 'paint' AND verdict = 'accepted' AND created > ?").bind(t - 3 * 3600),
     env.DB.prepare("SELECT COUNT(DISTINCT volunteer_id) AS n FROM leases WHERE (done = 0 AND expires > ?1) OR created > ?2").bind(t, t - 900),
@@ -212,12 +222,13 @@ async function overview(env: Env): Promise<Response> {
        WHERE r.kind = 'paint' AND r.verdict = 'accepted' ORDER BY r.id DESC LIMIT 12`),
     env.DB.prepare("SELECT view, COUNT(*) AS total, COALESCE(SUM(status = 'accepted'), 0) AS accepted FROM frames GROUP BY view"),
   ]);
-  const c = counts.results[0] as { total: number; accepted: number | null };
+  const c = counts.results[0] as { total: number; accepted: number | null; with_input: number | null };
   const accepted = c.accepted ?? 0;
   const rate = (last3h.results[0] as { n: number }).n / 3;
   return json({
     total: c.total,
     accepted,
+    with_input: c.with_input ?? 0,
     last_hour: (lastHour.results[0] as { n: number }).n,
     active_painters: (active.results[0] as { n: number }).n,
     eta_hours: rate > 0 ? (c.total - accepted) / rate : null,
@@ -231,16 +242,17 @@ async function overview(env: Env): Promise<Response> {
 /** A painter's own numbers, for the client's summaries: checked frames, place on the leaderboard. */
 async function me(env: Env, v: Volunteer): Promise<Response> {
   const [mine, waiting, ahead, painters] = await env.DB.batch([
-    env.DB.prepare("SELECT accepted, rejected FROM volunteers WHERE id = ?").bind(v.id),
+    env.DB.prepare("SELECT accepted, rejected, rendered, render_rejected FROM volunteers WHERE id = ?").bind(v.id),
     env.DB.prepare("SELECT COUNT(*) AS n FROM results WHERE volunteer_id = ? AND verdict IS NULL").bind(v.id),
     env.DB.prepare(
       `SELECT COUNT(*) AS n FROM volunteers WHERE blocked = 0 AND accepted > (SELECT accepted FROM volunteers WHERE id = ?)`).bind(v.id),
     env.DB.prepare("SELECT COUNT(*) AS n FROM volunteers WHERE blocked = 0 AND accepted > 0"),
   ]);
-  const m = mine.results[0] as { accepted: number; rejected: number };
+  const m = mine.results[0] as { accepted: number; rejected: number; rendered: number; render_rejected: number };
   const n = (r: D1Result) => (r.results[0] as { n: number }).n;
   return json({
     name: v.name, random_name: isRandomName(v.name), accepted: m.accepted, rejected: m.rejected, waiting: n(waiting),
+    rendered: m.rendered, render_rejected: m.render_rejected,
     rank: m.accepted > 0 ? n(ahead) + 1 : null, painters: n(painters),
   });
 }
@@ -342,6 +354,16 @@ export default {
     if (p.startsWith("/admin/")) {
       if (!isAdmin(req, env)) return err(401, "Admin token required");
       if (m === "POST" && p === "/admin/frames") return adminFrames(req, env);
+      if (m === "POST" && p === "/admin/sheets") return adminSheets(req, env);
+      if (m === "POST" && p === "/admin/mirror-next") return json(await mirrorStep(env));
+      if (m === "GET" && p === "/admin/mirror") {
+        const { results } = await env.DB.prepare(
+          "SELECT mirrored, COUNT(*) AS sheets, ROUND(SUM(size_mb) / 1024, 1) AS gb, MAX(error) AS error FROM sheets GROUP BY mirrored").all();
+        return json(results);
+      }
+      if (m === "GET" && p === "/admin/renders") return pendingRenders(env);
+      if ((mm = p.match(/^\/admin\/render\/(\d+)$/)) && m === "GET") return serveRender(env, +mm[1]);
+      if ((mm = p.match(/^\/admin\/render-verdict\/(\d+)$/)) && m === "POST") return adminRenderVerdict(req, env, +mm[1]);
       if (m === "POST" && p === "/admin/volunteers") {
         const { name } = (await req.json()) as { name?: string };
         return createVolunteer(env, name || "");
@@ -393,6 +415,11 @@ export default {
       if ((mm = p.match(/^\/api\/input\/([\w-]+)$/)) && m === "GET") return serveObject(env, `inputs/${mm[1]}.jpg`);
       if ((mm = p.match(/^\/api\/asset\/([\w.-]+)$/)) && m === "GET") return serveObject(env, `assets/${mm[1]}`);
       if (m === "GET" && p === "/api/me") return me(env, v);
+      if (m === "POST" && p === "/api/render/claim") return claimRenderJob(req, env, v.id);
+      if ((mm = p.match(/^\/api\/render\/([\w-]+)\/heartbeat$/)) && m === "POST") return renderHeartbeat(env, v.id, mm[1]);
+      if ((mm = p.match(/^\/api\/render\/([\w-]+)\/done$/)) && m === "POST") return renderDone(env, v.id, mm[1]);
+      if ((mm = p.match(/^\/api\/render\/([\w-]+)\/(h\d+_f-?\d+_-?\d+)$/)) && m === "PUT") return uploadRender(req, env, v.id, mm[1], mm[2]);
+      if ((mm = p.match(/^\/api\/sheet\/(\d+-\d+)$/)) && m === "GET") return serveSheet(req, env, mm[1]);
       if (m === "POST" && p === "/api/me/name") {
         const body = (await req.json().catch(() => ({}))) as { name?: unknown; lang?: string };
         const r = await renameVolunteer(env.DB, v.id, body.name, lang(body.lang), now());
@@ -402,8 +429,13 @@ export default {
     return err(404, "Not found");
   },
 
-  // nightly (wrangler.jsonc triggers): forget unconfirmed sign-ups and old rate-limit records
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+  // wrangler.jsonc triggers: at night, mirror the next 3D model sheet; once a day, forget
+  // unconfirmed sign-ups and old rate-limit records
+  async scheduled(event: ScheduledController, env: Env): Promise<void> {
+    if (event.cron !== CLEANUP_CRON) {
+      console.log("mirror", JSON.stringify(await mirrorStep(env)));
+      return;
+    }
     await env.DB.prepare("DELETE FROM registrations WHERE created < ?").bind(now() - 86400).run();
     await newsletterCleanup(env);
   },
