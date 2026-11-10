@@ -56,7 +56,7 @@
 <div id="viewer" aria-label="Zoomable map of Prague"></div>
 
 <div class="bar">
-  <div class="panel title"><b>Yet Another Tiny Prague</b><span id="count" data-t="loading">Loading the map…</span> <a id="home" href="/" style="font-size:13px;margin-left:8px" data-t="home">See progress and help paint</a></div>
+  <div class="panel title"><b>Yet Another Tiny Prague</b><span id="count" data-t="loading">Loading the map…</span> <a id="home" href="/" style="font-size:13px;margin-left:8px" data-t="home">See progress and help paint</a> <a id="other" href="/map?edition=gpt" style="font-size:13px;margin-left:8px" hidden></a></div>
   <div class="side">
     <div class="panel controls">
       <button id="zin" aria-label="Zoom in" data-ta="zoomIn">+</button>
@@ -79,6 +79,9 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let info = null, viewer = null, cams = null, view = "h70";
+// ?edition=gpt: the GPT version, painted with OpenAI's image model instead of the volunteers' own GPUs
+const EDITION = new URLSearchParams(location.search).get("edition") === "gpt" ? "gpt" : "flux";
+const ED = EDITION === "gpt" ? "&edition=gpt" : "";
 
 // ---- language: ?lang= wins, then the last choice (shared with the progress page), then the browser
 const LANGS = ["en", "cs"];
@@ -100,6 +103,8 @@ const TEXT = {
     failed: "The map couldn't be loaded. Try reloading the page.",
     facing: { h70: "Looking east", h160: "Looking south", h250: "Looking west", h340: "Looking north" },
     north: "The arrow points north",
+    gptTitle: "Yet Another Tiny Prague map, GPT version", gptName: "Yet Another Tiny Prague · GPT version",
+    toGpt: "See the GPT version", toMain: "See the main map",
   },
   cs: {
     title: "Mapa Yet Another Tiny Prague", loading: "Načítám mapu…", home: "Průběh a jak se zapojit",
@@ -111,19 +116,23 @@ const TEXT = {
     failed: "Mapu se nepodařilo načíst. Zkuste stránku načíst znovu.",
     facing: { h70: "Pohled na východ", h160: "Pohled na jih", h250: "Pohled na západ", h340: "Pohled na sever" },
     north: "Šipka ukazuje na sever",
+    gptTitle: "Mapa Yet Another Tiny Prague, verze GPT", gptName: "Yet Another Tiny Prague · verze GPT",
+    toGpt: "Ukázat verzi GPT", toMain: "Ukázat hlavní mapu",
   },
 };
 const T = TEXT[LANG];
 document.documentElement.lang = LANG;
-document.title = T.title;
+document.title = EDITION === "gpt" ? T.gptTitle : T.title;
 document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
 document.querySelectorAll("[data-ta]").forEach((el) => el.setAttribute("aria-label", T[el.dataset.ta]));
-$("home").href = "/?lang=" + LANG;
+$("home").href = "/?lang=" + LANG + (EDITION === "gpt" ? "#gpt" : "");
+if (EDITION === "gpt") document.querySelector(".title b").textContent = T.gptName;
+$("other").textContent = EDITION === "gpt" ? T.toMain : T.toGpt;
 
 function tileSource(i) {
   return {
     width: i.width, height: i.height, tileSize: i.tile, tileOverlap: 0, minLevel: 0, maxLevel: i.levels,
-    getTileUrl: (level, x, y) => `/api/tile/${i.view}/${level}/${x}/${y}?v=${encodeURIComponent(i.version)}`,
+    getTileUrl: (level, x, y) => `/api/tile/${EDITION === "gpt" ? "gpt/" : ""}${i.view}/${level}/${x}/${y}?v=${encodeURIComponent(i.version)}`,
   };
 }
 const paintings = () => viewer.world.getItemAt(viewer.world.getItemCount() - 1);
@@ -173,7 +182,7 @@ const headingOf = (v) => cams.views.find((x) => x.id === v).heading_deg;
 async function turn(by) {
   const ids = cams.views.map((v) => v.id);
   const next = ids[(ids.indexOf(view) + by + ids.length) % ids.length];
-  const nextInfo = await (await fetch("/api/map?view=" + next)).json();
+  const nextInfo = await (await fetch("/api/map?view=" + next + ED)).json();
   if (nextInfo.error) return;
   const vp = viewer.viewport, img = paintings();
   const c = img.viewportToImageCoordinates(vp.getCenter(true));
@@ -192,11 +201,16 @@ function remember() {
   const q = new URLSearchParams(location.search);
   q.set("view", view); q.delete("f");
   history.replaceState(null, "", "?" + q.toString());
+  otherLink();
+}
+// the link to the other version of the map, looking from the same side
+function otherLink() {
+  $("other").href = "/map?view=" + view + (EDITION === "gpt" ? "" : "&edition=gpt") + "&lang=" + LANG;
 }
 
 // the city's outline: one faint block per frame, drawn under the paintings so you can see what's left
 async function footprint() {
-  const frames = await (await fetch("/api/frames?view=" + view)).json();
+  const frames = await (await fetch("/api/frames?view=" + view + ED)).json();
   const c = document.createElement("canvas");
   c.width = info.cols; c.height = info.rows;
   const g = c.getContext("2d");
@@ -223,8 +237,11 @@ async function load() {
   const want = q.get("f"), m = want && want.match(/^(?:(h\d+)_)?f(-?\d+)_(-?\d+)$/);
   view = (m && m[1]) || q.get("view") || ids[0];
   if (!ids.includes(view)) view = ids[0];
-  info = await (await fetch("/api/map?view=" + view)).json();
+  info = await (await fetch("/api/map?view=" + view + ED)).json();
   describe();
+  otherLink();
+  // shown once the GPT version is open for painting or has something on it
+  fetch("/api/overview?edition=gpt").then((r) => r.json()).then((o) => { $("other").hidden = !(EDITION === "gpt" || o.open || o.accepted); }).catch(() => {});
   $("left").disabled = $("right").disabled = !cams || ids.length < 2;
   viewer = OpenSeadragon({
     element: $("viewer"),
@@ -254,7 +271,7 @@ async function load() {
   // pick up newly painted frames without losing your place
   setInterval(async () => {
     try {
-      const shown = view, next = await (await fetch("/api/map?view=" + shown)).json();
+      const shown = view, next = await (await fetch("/api/map?view=" + shown + ED)).json();
       if (shown !== view || next.version === info.version) return;
       info = next;
       describe();

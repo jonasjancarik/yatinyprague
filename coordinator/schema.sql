@@ -35,7 +35,10 @@ CREATE TABLE IF NOT EXISTS volunteers (
 );
 
 -- kind: 'paint' (a frame nobody has finished) or 'check' (repaint of an
--- accepted frame by someone else, to catch bad or fake results)
+-- accepted frame by someone else, to catch bad or fake results).
+-- edition: which map the painting is for: 'flux' (the volunteers' GPUs, frames.status) or
+-- 'gpt' (OpenAI's image model on volunteers' own API keys, edition_frames). A database
+-- from before editions needs gpt-migration.sql first.
 CREATE TABLE IF NOT EXISTS leases (
   id TEXT PRIMARY KEY,
   frame_id TEXT NOT NULL,
@@ -43,7 +46,8 @@ CREATE TABLE IF NOT EXISTS leases (
   kind TEXT NOT NULL,
   created INTEGER NOT NULL,
   expires INTEGER NOT NULL,
-  done INTEGER NOT NULL DEFAULT 0
+  done INTEGER NOT NULL DEFAULT 0,
+  edition TEXT NOT NULL DEFAULT 'flux'
 );
 
 -- verdict: NULL (waiting for review), 'accepted', 'rejected', or for checks
@@ -60,9 +64,36 @@ CREATE TABLE IF NOT EXISTS results (
   seconds REAL,
   created INTEGER NOT NULL,
   verdict TEXT,
-  scores TEXT
+  scores TEXT,
+  edition TEXT NOT NULL DEFAULT 'flux',
+  cost REAL -- US dollars the painter's API key paid for this painting (gpt edition), as the client reported it
 );
 CREATE INDEX IF NOT EXISTS results_verdict ON results(verdict);
+CREATE INDEX IF NOT EXISTS results_edition ON results(edition, volunteer_id, verdict);
+
+-- The state of each frame in an edition other than 'flux' (whose state is in frames itself):
+-- pending -> claimed -> submitted -> accepted. A frame without a row here is waiting to be painted
+-- in that edition as soon as frames says it has a checked 3D render.
+CREATE TABLE IF NOT EXISTS edition_frames (
+  edition TEXT NOT NULL,
+  frame_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  lease_id TEXT,
+  lease_until INTEGER,
+  accepted_result INTEGER,
+  updated INTEGER,
+  PRIMARY KEY (edition, frame_id)
+);
+CREATE INDEX IF NOT EXISTS edition_frames_status ON edition_frames(edition, status);
+
+-- like map_publications, for editions other than 'flux'
+CREATE TABLE IF NOT EXISTS edition_publications (
+  edition TEXT NOT NULL,
+  frame_id TEXT NOT NULL,
+  result_id INTEGER NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY (edition, frame_id)
+);
 
 -- IPR mesh sheets, in download order (rank: centre first). mirrored: 0 not yet,
 -- 1 the raw ZIP is in R2 at sheets/<file>, 2 removed again because every frame using it

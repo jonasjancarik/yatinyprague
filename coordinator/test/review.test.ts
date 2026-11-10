@@ -92,7 +92,7 @@ test("publication survives verdict retries and only the matching acknowledgement
   try {
     await f.verdict("accepted");
     const pending = await (await pendingPublications(f.env)).json();
-    assert.deepEqual(pending, [{ frame_id: "h70_f1_0", result_id: 1 }]);
+    assert.deepEqual(pending, [{ edition: "flux", frame_id: "h70_f1_0", result_id: 1 }]);
     f.sqlite.exec("UPDATE map_publications SET result_id = 2");
     await acknowledgePublications(f.request(pending), f.env);
     assert.equal(f.queue().length, 1);

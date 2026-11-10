@@ -85,7 +85,9 @@
   .about { margin-top: 16px; }
   .about p { margin: 0 0 10px; max-width: 75ch; }
   .about .credits { margin: 14px 0 0; max-width: none; }
-  .news { margin-top: 16px; }
+  .news, .gpt { margin-top: 16px; }
+  .gpt p { max-width: 75ch; }
+  .gpt [hidden], .gpt[hidden] { display: none; }
   .news p { max-width: 75ch; }
   .news input[type=email] { max-width: 360px; }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
@@ -168,6 +170,22 @@
       <button type="submit" data-t="regButton">Get my key</button>
     </form>
     <div class="msg" id="regmsg"></div>
+  </section>
+
+  <section class="card gpt" id="gpt" hidden>
+    <div class="maphead">
+      <h2 id="gptTitle">The GPT version of the map</h2>
+      <a class="button maplink" id="gptMap" href="/map?edition=gpt">Explore the GPT map</a>
+    </div>
+    <p id="gptIntro"></p>
+    <p class="gptstats"><b id="gptOf"></b> <span id="gptSpent"></span></p>
+    <p class="note" id="gptTop"></p>
+    <div id="gptJoin">
+      <p id="gptHow"></p>
+      <div class="cmd"><code id="gptcmd"></code><button class="ghost" data-copy="gptcmd" data-t="copy">Copy</button></div>
+      <p class="note" id="gptNote"></p>
+    </div>
+    <p class="note" id="gptClosed" hidden></p>
   </section>
 
   <section class="card news" id="news" hidden>
@@ -562,6 +580,51 @@ async function refresh() {
 const tryRefresh = () => refresh().catch(() => {});  // a dropped connection just waits for the next round
 tryRefresh();
 setInterval(tryRefresh, 30000);
+// ---- the GPT version: the same frames painted with OpenAI's image model, on painters' own API keys
+const GPT_TEXT = {
+  en: {
+    title: "The GPT version of the map", open: "Explore the GPT map",
+    intro: "A second map of the same frames, painted with OpenAI's image model instead of an open one. Painters pay for it with their own OpenAI accounts, so the cost is shared between everyone who helps. No graphics card needed.",
+    of: (a, t) => num(a) + " of " + num(t) + " frames painted",
+    spent: (usd, per) => "· painters have paid $" + num(usd, 2) + " so far" + (per ? ", about $" + num(per, 3) + " per frame" : ""),
+    top: (list) => "Top painters: " + list,
+    how: "Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.",
+    note: "A frame costs around 5 to 10 US cents. The painter stops before it spends more than $5 in one run; change that with --budget 20, for example.",
+    closed: "This version isn't open for painting yet.",
+  },
+  cs: {
+    title: "Verze mapy od GPT", open: "Prohlédnout mapu od GPT",
+    intro: "Druhá mapa ze stejných políček, kterou maluje obrazový model od OpenAI místo otevřeného modelu. Malíři ji platí ze svých účtů u OpenAI, takže se náklady dělí mezi všechny, kdo pomáhají. Grafická karta není potřeba.",
+    of: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
+    spent: (usd, per) => "· malíři zatím zaplatili " + num(usd, 2) + " $" + (per ? ", asi " + num(per, 3) + " $ za políčko" : ""),
+    top: (list) => "Nejvíc maluje: " + list,
+    how: "Spusťte tohle v terminálu. Jednou se zeptá na váš API klíč od OpenAI; klíč jde jen do OpenAI, nikdy na tento web.",
+    note: "Políčko stojí zhruba 5 až 10 amerických centů. Malování se zastaví dřív, než za jedno spuštění utratí víc než 5 $; změníte to třeba přes --budget 20.",
+    closed: "Tato verze zatím není otevřená pro malování.",
+  },
+}[LANG];
+$("gptTitle").textContent = GPT_TEXT.title;
+$("gptMap").textContent = GPT_TEXT.open;
+$("gptMap").href = "/map?edition=gpt&lang=" + LANG;
+$("gptIntro").textContent = GPT_TEXT.intro;
+$("gptHow").textContent = GPT_TEXT.how;
+$("gptNote").textContent = GPT_TEXT.note;
+$("gptClosed").textContent = GPT_TEXT.closed;
+$("gptcmd").textContent = "uv run " + origin + "/paint_gpt.py";
+async function refreshGpt() {
+  const o = await fetch("/api/overview?edition=gpt").then((r) => r.json());
+  $("gpt").hidden = !(o.open || o.accepted);
+  if ($("gpt").hidden) return;
+  $("gptOf").textContent = GPT_TEXT.of(o.accepted, o.total);
+  $("gptSpent").textContent = o.attempts ? GPT_TEXT.spent(o.spent_usd, o.usd_per_frame) : "";
+  $("gptTop").textContent = o.painters.length
+    ? GPT_TEXT.top(o.painters.slice(0, 5).map((p) => p.name + " (" + num(p.frames) + ")").join(", ")) : "";
+  $("gptJoin").hidden = !o.open;
+  $("gptClosed").hidden = o.open;
+}
+const tryRefreshGpt = () => refreshGpt().catch(() => {});
+tryRefreshGpt();
+setInterval(tryRefreshGpt, 60000);
 </script>
 </body>
 </html>
