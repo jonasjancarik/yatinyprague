@@ -23,6 +23,9 @@
   // 17 3: daily clean-up of unconfirmed sign-ups and rate-limit records (CLEANUP_CRON in src/index.ts).
   // The other: every 10 minutes at night (UTC), copy the next 3D model sheet from IPR to R2.
   "triggers": { "crons": ["17 3 * * *", "*/10 22,23,0,1,2,3,4 * * *"] },
+  // copying a ~1 GB sheet mostly waits on the network, but allow up to 5 minutes of CPU per run
+  // in case streaming it costs more than expected (only CPU time actually used is billed)
+  "limits": { "cpu_ms": 300000 },
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "pixel-praha" }],
   "vars": {
     // seconds a volunteer has to finish a frame before it goes back in the pool
