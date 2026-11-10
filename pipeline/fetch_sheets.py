@@ -68,9 +68,14 @@ def main() -> None:
     print(f"fetching {len(todo)} sheets, {sum(s['size_mb'] for s in todo) / 1024:.1f} GB", flush=True)
     for k, s in enumerate(todo, 1):
         print(f"[{k}/{len(todo)}] {s['name']} ({s['size_mb']:.0f} MB)", flush=True)
-        z = download(s)
-        prepare_sheet.main(str(z))
-        z.unlink()  # the prepared sheet replaces it
+        fetch(s)
+
+
+def fetch(sheet: dict) -> None:
+    """Download one sheet and prepare it; the prepared sheet replaces the ZIP."""
+    z = download(sheet)
+    prepare_sheet.main(str(z))
+    z.unlink()
 
 
 if __name__ == "__main__":
