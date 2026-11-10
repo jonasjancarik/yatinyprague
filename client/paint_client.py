@@ -37,6 +37,11 @@ any computer can help), --render never skips them. For renders it downloads part
 model, about 1 GB each, to /tmp/yatinyprague (--cache-dir), keeps at most --cache-gb of them, and
 offers to delete them when it stops; --clean deletes them right away.
 --server, --token can also come from PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN.
+
+--edition gpt (what /paint_gpt.py starts with) paints the GPT version of the map instead: each frame
+goes to OpenAI's image model on your own API key (OPENAI_API_KEY, or asked for once and kept in
+~/.config/pixel-praha/openai_key), so no GPU or model download is needed. Your key goes only to
+OpenAI, never to the map's server. It stops before spending more than --budget US dollars per run.
 """
 from __future__ import annotations
 
@@ -71,6 +76,11 @@ PROMPT = ("Repaint this 3D map render as mndfstyle isometric pixel-art map, "
           "keeping every road, building and tree in place")
 EMBEDS = "prompt_embeds.safetensors"
 DEFAULT_SERVER = None  # filled in by the coordinator when it serves this script
+# "gpt" (set by the coordinator for /paint_gpt.py): paint the GPT version of the map with OpenAI's image
+# model on your own API key, instead of the main map on your own GPU
+DEFAULT_EDITION = "flux"
+OPENAI_KEY_FILE = Path.home() / ".config" / "pixel-praha" / "openai_key"
+OPENAI_EDITS = "https://api.openai.com/v1/images/edits"
 KEYS = Path.home() / ".config" / "pixel-praha" / "keys.json"
 CACHE = Path.home() / ".cache" / "pixel-praha"
 FRAME_PX = 1024
@@ -682,6 +692,117 @@ class Renderer:
         return r.status_code == 200
 
 
+class OpenAIError(RuntimeError):
+    """OpenAI didn't paint this frame; the next one may work."""
+
+
+class OpenAIPainter:
+    """Paints frames for the GPT version of the map with OpenAI's image model, on the painter's own key.
+    The model, prompt and options come from the coordinator, so every painter's frames look alike."""
+
+    def __init__(self, key: str, budget: float, srv: Server):
+        self.key, self.budget, self.srv = key, budget, srv
+        self.spent, self.last_cost = 0.0, None
+        self.http = requests.Session()
+        self.http.headers["authorization"] = f"Bearer {key}"
+        self.styles: dict[str, bytes] = {}
+
+    def can_afford_another(self) -> bool:
+        return self.spent + self.next_cost() <= self.budget
+
+    def next_cost(self) -> float:
+        # until the first frame says otherwise, assume a frame costs 10 cents (medium quality is about 7)
+        return self.last_cost or 0.10
+
+    def style(self, url: str | None) -> bytes | None:
+        if url and url not in self.styles:
+            r = self.srv.request("GET", url)
+            r.raise_for_status()
+            self.styles[url] = r.content
+        return self.styles.get(url) if url else None
+
+    @staticmethod
+    def cost(usage: dict | None, prices: dict) -> float:
+        """US dollars for one request, from the token counts OpenAI reports."""
+        if not usage:
+            return 0.0
+        details = usage.get("input_tokens_details") or {}
+        image_in = details.get("image_tokens", usage.get("input_tokens", 0) - details.get("text_tokens", 0))
+        text_in = details.get("text_tokens", 0)
+        return (image_in * prices["image_input"] + text_in * prices["text_input"]
+                + usage.get("output_tokens", 0) * prices["image_output"]) / 1e6
+
+    def paint(self, render_jpeg: bytes, p: dict) -> tuple[bytes, float]:
+        """The painting (image bytes) and what it cost."""
+        files = [("image[]", ("render.jpg", render_jpeg, "image/jpeg"))]
+        if style := self.style(p.get("style_url")):
+            files.append(("image[]", ("style.webp", style, "image/webp")))
+        data = {"model": p["model"], "prompt": p["prompt"], "n": "1", **{k: str(v) for k, v in p["options"].items()}}
+        for attempt in range(5):
+            try:
+                r = self.http.post(OPENAI_EDITS, files=files, data=data, timeout=600)
+            except requests.RequestException as e:
+                log(f"can't reach OpenAI ({e.__class__.__name__}), retrying")
+                time.sleep(15 * 2 ** attempt)
+                continue
+            if r.status_code == 200:
+                body = r.json()
+                import base64
+                cost = self.cost(body.get("usage"), p["prices"])
+                self.spent += cost
+                self.last_cost = cost
+                return base64.b64decode(body["data"][0]["b64_json"]), cost
+            try:
+                e = r.json().get("error") or {}
+            except ValueError:
+                e = {}
+            msg, code = e.get("message") or r.text[:200], e.get("code") or e.get("type") or ""
+            if r.status_code == 401:
+                sys.exit(f"OpenAI didn't accept your API key: {msg}\n"
+                         f"Set OPENAI_API_KEY, or delete {OPENAI_KEY_FILE} to be asked for it again.")
+            if code in ("insufficient_quota", "billing_hard_limit_reached") or r.status_code == 402:
+                sys.exit(f"Your OpenAI account can't pay for more images right now: {msg}")
+            if r.status_code == 403 or code == "model_not_found":
+                sys.exit(f"Your OpenAI account can't use {p['model']} yet: {msg}\n"
+                         "Image models may need your organisation to be verified at platform.openai.com.")
+            if r.status_code == 429 or r.status_code >= 500:
+                wait = float(r.headers.get("retry-after") or 20 * 2 ** attempt)
+                log(f"OpenAI is busy ({r.status_code}), trying again in {wait:.0f} s")
+                time.sleep(wait)
+                continue
+            raise OpenAIError(f"{r.status_code} {msg}")
+        raise OpenAIError("OpenAI didn't answer after several tries")
+
+
+def get_openai_key(a) -> str:
+    """The painter's OpenAI API key: --openai-key, OPENAI_API_KEY, saved from an earlier run, or asked for."""
+    if key := (a.openai_key or os.environ.get("OPENAI_API_KEY", "")).strip():
+        return key
+    try:
+        if key := OPENAI_KEY_FILE.read_text().strip():
+            return key
+    except OSError:
+        pass
+    if not sys.stdin.isatty():
+        sys.exit("Painting the GPT version needs your OpenAI API key: set OPENAI_API_KEY (from "
+                 "platform.openai.com/api-keys). It goes only to OpenAI, never to the map's server.")
+    import getpass
+    print("\nThe GPT version of the map is painted with OpenAI's image model, on your own OpenAI account.\n"
+          "Your key goes only to OpenAI, never to the map's server. Create one at platform.openai.com/api-keys.")
+    try:
+        key = getpass.getpass("OpenAI API key (hidden as you type): ").strip()
+    except EOFError:
+        key = ""
+    if not key:
+        sys.exit("No key given.")
+    if ask(f"Keep it in {OPENAI_KEY_FILE} so you aren't asked again? Only you can read that file. [Y/n] ").lower() in ("", "y", "yes"):
+        OPENAI_KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        OPENAI_KEY_FILE.touch(mode=0o600)
+        OPENAI_KEY_FILE.chmod(0o600)
+        OPENAI_KEY_FILE.write_text(key + "\n")
+    return key
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Paint frames for the Yet Another Tiny Prague map.")
     ap.add_argument("--server", default=os.environ.get("PIXEL_PRAHA_URL") or DEFAULT_SERVER)
@@ -703,6 +824,13 @@ def main() -> None:
                     help="where downloaded 3D model data goes (default %(default)s)")
     ap.add_argument("--cache-gb", type=float, default=20, help="most space the 3D model data may take (default %(default)s)")
     ap.add_argument("--clean", action="store_true", help="delete the downloaded 3D model data and stop")
+    ap.add_argument("--edition", choices=["flux", "gpt"], default=os.environ.get("PIXEL_PRAHA_EDITION") or DEFAULT_EDITION,
+                    help="which map to paint: flux (the main map, on your GPU) or gpt (the GPT version, with OpenAI's "
+                         "image model on your own API key; default %(default)s)")
+    ap.add_argument("--openai-key", help="your OpenAI API key for --edition gpt (better: set OPENAI_API_KEY)")
+    ap.add_argument("--budget", type=float, default=5.0,
+                    help="with --edition gpt: stop before your OpenAI key has paid more than this many US dollars "
+                         "in this run (default %(default)s)")
     ap.add_argument("--export-prompt-embeds", metavar="FILE", help=argparse.SUPPRESS)
     a = ap.parse_args()
 
@@ -741,6 +869,18 @@ def main() -> None:
         if a.render == "only":
             sys.exit(f"Can't render: {why}.")
         renderer = None
+    if a.edition == "gpt" and a.render != "only":
+        painter = OpenAIPainter(get_openai_key(a), a.budget, srv)
+        session = Session(srv, server, me.json(), "OpenAI", places, renderer,
+                          blender_missing=a.render == "auto" and not blender, gpt=painter)
+        session.header()
+        try:
+            session.run(None, None, a.max_frames, a.exit_when_done, None, None)
+        except KeyboardInterrupt:
+            session.stopped()
+        else:
+            session.summary(final=True)
+        return session.offer_cleanup()
     if a.render == "only":
         session = Session(srv, server, me.json(), "this computer", places, renderer, blender_missing=False)
         session.header()
@@ -787,8 +927,10 @@ class Session:
     """The painting loop and everything it tells the volunteer."""
 
     def __init__(self, srv: Server, server: str, me: dict, device_name: str, places: Places,
-                 renderer: Renderer | None = None, blender_missing: bool = False):
+                 renderer: Renderer | None = None, blender_missing: bool = False, gpt: OpenAIPainter | None = None):
         self.srv, self.server, self.me, self.device = srv, server, me, device_name
+        self.gpt = gpt  # painting the GPT version of the map with OpenAI
+        self.map = f"{server}/map?edition=gpt" if gpt else f"{server}/map"
         self.places, self.renderer, self.blender_missing = places, renderer, blender_missing
         self.done, self.seconds, self.started = 0, 0.0, time.time()
         self.rendered, self.render_seconds = 0, 0.0
@@ -798,7 +940,7 @@ class Session:
     # ---------------------------------------------------------------- numbers
     def city(self) -> str | None:
         try:
-            o = self.srv.request("GET", "/api/overview", tries=2).json()
+            o = self.srv.request("GET", "/api/overview" + ("?edition=gpt" if self.gpt else ""), tries=2).json()
             pct = 100 * o["accepted"] / o["total"] if o["total"] else 0
             return f"{num(o['accepted'])} of {num(o['total'])} frames painted ({pct:.2f}%)"
         except (ValueError, KeyError):
@@ -806,6 +948,10 @@ class Session:
 
     def you(self) -> str:
         m = self.me
+        if self.gpt:
+            n = m.get("gpt_accepted", 0)
+            spent = f"; your OpenAI key has paid ${m.get('gpt_usd', 0):.2f} for it in all" if m.get("gpt_usd") else ""
+            return (f"{num(n)} {'frame' if n == 1 else 'frames'} on the GPT map" if n else "no frames on the GPT map yet") + spent
         renders = f"{num(m['rendered'])} {'3D render' if m['rendered'] == 1 else '3D renders'}" if m.get("rendered") else ""
         if not m.get("accepted"):
             return renders + " made" if renders else "no frames on the map yet"
@@ -820,6 +966,14 @@ class Session:
         old, new = self.me, r.json()
         self.me = new
         change = lambda k: new.get(k, 0) - old.get(k, 0)  # noqa: E731
+        if self.gpt:
+            if (n := change("gpt_accepted")) > 0:
+                log(f"[green]✓[/] {'Your painting' if n == 1 else f'{n} of your paintings'} passed the check "
+                    f"and {'is' if n == 1 else 'are'} on the GPT map now")
+            if (n := change("gpt_rejected")) > 0:
+                log(f"[yellow]![/] {'A painting' if n == 1 else f'{n} paintings'} didn't line up with the 3D render "
+                    "closely enough and will be painted again")
+            return
         if (n := change("accepted")) > 0:
             log(f"[green]✓[/] {'Your painting' if n == 1 else f'{n} of your paintings'} passed the check "
                 f"and {'is' if n == 1 else 'are'} on the map now")
@@ -847,9 +1001,11 @@ class Session:
     def header(self) -> None:
         city = self.city()
         note = self.render_note()
-        doing = "Rendering" if self.device == "this computer" else "Painting"
+        doing = "Rendering" if self.device == "this computer" else "Painting the GPT version" if self.gpt else "Painting"
         if not CONSOLE.is_terminal:
             log(f"{doing.lower()} as {self.me['name']} on {self.device}" + (f"; the city so far: {city}" if city else ""))
+            if self.gpt:
+                log(f"spending at most ${self.gpt.budget:.2f} of your OpenAI credit in this run (--budget to change)")
             if note:
                 log(note)
             return
@@ -859,9 +1015,12 @@ class Session:
             lines.append('[dim]Want your own name? Start with [/]--rename "Your name"[dim] once; your frames stay yours.[/]')
         if city:
             lines.append(f"The city so far: {city}")
+        if self.gpt:
+            lines.append(f"Spending at most [bold]${self.gpt.budget:.2f}[/] of your OpenAI credit in this run "
+                         "[dim](--budget to change)[/]")
         if note:
             lines.append(f"[dim]{note}[/]")
-        lines.append(f"[dim]See the map at {self.server}/map · stop any time with Ctrl+C[/]")
+        lines.append(f"[dim]See the map at {self.map} · stop any time with Ctrl+C[/]")
         CONSOLE.print(Panel("\n".join(lines), title="[bold]Yet Another Tiny Prague[/]", title_align="left",
                             border_style="dim", expand=False, padding=(0, 2)))
 
@@ -871,7 +1030,8 @@ class Session:
         city = self.city()
         what = []
         if self.done:
-            what.append(f"{num(self.done)} {'frame' if self.done == 1 else 'frames'} painted, about {self.seconds / self.done:.0f} s each")
+            what.append(f"{num(self.done)} {'frame' if self.done == 1 else 'frames'} painted, about {self.seconds / self.done:.0f} s each"
+                        + (f", ${self.gpt.spent:.2f} of OpenAI credit" if self.gpt else ""))
         if self.rendered:
             what.append(f"{num(self.rendered)} 3D {'render' if self.rendered == 1 else 'renders'} made, "
                         f"about {self.render_seconds / self.rendered:.0f} s each")
@@ -922,10 +1082,21 @@ class Session:
                                  TimeElapsedColumn(), console=CONSOLE, transient=True, disable=not tty)
         with self.progress:
             while not max_frames or self.done + self.rendered < max_frames:
-                if pipe is not None:
-                    r = self.srv.request("POST", "/api/claim", json={"pipeline": PIPELINE})
+                if self.gpt and not self.gpt.can_afford_another():
+                    if not self.gpt.spent:
+                        log(f"Your budget of ${self.gpt.budget:.2f} is less than a frame is likely to cost "
+                            f"(about ${self.gpt.next_cost():.2f}). Start again with a higher --budget.")
+                    else:
+                        log(f"Stopping: another frame would take this run over your budget of ${self.gpt.budget:.2f} "
+                            f"(${self.gpt.spent:.2f} spent). Start again with a higher --budget to paint more.")
+                    return
+                if pipe is not None or self.gpt:
+                    r = self.srv.request("POST", "/api/claim", json={"edition": "gpt"} if self.gpt else {"pipeline": PIPELINE})
                     if r.status_code == 200:
-                        self.paint(r.json(), pipe, prompt_embeds, torch, Image)
+                        if self.gpt:
+                            self.paint_gpt(r.json())
+                        else:
+                            self.paint(r.json(), pipe, prompt_embeds, torch, Image)
                         if self.done % SUMMARY_EVERY == 0:
                             self.summary()
                         continue
@@ -963,6 +1134,66 @@ class Session:
         if self.rendered > before:
             self.check_verdicts()
         return True
+
+    def paint_gpt(self, job: dict) -> None:
+        """Paint one frame of the GPT version with OpenAI and upload it."""
+        from PIL import Image
+        srv, p = self.srv, job["params"]
+        if p.get("api") != "images/edits":
+            sys.exit("The server paints the GPT version in a way this client doesn't know. Please download the latest client.")
+        where = self.places.describe(job["frame_id"])
+        task = self.progress.add_task(f"Painting · {where}", total=None, stage="fetching the 3D render")
+        self.busy = True
+        stop = threading.Event()
+
+        def keep_claim():
+            while not stop.wait(240):
+                srv.request("POST", f"/api/heartbeat/{job['lease_id']}", tries=2)
+
+        threading.Thread(target=keep_claim, daemon=True).start()
+        t = time.time()
+        try:
+            render = Image.open(io.BytesIO(srv.request("GET", job["input_url"]).content)).convert("RGB")
+            render = render.resize((FRAME_PX, FRAME_PX), Image.LANCZOS)
+            buf = io.BytesIO()
+            render.save(buf, "JPEG", quality=95)
+            self.progress.update(task, stage=f"OpenAI is painting it ({p['model']})")
+            data, cost = self.gpt.paint(buf.getvalue(), p)
+        except OpenAIError as e:
+            stop.set()
+            self.progress.remove_task(task)
+            self.busy = False
+            log(f"[yellow]![/] OpenAI didn't paint {where}: {e}. The frame goes back to the pool after a while.")
+            time.sleep(10)
+            return
+        finally:
+            stop.set()
+        secs = time.time() - t
+
+        self.progress.update(task, stage="uploading")
+        out = Image.open(io.BytesIO(data)).convert("RGB")
+        if out.size != (FRAME_PX, FRAME_PX):
+            out = out.resize((FRAME_PX, FRAME_PX), Image.LANCZOS)
+        buf = io.BytesIO()
+        out.save(buf, "WEBP", quality=90, method=6)
+        up = srv.request("PUT", f"/api/result/{job['lease_id']}", data=buf.getvalue(), headers={
+            "content-type": "image/webp", "x-pipeline": f"{p['model']} {json.dumps(p['options'], sort_keys=True)}",
+            "x-device": f"OpenAI {p['model']}", "x-seconds": f"{secs:.1f}", "x-cost": f"{cost:.5f}"})
+        self.progress.remove_task(task)
+        self.busy = False
+        if up.status_code != 200:
+            log(f"[yellow]![/] The upload of {where} wasn't accepted: {up.json().get('error', up.status_code)}")
+            return
+        self.done += 1
+        self.seconds += secs
+        if CONSOLE.is_terminal:
+            link = f"{self.map}&f={job['frame_id']}"
+            log(f"[green]✓[/] Painted {where}  [dim]{secs:.0f} s · ${cost:.3f} · ${self.gpt.spent:.2f} of "
+                f"${self.gpt.budget:.2f} · #{self.done} · [link={link}]see it on the map[/link][/]")
+        else:
+            log(f"painted {job['frame_id']} ({where}) in {secs:.0f} s for ${cost:.3f} "
+                f"(${self.gpt.spent:.2f} this run, {self.done} frames)")
+        self.check_verdicts()
 
     def wait(self) -> None:
         what = "Nothing to render right now" if self.device == "this computer" else "No frames are waiting right now"
