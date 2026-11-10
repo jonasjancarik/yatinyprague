@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-os.environ["PIXEL_PRAHA_ADMIN_TOKEN"] = "test-only"
+os.environ["YATINYPRAGUE_ADMIN_TOKEN"] = "test-only"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline"))
 import admin
 

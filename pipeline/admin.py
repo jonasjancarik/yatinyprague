@@ -18,8 +18,8 @@ uv run pipeline/admin.py gpt-test FRAME... [--out DIR]      paint frames with Op
 Everything works on the main map unless --edition gpt names the GPT version (painted with OpenAI's
 image model on painters' own API keys).
 
-Server and admin token come from PIXEL_PRAHA_URL (default http://localhost:8787)
-and PIXEL_PRAHA_ADMIN_TOKEN (default: ADMIN_TOKEN in coordinator/.dev.vars).
+Server and admin token come from YATINYPRAGUE_URL (default http://localhost:8787)
+and YATINYPRAGUE_ADMIN_TOKEN (default: ADMIN_TOKEN in coordinator/.dev.vars).
 """
 from __future__ import annotations
 
@@ -40,18 +40,18 @@ from camera import ROOT, parse_frame_id, views  # noqa: E402
 from checks import judge, judge_match, judge_render, same_render  # noqa: E402
 from tiles import MapTiles  # noqa: E402
 
-URL = os.environ.get("PIXEL_PRAHA_URL", "http://localhost:8787").rstrip("/")
+URL = os.environ.get("YATINYPRAGUE_URL", "http://localhost:8787").rstrip("/")
 # local records and caches are kept per coordinator, so the local test server and the live one don't mix
 SERVER = re.sub(r"[^A-Za-z0-9.-]+", "_", URL.split("://", 1)[-1])
 
 
 def admin_token() -> str:
-    if t := os.environ.get("PIXEL_PRAHA_ADMIN_TOKEN"):
+    if t := os.environ.get("YATINYPRAGUE_ADMIN_TOKEN"):
         return t
     for line in (ROOT / "coordinator/.dev.vars").read_text().splitlines():
         if line.startswith("ADMIN_TOKEN="):
             return line.split("=", 1)[1].strip()
-    sys.exit("No admin token: set PIXEL_PRAHA_ADMIN_TOKEN")
+    sys.exit("No admin token: set YATINYPRAGUE_ADMIN_TOKEN")
 
 
 S = requests.Session()

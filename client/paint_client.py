@@ -25,7 +25,7 @@ it with Ctrl+C. The first start downloads about 7.5 GB of model weights. In a te
 shows a live status line and a summary every 10 frames; piped into a log, it writes plain lines.
 
 The first run signs you up under --name (or a random name) and keeps your key in
-~/.config/pixel-praha/keys.json, so later runs need no options. To paint under
+~/.config/yatinyprague/keys.json, so later runs need no options. To paint under
 the same name on several computers, pass the same --token everywhere. --rename "New name"
 changes your name later; your frames and place on the leaderboard stay yours.
 Once, it also offers occasional email updates (press Enter to skip, or pass
@@ -33,17 +33,17 @@ Once, it also offers occasional email updates (press Enter to skip, or pass
 
 With Blender, it also makes the 3D renders that frames are painted from, whenever there's nothing to
 paint. Without Blender 4.2 or newer installed, it downloads the project's own copy from blender.org
-(about 400 MB, checked against its published checksum, kept in ~/.cache/pixel-praha/blender), asking
+(about 400 MB, checked against its published checksum, kept in ~/.cache/yatinyprague/blender), asking
 first in a terminal; "no" is remembered, and --blender download changes your mind later.
 --render only does nothing but renders (no painting model needed, so any computer can help);
 --render never skips them. For renders it downloads parts of the city's 3D
 model, about 1 GB each, to /tmp/yatinyprague (--cache-dir), keeps at most --cache-gb of them, and
 offers to delete them when it stops; --clean deletes them right away.
---server, --token can also come from PIXEL_PRAHA_URL and PIXEL_PRAHA_TOKEN.
+--server, --token can also come from YATINYPRAGUE_URL and YATINYPRAGUE_TOKEN.
 
 --edition gpt (what /paint_gpt.py starts with) paints the GPT version of the map instead: each frame
 goes to OpenAI's image model on your own API key (OPENAI_API_KEY, or asked for once and kept in
-~/.config/pixel-praha/openai_key), so no GPU or model download is needed. Your key goes only to
+~/.config/yatinyprague/openai_key), so no GPU or model download is needed. Your key goes only to
 OpenAI, never to the map's server. It stops before spending more than --budget US dollars per run.
 """
 from __future__ import annotations
@@ -82,10 +82,10 @@ DEFAULT_SERVER = None  # filled in by the coordinator when it serves this script
 # "gpt" (set by the coordinator for /paint_gpt.py): paint the GPT version of the map with OpenAI's image
 # model on your own API key, instead of the main map on your own GPU
 DEFAULT_EDITION = "flux"
-OPENAI_KEY_FILE = Path.home() / ".config" / "pixel-praha" / "openai_key"
+OPENAI_KEY_FILE = Path.home() / ".config" / "yatinyprague" / "openai_key"
 OPENAI_EDITS = "https://api.openai.com/v1/images/edits"
-KEYS = Path.home() / ".config" / "pixel-praha" / "keys.json"
-CACHE = Path.home() / ".cache" / "pixel-praha"
+KEYS = Path.home() / ".config" / "yatinyprague" / "keys.json"
+CACHE = Path.home() / ".cache" / "yatinyprague"
 FRAME_PX = 1024
 
 
@@ -920,10 +920,10 @@ def get_openai_key(a) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Paint frames for the Yet Another Tiny Prague map.")
-    ap.add_argument("--server", default=os.environ.get("PIXEL_PRAHA_URL") or DEFAULT_SERVER)
+    ap.add_argument("--server", default=os.environ.get("YATINYPRAGUE_URL") or DEFAULT_SERVER)
     ap.add_argument("--name", help="the name shown on the map's leaderboard (first run only; asked for if left out, "
                          "or a random one when not run from a terminal)")
-    ap.add_argument("--token", default=os.environ.get("PIXEL_PRAHA_TOKEN"), help="an existing key, e.g. from the website")
+    ap.add_argument("--token", default=os.environ.get("YATINYPRAGUE_TOKEN"), help="an existing key, e.g. from the website")
     ap.add_argument("--newsletter", metavar="EMAIL", help="also sign up for occasional email updates about the map "
                          "(you'll get an email to confirm first)")
     ap.add_argument("--rename", metavar="NAME", help="change the name you paint under; your frames and place on "
@@ -940,7 +940,7 @@ def main() -> None:
                     help="where downloaded 3D model data goes (default %(default)s)")
     ap.add_argument("--cache-gb", type=float, default=20, help="most space the 3D model data may take (default %(default)s)")
     ap.add_argument("--clean", action="store_true", help="delete the downloaded 3D model data and stop")
-    ap.add_argument("--edition", choices=["flux", "gpt"], default=os.environ.get("PIXEL_PRAHA_EDITION") or DEFAULT_EDITION,
+    ap.add_argument("--edition", choices=["flux", "gpt"], default=os.environ.get("YATINYPRAGUE_EDITION") or DEFAULT_EDITION,
                     help="which map to paint: flux (the main map, on your GPU) or gpt (the GPT version, with OpenAI's "
                          "image model on your own API key; default %(default)s)")
     ap.add_argument("--openai-key", help="your OpenAI API key for --edition gpt (better: set OPENAI_API_KEY)")

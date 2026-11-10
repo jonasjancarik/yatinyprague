@@ -1,7 +1,7 @@
 # Runs `admin.py review --watch` against the live coordinator, always on.
 #
 #   cd deploy/reviewer
-#   printf 'PIXEL_PRAHA_URL=https://pixel-praha.jonas-jancarik.workers.dev\nPIXEL_PRAHA_ADMIN_TOKEN=...\n' > .env
+#   printf 'YATINYPRAGUE_URL=https://pixel-praha.jonas-jancarik.workers.dev\nYATINYPRAGUE_ADMIN_TOKEN=...\n' > .env
 #   docker compose up -d --build
 #   docker compose run --rm reviewer python pipeline/admin.py tiles   # once, on a new machine
 #

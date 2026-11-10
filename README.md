@@ -2,9 +2,9 @@
 
 An illustrated bird's-eye map of Prague, painted frame by frame on volunteers' computers. There are
 a few tiny Pragues already; this is the one anyone can help paint. The repo, folder and reviewer
-are called `yatinyprague`. The Cloudflare Worker, its databases and storage bucket, the
-volunteers' `~/.config/pixel-praha` keys and the `PIXEL_PRAHA_*` settings keep the older name
-`pixel-praha`, so existing painters and the live data keep working.
+are called `yatinyprague`, and so are the painters' files (`~/.config/yatinyprague`,
+`~/.cache/yatinyprague`) and the `YATINYPRAGUE_*` settings. Only the Cloudflare Worker, its
+databases and storage bucket keep the older name `pixel-praha`, because the live data is in them.
 
 The method follows Marcelo Eduardo's [pixel LoRA experiments](https://marceloeduardo.com/pixel-lora-training.html):
 render the real 3D city from one fixed game-style camera, then have an image model repaint every
@@ -88,7 +88,7 @@ uv run https://yatinyprague.j11k.eu/paint_client.py
 
 The coordinator serves the client with its own address already filled in. On the first run it
 asks for the name to show on the leaderboard (press Enter for a random one, such as "Zlatý Vodník
-47"), signs you up and saves your key in `~/.config/pixel-praha/keys.json`, so later runs ask
+47"), signs you up and saves your key in `~/.config/yatinyprague/keys.json`, so later runs ask
 nothing. Scripts and AI assistants, which can't answer the question, pass `--name "…"` instead;
 without a terminal and without `--name` you get a random name. The website also has a ready-made
 prompt for setting it up with Claude Code, Codex or a similar assistant. To paint under one
@@ -122,7 +122,7 @@ Every frame is painted from a 3D render of the city, and volunteers can make tho
 client makes renders with [Blender](https://www.blender.org/download/) whenever there's nothing to
 paint. Without Blender 4.2 or newer installed, it downloads its own copy: Blender 5.2.4 LTS from
 blender.org (about 400 MB), checked against the SHA-256 pinned in the client and kept in
-`~/.cache/pixel-praha/blender`. In a terminal it asks first and remembers a "no";
+`~/.cache/yatinyprague/blender`. In a terminal it asks first and remembers a "no";
 `--blender download` fetches it later anyway. Without a terminal it downloads without asking.
 There are builds for Apple Silicon Macs, Linux x64 and Windows (x64 and ARM); anything else,
 Intel Macs included, needs Blender installed by hand. 5.2.4 renders the same pixels as the 5.2.0
@@ -181,7 +181,7 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    downloads the next few, keeping prepared sheets under `--disk-gb` (default 60). Each sheet is
    downloaded once and serves all four views:
    ```bash
-   PIXEL_PRAHA_URL=https://yatinyprague.j11k.eu PIXEL_PRAHA_ADMIN_TOKEN=$(cat .secrets/admin_token) \
+   YATINYPRAGUE_URL=https://yatinyprague.j11k.eu YATINYPRAGUE_ADMIN_TOKEN=$(cat .secrets/admin_token) \
      uv run pipeline/grow.py --upload
    ```
 4. **Run the coordinator** locally:
@@ -218,11 +218,11 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    themselves up, either from the client or from the website, with a chosen or random name.
    Names are unique regardless of case, and each address can create 5 sign-ups per hour.
    `admin.py volunteer "Name"` still creates a key by hand. Admin commands talk to
-   `PIXEL_PRAHA_URL` (default `http://localhost:8787`) with `PIXEL_PRAHA_ADMIN_TOKEN`; for the
+   `YATINYPRAGUE_URL` (default `http://localhost:8787`) with `YATINYPRAGUE_ADMIN_TOKEN`; for the
    live site:
    ```bash
-   export PIXEL_PRAHA_URL=https://pixel-praha.jonas-jancarik.workers.dev
-   export PIXEL_PRAHA_ADMIN_TOKEN="$(cat .secrets/admin_token)"
+   export YATINYPRAGUE_URL=https://pixel-praha.jonas-jancarik.workers.dev
+   export YATINYPRAGUE_ADMIN_TOKEN="$(cat .secrets/admin_token)"
    ```
    `admin.py inputs` remembers what it sent to each server in `renders/.uploaded-<server>`.
 6. **Review and export.** `review --watch` keeps checking new paintings as they arrive. It also
@@ -298,7 +298,7 @@ uv run https://yatinyprague.j11k.eu/paint_gpt.py
 
 `/paint_gpt.py` is the same client with `--edition gpt` as its default and without the local
 model's packages, so it starts in seconds. It asks for the OpenAI key once (or reads
-`OPENAI_API_KEY`) and can keep it in `~/.config/pixel-praha/openai_key`. The key goes only to
+`OPENAI_API_KEY`) and can keep it in `~/.config/yatinyprague/openai_key`. The key goes only to
 OpenAI, never to the coordinator. The client stops before a run spends more than `--budget`
 dollars (default 5), working that out from the token counts OpenAI reports, and tells the
 coordinator what each painting cost.
