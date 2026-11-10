@@ -56,8 +56,12 @@ def match(painting_a: Image.Image, painting_b: Image.Image) -> dict:
 # renders reached colour change 0.04. A 28-step vs 4-step painting of the same
 # frame matched at structure 0.80 / colour diff 0.09; paintings of other frames
 # at structure < 0.11 / colour diff > 0.24.
+# The four views (out/angles, three landmarks x four headings): honest paintings scored
+# structure 0.65-0.92 and colour change 0.087-0.178. Views facing sunlit walls (h250, h340)
+# change the colours least, because those renders are already bright; filtered renders
+# reached colour change 0.056 there, so the colour limit sits between the two.
 MIN_STRUCTURE = 0.55
-MIN_COLOUR_CHANGE = 0.08
+MIN_COLOUR_CHANGE = 0.07
 MATCH_MIN_STRUCTURE = 0.6
 MATCH_MAX_COLOUR_DIFF = 0.14
 
