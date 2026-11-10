@@ -6,6 +6,8 @@
   The LoRA changes colours a lot, so a real painting stays far from the render
   in colour while keeping its structure.
 - match: for spot checks, how close two volunteers' paintings of the same frame are.
+- renders: a volunteer's 3D render must agree with its neighbours where frames overlap,
+  or with someone else's render of the same frame.
 """
 from __future__ import annotations
 
@@ -78,3 +80,52 @@ def judge(render: Image.Image, painting: Image.Image) -> tuple[bool, dict, str]:
 def judge_match(accepted: Image.Image, check: Image.Image) -> tuple[bool, dict]:
     s = match(accepted, check)
     return s["structure"] >= MATCH_MIN_STRUCTURE and s["colour_diff"] <= MATCH_MAX_COLOUR_DIFF, s
+
+
+# Renders. Neighbouring frames overlap by FRAME_PX - STEP_PX = 256 px, and renders of the same
+# place are the same there: on 378 neighbour pairs (one Mac, Blender 5.2) the mean absolute
+# difference in the overlap was at most 0.015, while the overlap with a frame two steps away
+# (a render of the wrong place) differed by at least 0.19. The limit leaves room for other
+# GPUs and Blender versions.
+FRAME_PX, STEP_PX = 1024, 768
+RENDER_MAX_DIFF = 0.05
+
+
+def _full(im: Image.Image) -> np.ndarray:
+    im = im.convert("RGB")
+    if im.size != (FRAME_PX, FRAME_PX):
+        im = im.resize((FRAME_PX, FRAME_PX), Image.LANCZOS)
+    return np.asarray(im, np.float32) / 255.0
+
+
+def overlap_diff(render: Image.Image, neighbour: Image.Image, di: int, dj: int) -> float:
+    """Mean absolute difference where frame (i, j) and frame (i + di, j + dj) of the same view overlap."""
+    a, b = _full(render), _full(neighbour)
+    x0, x1 = max(0, di * STEP_PX), min(FRAME_PX, FRAME_PX + di * STEP_PX)
+    y0, y1 = max(0, dj * STEP_PX), min(FRAME_PX, FRAME_PX + dj * STEP_PX)
+    return float(np.abs(a[y0:y1, x0:x1] - b[y0 - dj * STEP_PX:y1 - dj * STEP_PX, x0 - di * STEP_PX:x1 - di * STEP_PX]).mean())
+
+
+def same_render(a: Image.Image, b: Image.Image) -> tuple[bool, dict]:
+    d = round(float(np.abs(_full(a) - _full(b)).mean()), 4)
+    return d <= RENDER_MAX_DIFF, {"diff": d}
+
+
+def judge_render(render: Image.Image, neighbours: list[tuple[int, int, Image.Image]],
+                 others: list[Image.Image]) -> tuple[str | None, dict, str]:
+    """'accepted', 'rejected', or None when there is nothing to compare it with yet."""
+    if render.size != (FRAME_PX, FRAME_PX):
+        return "rejected", {"size": list(render.size)}, f"isn't {FRAME_PX} px"
+    if neighbours:
+        diffs = [round(overlap_diff(render, im, di, dj), 4) for di, dj, im in neighbours]
+        s = {"overlap_diff": max(diffs), "neighbours": len(diffs)}
+        if max(diffs) > RENDER_MAX_DIFF:
+            return "rejected", s, "doesn't match the neighbouring frames where they overlap"
+        return "accepted", s, ""
+    for im in others:
+        ok, s = same_render(render, im)
+        if ok:
+            return "accepted", s, "matches someone else's render"
+    if others:
+        return None, {}, "differs from another volunteer's render; look at both by eye"
+    return None, {}, "no neighbouring frame has a checked render yet"

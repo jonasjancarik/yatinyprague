@@ -1,12 +1,15 @@
 """Coordinator admin tasks.
 
-uv run pipeline/admin.py frames [--plan plan/frames.json]   register planned frames (and the views' cameras)
+uv run pipeline/admin.py frames [--plan plan/frames.json]   register planned frames, the sheets they need,
+                                                            and the views' cameras
 uv run pipeline/admin.py inputs                             upload renders/*.jpg not uploaded yet
 uv run pipeline/admin.py asset FILE                         upload a file for clients (prompt embeddings,
                                                             client/paint_client.py, served at /paint_client.py)
 uv run pipeline/admin.py volunteer NAME                     create a volunteer token
-uv run pipeline/admin.py review [--watch]                   check submitted paintings, accept/reject them,
-                                                            and update the zoomable map's tiles
+uv run pipeline/admin.py review [--watch]                   check submitted paintings and volunteers' renders,
+                                                            accept/reject them, and update the zoomable map's tiles
+uv run pipeline/admin.py mirror [--next]                    how much of the 3D model is mirrored in R2;
+                                                            --next copies one more sheet from IPR now
 uv run pipeline/admin.py thumbs                             (re)make map thumbnails for accepted frames
 uv run pipeline/admin.py tiles                              (re)make every zoomable map tile of every view
 
@@ -29,7 +32,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent))
 from camera import ROOT, parse_frame_id, views  # noqa: E402
-from checks import judge, judge_match  # noqa: E402
+from checks import judge, judge_match, judge_render, same_render  # noqa: E402
 from tiles import MapTiles  # noqa: E402
 
 URL = os.environ.get("PIXEL_PRAHA_URL", "http://localhost:8787").rstrip("/")
@@ -50,8 +53,8 @@ S = requests.Session()
 S.headers["authorization"] = f"Bearer {admin_token()}"
 
 
-def call(method: str, path: str, **kw):
-    r = S.request(method, URL + path, timeout=120, **kw)
+def call(method: str, path: str, timeout: float = 120, **kw):
+    r = S.request(method, URL + path, timeout=timeout, **kw)
     if r.status_code >= 400:
         raise RuntimeError(f"{method} {path}: {r.status_code} {r.text}")
     return r
@@ -59,10 +62,13 @@ def call(method: str, path: str, **kw):
 
 def cmd_frames(a):
     frames = json.loads(Path(a.plan).read_text())["frames"]
-    call("POST", "/admin/frames", json=[dict(id=f["id"], view=f["view"], i=f["i"], j=f["j"], priority=f.get("priority", 0))
-                                        for f in frames])
+    sheets = json.loads((Path(a.plan).parent / "sheets.json").read_text())
+    call("POST", "/admin/sheets", json=[dict(name=s["name"], file=s["file"], size_mb=s["size_mb"], url=s["url"]) for s in sheets])
+    rows = [dict(id=f["id"], view=f["view"], i=f["i"], j=f["j"], priority=f.get("priority", 0), sheets=f["sheets"]) for f in frames]
+    for k in range(0, len(rows), 300):  # a few hundred per request keeps each request's database work small
+        call("POST", "/admin/frames", json=rows[k:k + 300])
     publish_views()
-    print(f"registered {len(frames)} frames")
+    print(f"registered {len(frames)} frames and {len(sheets)} sheets")
 
 
 def publish_views():
@@ -74,7 +80,9 @@ def publish_views():
     x, y = Transformer.from_crs(4326, 5514, always_xy=True).transform(lon, lat)
     # Old Town Square, in metres from the anchor (east, north): the painting client says where frames are from it
     centre = dict(name="Old Town Square", xy=[round(x - c["anchor"][0], 1), round(y - c["anchor"][1], 1)])
+    # frame_px, render_px and z_range let painting clients render frames exactly like render_batch.py
     info = dict(anchor=c["anchor"], elevation_deg=c["elevation_deg"], px_per_m=c["px_per_m"], step_px=c["step_px"],
+                frame_px=c["frame_px"], render_px=c["render_px"], z_range=c["z_range"],
                 views=[dict(id=v, heading_deg=h) for v, h in c["views"].items()], centre=centre)
     call("PUT", "/admin/views", data=json.dumps(info), headers={"content-type": "application/json"})
 
@@ -145,8 +153,42 @@ def publish_pending() -> None:
     print(f"published {len(pending)} paintings, updated {n} map tiles", flush=True)
 
 
+# renders that couldn't be judged yet (no checked neighbour, no second render), with what they were compared to
+_waiting: dict[int, str] = {}
+
+
+def review_renders() -> int:
+    """Judge volunteers' renders: against the overlap with neighbouring frames that already have an
+    input, or a second render of the same frame by someone else. Check renders must match the input."""
+    n = 0
+    for r in call("GET", "/admin/renders").json():
+        seen = json.dumps([r["neighbours"], r["others"]], sort_keys=True)
+        if _waiting.get(r["id"]) == seen:
+            continue
+        render = image(f"/admin/render/{r['id']}")
+        if r["kind"] == "check":
+            ok, s = same_render(image(f"/admin/input/{r['frame_id']}"), render)
+            verdict, why = ("match", "") if ok else ("mismatch", "differs from the frame's input")
+        else:
+            verdict, s, why = judge_render(render, [(nb["di"], nb["dj"], image(f"/admin/input/{nb['id']}")) for nb in r["neighbours"]],
+                                           [image(f"/admin/render/{o['id']}") for o in r["others"]])
+            if verdict is None:
+                if r["id"] not in _waiting:
+                    print(f"{r['frame_id']:>16} render by {r['name']:<16} waiting: {why}", flush=True)
+                _waiting[r["id"]] = seen
+                continue
+        call("POST", f"/admin/render-verdict/{r['id']}", json={"verdict": verdict, "scores": s})
+        _waiting.pop(r["id"], None)
+        n += 1
+        print(f"{r['frame_id']:>16} {r['kind']:6} by {r['name']:<16} {verdict:9} {s} {why}", flush=True)
+        if verdict == "mismatch":
+            print(f"           look at /admin/render/{r['id']} and /admin/input/{r['frame_id']} by eye")
+    return n
+
+
 def review_once() -> int:
     publish_pending()
+    n_renders = review_renders()
     pending = call("GET", "/admin/submitted").json()
     for r in pending:
         if r["kind"] == "paint":
@@ -161,7 +203,16 @@ def review_once() -> int:
         if verdict == "mismatch":
             print(f"           look at /api/painting/{r['accepted_result']} and /api/painting/{r['id']} by eye")
     publish_pending()
-    return len(pending)
+    return len(pending) + n_renders
+
+
+def cmd_mirror(a):
+    if a.next:
+        print(call("POST", "/admin/mirror-next", timeout=900).json())  # a sheet is about 1 GB
+    names = {0: "not mirrored", 1: "in R2", 2: "removed again (rendered)"}
+    for row in call("GET", "/admin/mirror").json():
+        print(f"{names.get(row['mirrored'], row['mirrored']):>26}: {row['sheets']} sheets, {row['gb']} GB"
+              + (f"  (last error: {row['error']})" if row.get("error") else ""))
 
 
 def cmd_thumbs(a):
@@ -204,6 +255,7 @@ if __name__ == "__main__":
     p = sub.add_parser("volunteer"); p.add_argument("name"); p.set_defaults(fn=cmd_volunteer)
     p = sub.add_parser("review"); p.add_argument("--watch", action="store_true"); p.set_defaults(fn=cmd_review)
     p = sub.add_parser("thumbs"); p.set_defaults(fn=cmd_thumbs)
+    p = sub.add_parser("mirror"); p.add_argument("--next", action="store_true"); p.set_defaults(fn=cmd_mirror)
     p = sub.add_parser("tiles"); p.set_defaults(fn=cmd_tiles)
     a = ap.parse_args()
     a.fn(a)

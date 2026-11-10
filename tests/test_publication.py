@@ -21,7 +21,7 @@ class PublicationTests(unittest.TestCase):
             calls.append(path)
             if path == "/admin/publications":
                 return Mock(json=lambda: pending.copy())
-            if path == "/admin/submitted":
+            if path in ("/admin/submitted", "/admin/renders"):
                 return Mock(json=lambda: [])
             if path == "/admin/tile-version" and fail_version:
                 fail_version = False
