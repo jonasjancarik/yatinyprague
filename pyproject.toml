@@ -8,5 +8,6 @@ dependencies = [
     "pillow",
     "pyproj",
     "requests",
+    "rich>=13",
     "shapely",
 ]

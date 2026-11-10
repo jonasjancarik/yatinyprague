@@ -50,7 +50,7 @@ class PublicationTests(unittest.TestCase):
         call = Mock(return_value=Mock(json=lambda: pending))
         made = {}
 
-        def map_tiles(view):
+        def map_tiles(view, edition="flux"):
             made[view] = Mock(update=Mock(return_value=1))
             return made[view]
         with patch.object(admin, "call", call), patch.object(admin, "image"), \
@@ -59,6 +59,22 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(sorted(made), ["h250", "h70"])
         made["h70"].update.assert_called_once_with({(1, 0), (1, 1)})
         made["h250"].update.assert_called_once_with({(-2, 3)})
+
+    def test_gpt_paintings_go_to_their_own_map(self):
+        pending = [{"edition": "flux", "frame_id": "h70_f1_0", "result_id": 1},
+                   {"edition": "gpt", "frame_id": "h70_f1_0", "result_id": 2}]
+        call = Mock(return_value=Mock(json=lambda: pending))
+        made = {}
+
+        def map_tiles(view, edition="flux"):
+            made[(edition, view)] = Mock(update=Mock(return_value=1))
+            return made[(edition, view)]
+        with patch.object(admin, "call", call), patch.object(admin, "image"), \
+                patch.object(admin, "upload_thumb") as thumb, patch.object(admin, "map_tiles", side_effect=map_tiles):
+            admin.publish_pending()
+        self.assertEqual(sorted(made), [("flux", "h70"), ("gpt", "h70")])
+        self.assertEqual([c.args[2] for c in thumb.call_args_list], ["flux", "gpt"])
+        call.assert_any_call("POST", "/admin/publications/ack", json=pending)
 
     def test_tile_failure_does_not_acknowledge(self):
         call = Mock(return_value=Mock(json=lambda: [{"frame_id": "h70_f0_0", "result_id": 1}]))

@@ -10,8 +10,13 @@ uv run pipeline/admin.py review [--watch]                   check submitted pain
                                                             accept/reject them, and update the zoomable map's tiles
 uv run pipeline/admin.py mirror [--next]                    how much of the 3D model is mirrored in R2;
                                                             --next copies one more sheet from IPR now
-uv run pipeline/admin.py thumbs                             (re)make map thumbnails for accepted frames
-uv run pipeline/admin.py tiles                              (re)make every zoomable map tile of every view
+uv run pipeline/admin.py thumbs [--edition gpt]             (re)make map thumbnails for accepted frames
+uv run pipeline/admin.py tiles [--edition gpt]              (re)make every zoomable map tile of every view
+uv run pipeline/admin.py gpt-test FRAME... [--out DIR]      paint frames with OpenAI (OPENAI_API_KEY) exactly like
+                                                            the GPT edition's clients, and score them like the reviewer
+
+Everything works on the main map unless --edition gpt names the GPT version (painted with OpenAI's
+image model on painters' own API keys).
 
 Server and admin token come from PIXEL_PRAHA_URL (default http://localhost:8787)
 and PIXEL_PRAHA_ADMIN_TOKEN (default: ADMIN_TOKEN in coordinator/.dev.vars).
@@ -118,20 +123,26 @@ def image(path: str) -> Image.Image:
 THUMB_PX = 192
 
 
-def upload_thumb(frame_id: str, painting: Image.Image) -> None:
+def ed(edition: str) -> str:
+    """URL part of an edition's map files: '' for the main map, 'gpt/' for the GPT version."""
+    return "" if edition == "flux" else edition + "/"
+
+
+def upload_thumb(frame_id: str, painting: Image.Image, edition: str = "flux") -> None:
     """Map thumbnail: the 768 px block this frame owns in the stitched map, shrunk."""
     w = painting.width
     block = painting.crop((w // 8, w // 8, w - w // 8, w - w // 8)).resize((THUMB_PX, THUMB_PX), Image.LANCZOS)
     buf = io.BytesIO()
     block.save(buf, "WEBP", quality=85)
-    call("PUT", f"/admin/thumb/{frame_id}", data=buf.getvalue(), headers={"content-type": "image/webp"})
+    call("PUT", f"/admin/thumb/{ed(edition)}{frame_id}", data=buf.getvalue(), headers={"content-type": "image/webp"})
 
 
-def map_tiles(view: str) -> MapTiles:
+def map_tiles(view: str, edition: str = "flux") -> MapTiles:
     def upload(level, x, y, data):
-        call("PUT", f"/admin/tile/{view}/{level}/{x}/{y}", data=data, headers={"content-type": "image/webp"})
-    return MapTiles(call("GET", "/api/frames", params={"view": view}).json(), lambda path: call("GET", path).content,
-                    upload, ROOT / "data" / "map" / SERVER, view)
+        call("PUT", f"/admin/tile/{ed(edition)}{view}/{level}/{x}/{y}", data=data, headers={"content-type": "image/webp"})
+    cache = ROOT / "data" / "map" / SERVER / ("" if edition == "flux" else edition)
+    return MapTiles(call("GET", "/api/frames", params={"view": view, "edition": edition}).json(),
+                    lambda path: call("GET", path).content, upload, cache, view)
 
 
 def publish_pending() -> None:
@@ -140,12 +151,12 @@ def publish_pending() -> None:
     if not pending:
         return
     for item in pending:
-        upload_thumb(item["frame_id"], image(f"/api/painting/{item['result_id']}"))
-    by_view: dict[str, set] = {}
+        upload_thumb(item["frame_id"], image(f"/api/painting/{item['result_id']}"), item.get("edition", "flux"))
+    by_view: dict[tuple[str, str], set] = {}
     for item in pending:
         view, i, j = parse_frame_id(item["frame_id"])
-        by_view.setdefault(view, set()).add((i, j))
-    n = sum(map_tiles(view).update(ij) for view, ij in by_view.items())
+        by_view.setdefault((item.get("edition", "flux"), view), set()).add((i, j))
+    n = sum(map_tiles(view, edition).update(ij) for (edition, view), ij in by_view.items())
     call("PUT", "/admin/tile-version")
     # Clear work only after every upload and the viewer notification succeeded.
     # Retrying the whole batch after a failure is safe; no paintings are rejudged.
@@ -199,7 +210,8 @@ def review_once() -> int:
             ok, s = judge_match(image(f"/api/painting/{r['accepted_result']}"), image(f"/api/painting/{r['id']}"))
             verdict, why = ("match", "ok") if ok else ("mismatch", "differs from the accepted painting")
         call("POST", f"/admin/verdict/{r['id']}", json={"verdict": verdict, "scores": s})
-        print(f"{r['frame_id']:>16} {r['kind']:5} by {r['name']:<16} {verdict:9} {s} {'' if ok else why}", flush=True)
+        kind = r["kind"] if r.get("edition", "flux") == "flux" else r["edition"]
+        print(f"{r['frame_id']:>16} {kind:5} by {r['name']:<16} {verdict:9} {s} {'' if ok else why}", flush=True)
         if verdict == "mismatch":
             print(f"           look at /api/painting/{r['accepted_result']} and /api/painting/{r['id']} by eye")
     publish_pending()
@@ -216,16 +228,50 @@ def cmd_mirror(a):
 
 
 def cmd_thumbs(a):
-    frames = [f for f in call("GET", "/api/frames").json() if f["status"] == "accepted"]
+    frames = [f for f in call("GET", "/api/frames", params={"edition": a.edition}).json() if f["status"] == "accepted"]
     for f in frames:
-        upload_thumb(f["id"], image(f"/api/painting/{f['r']}"))
+        upload_thumb(f["id"], image(f"/api/painting/{f['r']}"), a.edition)
     print(f"made {len(frames)} thumbnails")
 
 
 def cmd_tiles(a):
-    n = sum(map_tiles(view).update() for view in views())
+    n = sum(map_tiles(view, a.edition).update() for view in views())
     call("PUT", "/admin/tile-version")
     print(f"made {n} map tiles")
+
+
+def cmd_gpt_test(a):
+    """Paint a few frames with OpenAI on the organiser's key, exactly as the GPT edition's clients would
+    (same request, prompt and options), and score them with the reviewer's checks. For trying prompts
+    and settings before the edition opens, and for calibrating the checks."""
+    sys.path.insert(0, str(ROOT / "client"))
+    import paint_client as pc
+    key = os.environ.get("OPENAI_API_KEY") or sys.exit("set OPENAI_API_KEY")
+    if a.params:
+        params = json.loads(Path(a.params).read_text())
+    else:
+        # the same settings the server hands out (wrangler.jsonc), without claiming a frame
+        cfg = json.loads(re.sub(r"^\s*//.*$", "", (ROOT / "coordinator/wrangler.jsonc").read_text(), flags=re.M))["vars"]
+        params = dict(api="images/edits", model=cfg["GPT_MODEL"], options={"size": "1024x1024", **json.loads(cfg["GPT_OPTIONS"])},
+                      prompt=cfg["GPT_PROMPT"], prices=json.loads(cfg["GPT_PRICES"]), style_url=None)
+        style = ROOT / "assets" / "gpt_style.webp"
+    out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+    painter = pc.OpenAIPainter(key, 1e9, None)
+    if not a.params and style.exists():
+        painter.styles["local"] = style.read_bytes(); params["style_url"] = "local"
+    total = 0.0
+    for fid in a.frames:
+        src = ROOT / "renders" / f"{fid}.jpg"
+        render = Image.open(src).convert("RGB").resize((1024, 1024), Image.LANCZOS)
+        buf = io.BytesIO(); render.save(buf, "JPEG", quality=95)
+        t = time.time()
+        data, cost = painter.paint(buf.getvalue(), params)
+        painting = Image.open(io.BytesIO(data)).convert("RGB")
+        painting.save(out / f"{fid}.webp", quality=90)
+        ok, s, why = judge(render, painting)
+        total += cost
+        print(f"{fid:>16} {time.time() - t:5.0f} s ${cost:.4f} {'pass' if ok else 'FAIL'} {s} {'' if ok else why}", flush=True)
+    print(f"{len(a.frames)} frames, ${total:.3f} in all; paintings in {out}")
 
 
 def cmd_review(a):
@@ -254,8 +300,11 @@ if __name__ == "__main__":
     p = sub.add_parser("asset"); p.add_argument("file"); p.set_defaults(fn=cmd_asset)
     p = sub.add_parser("volunteer"); p.add_argument("name"); p.set_defaults(fn=cmd_volunteer)
     p = sub.add_parser("review"); p.add_argument("--watch", action="store_true"); p.set_defaults(fn=cmd_review)
-    p = sub.add_parser("thumbs"); p.set_defaults(fn=cmd_thumbs)
+    p = sub.add_parser("thumbs"); p.add_argument("--edition", default="flux", choices=["flux", "gpt"]); p.set_defaults(fn=cmd_thumbs)
     p = sub.add_parser("mirror"); p.add_argument("--next", action="store_true"); p.set_defaults(fn=cmd_mirror)
-    p = sub.add_parser("tiles"); p.set_defaults(fn=cmd_tiles)
+    p = sub.add_parser("tiles"); p.add_argument("--edition", default="flux", choices=["flux", "gpt"]); p.set_defaults(fn=cmd_tiles)
+    p = sub.add_parser("gpt-test"); p.add_argument("frames", nargs="+"); p.add_argument("--out", default=str(ROOT / "out" / "gpt"))
+    p.add_argument("--params", help="a JSON file of claim params to try instead of the server's (model, options, prompt, ...)")
+    p.set_defaults(fn=cmd_gpt_test)
     a = ap.parse_args()
     a.fn(a)

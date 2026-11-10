@@ -274,6 +274,62 @@ uv run pipeline/admin.py asset client/paint_client.py
 
 Then update the reviewer, which now also checks renders.
 
+## The GPT version of the map
+
+A second map of the same frames, painted with OpenAI's image model instead of FLUX.2 klein, the
+way Marcelo Eduardo painted MiniDF with Codex. Each painter pays with their own OpenAI API key,
+so the bill is split between everyone who helps; a frame costs roughly 5–10 US cents at medium
+quality. It shares frames, 3D renders, painters and the reviewer with the main map, but has its
+own frame state, map tiles (`/map?edition=gpt`), leaderboard and spending total.
+
+**Painting it (volunteers).** No GPU is needed:
+
+```bash
+uv run https://yatinyprague.j11k.eu/paint_gpt.py
+```
+
+`/paint_gpt.py` is the same client with `--edition gpt` as its default and without the local
+model's packages, so it starts in seconds. It asks for the OpenAI key once (or reads
+`OPENAI_API_KEY`) and can keep it in `~/.config/pixel-praha/openai_key`. The key goes only to
+OpenAI, never to the coordinator. The client stops before a run spends more than `--budget`
+dollars (default 5), working that out from the token counts OpenAI reports, and tells the
+coordinator what each painting cost.
+
+**How it differs from the main map.**
+
+- The coordinator sets the model, prompt and options (`GPT_MODEL`, `GPT_OPTIONS`, `GPT_PROMPT` in
+  `wrangler.jsonc`), and every client sends exactly those, so frames look alike. An optional
+  style reference image (`assets/gpt_style.webp`, uploaded with `admin.py asset`) goes with every
+  frame. Don't change any of them once painting has started.
+- No spot checks: the model never paints a frame the same way twice, and each repaint would cost a
+  painter money. Every painting is still checked against its 3D render with the same thresholds.
+- Rejections don't count against a painter's main-map record. A key is paused only after 10
+  rejected GPT paintings, and only if they outnumber the accepted ones.
+- Painters' reported costs are capped at $1 a frame and are only shown, never billed.
+
+**Setting it up (organiser).** Try the prompt and settings on your own key first. `gpt-test`
+paints frames from `renders/` exactly as clients would and scores them with the reviewer's checks
+(paintings go to `out/gpt/`):
+
+```bash
+OPENAI_API_KEY=sk-... uv run pipeline/admin.py gpt-test h70_f0_0 h70_f1_0 h70_f0_1 h70_f1_1
+```
+
+Then add the new columns and tables, publish the client and open the edition by setting
+`GPT_EDITION` to `"open"` in `wrangler.jsonc`:
+
+```bash
+cd coordinator
+npx wrangler d1 execute pixel-praha --remote --file gpt-migration.sql   # once
+npx wrangler d1 execute pixel-praha --remote --file schema.sql
+npm run deploy
+cd ..
+uv run pipeline/admin.py asset client/paint_client.py
+```
+
+Then update the reviewer, which now publishes both maps. `admin.py tiles --edition gpt` and
+`thumbs --edition gpt` rebuild the GPT map.
+
 ## Reviewer recovery
 
 Accepted paintings are queued in D1 for publication in the same transaction as their review verdict.
