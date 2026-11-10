@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
-  adminRenderVerdict, claimRenderJob, jpegSize, mirrorStep, pendingRenders, renderDone, uploadRender,
+  adminRenderVerdict, claimRenderJob, jpegSize, mirrorStep, pendingRenders, renderDone, serveSheet, uploadRender,
   SECOND_OPINION_AFTER,
 } from "../src/render.ts";
 
@@ -57,6 +57,7 @@ function fixture() {
       return body(o?.range?.suffix ? b.slice(-o.range.suffix) : b);
     },
     async delete(key: string) { objects.delete(key); },
+    async head(key: string) { const b = objects.get(key); return b ? { size: b.length } : null; },
   };
   const env = { DB, BUCKET, RENDER_CHECK_RATE: "0" } as never;
   const post = (body: unknown) => new Request("https://t.invalid/", { method: "POST", body: JSON.stringify(body) });
@@ -165,6 +166,10 @@ test("the mirror copies the next needed sheet through IPR's cookie redirect, and
     // a job now points at the mirror
     const job = (await f.claim(1))!;
     assert.equal(job.sheets[0].mirror_url, "/api/sheet/57-12");
+    // resuming a download that was already complete gets 416, not an error
+    const past = await serveSheet(new Request("https://t.invalid/", { headers: { range: `bytes=${zip.length}-` } }), f.env, "57-12");
+    assert.equal(past.status, 416);
+    assert.equal(past.headers.get("content-range"), `bytes */${zip.length}`);
     // once every frame that needs the sheet has an input, the mirror deletes it
     f.sqlite.exec("UPDATE frames SET status = 'pending' WHERE id IN (SELECT frame_id FROM frame_sheets WHERE sheet = '57-12')");
     f.sqlite.exec("UPDATE sheets SET tries = 9 WHERE name != '57-12'"); // keep the step from fetching the others

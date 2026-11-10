@@ -179,6 +179,13 @@ export async function serveSheet(req: Request, env: RenderEnv, name: string): Pr
   const s = await env.DB.prepare("SELECT file FROM sheets WHERE name = ? AND mirrored = 1").bind(name).first<{ file: string }>();
   if (!s) return err(404, "This sheet isn't mirrored; download it from IPR");
   const ranged = req.headers.has("range");
+  if (ranged) {
+    // R2 fails on a range that starts past the end; a resumed download that was already complete asks for one
+    const start = /^bytes=(\d+)-$/.exec(req.headers.get("range") || "");
+    const head = start && await env.BUCKET.head(`sheets/${s.file}`);
+    if (head && +start![1] >= head.size)
+      return new Response(null, { status: 416, headers: { "content-range": `bytes */${head.size}` } });
+  }
   const obj = await env.BUCKET.get(`sheets/${s.file}`, ranged ? { range: req.headers } : undefined);
   if (!obj) return err(404, "This sheet isn't mirrored; download it from IPR");
   const headers = new Headers({ "content-type": "application/zip", "accept-ranges": "bytes", etag: obj.httpEtag });
