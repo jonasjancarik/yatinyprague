@@ -106,13 +106,14 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    sheets the area needs, with download links, in the order to download them (centre first):
    504 sheets, about 545 GB for the whole city. Prague's outline in `areas/praha.json` comes
    from OpenStreetMap; an area file can set its own `centre_lat_lon`.
-2. **Download and prepare mesh sheets.** IPR's SharePoint links need a browser, so download each
-   `ML-xx-yy.zip` by hand and then run:
+2. **Download and prepare mesh sheets.** This fetches each `ML-xx-yy.zip` with curl (IPR's share
+   links set a cookie and redirect, so no browser is needed), prepares it and deletes the ZIP:
    ```bash
-   uv run pipeline/prepare_sheet.py ~/Downloads/ML-57-14.zip
+   uv run pipeline/fetch_sheets.py --next 10       # the next 10 unprepared sheets, centre first
+   uv run pipeline/fetch_sheets.py 57-12 56-11     # or these sheets
    ```
-   This shrinks the textures to 2048 px (about 800 MB per sheet on disk). After preparing a sheet,
-   you can delete its ZIP.
+   Preparing shrinks the textures to 2048 px (about 800 MB per sheet on disk). A ZIP downloaded
+   by hand can be prepared with `uv run pipeline/prepare_sheet.py ~/Downloads/ML-57-14.zip`.
 3. **Render inputs.** This needs Blender on the `PATH`. Only frames whose sheets are all prepared
    get rendered:
    ```bash
@@ -228,9 +229,9 @@ uv run python -m unittest discover -s tests
 
 ## Known gaps
 
-- **Mesh downloads are manual**: 504 browser downloads (545 GB) for the whole city, though only
-  about 800 MB per sheet stays on disk after preparing it. This, not painting, is what limits how
-  fast the map can grow.
+- **Mesh downloads are large**: 504 sheets (545 GB) for the whole city, at about 5 MB/s from
+  IPR, though only about 800 MB per sheet stays on disk after preparing it. This, not painting,
+  is what limits how fast the map can grow.
 - **Frames near very tall things** (Žižkov TV tower, Petřín hill) need extra neighbouring sheets.
   The planner allows for heights up to 480 m, which is why most frames list 2–4 sheets.
 - **The painting is not bit-identical across machines.** Macs and NVIDIA cards give slightly
