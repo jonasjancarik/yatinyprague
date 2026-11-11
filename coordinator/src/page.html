@@ -103,7 +103,8 @@
       <h1>Yet Another Tiny Prague</h1>
       <nav class="topnav"><a href="#about" data-t="navAbout">About the project</a><a id="langswitch" href="?lang=cs" lang="cs">Česky</a></nav>
     </div>
-    <p data-t="intro">All of Prague as an illustrated bird's-eye map. Every square below is one frame of the map, painted on a volunteer's computer. Painting starts at Old Town Square and spreads outwards.</p>
+    <p data-t="intro">All of Prague as an illustrated bird's-eye map, seen from four sides. Volunteers paint it frame by frame from a 3D render of the city, with an open image model running on their own computers.</p>
+    <p id="introGpt" hidden><span id="introGptText"></span> <a id="introGptLink" href="#gpt" hidden></a></p>
   </header>
 
   <section class="progress">
@@ -240,7 +241,7 @@ function plural(n, forms) {
 const TEXT = {
   en: {
     navAbout: "About the project",
-    intro: "All of Prague as an illustrated bird's-eye map, seen from four sides. Every square below is one frame of the map. An image model running on a volunteer's computer paints it from a 3D render of the city; empty squares are still waiting their turn. The built-up city comes first, starting at Old Town Square and spreading outwards on all four sides at once, and the forests and fields come last.",
+    intro: "All of Prague as an illustrated bird's-eye map, seen from four sides. Volunteers paint it frame by frame from a 3D render of the city, with an open image model running on their own computers. Each square below is one frame; empty squares are still waiting their turn. The built-up city comes first, starting at Old Town Square and spreading outwards on all four sides at once, and the forests and fields come last.",
     loading: "Loading…",
     of: (a, t) => num(a) + " of " + num(t) + " frames painted",
     tActive: "computers painting now", tRate: "frames painted in the last hour", tEta: "to finish at this pace", tHours: "hours of computer time given",
@@ -305,7 +306,7 @@ const TEXT = {
   },
   cs: {
     navAbout: "O projektu",
-    intro: "Celá Praha jako ilustrovaná mapa z ptačí perspektivy, a to ze čtyř stran. Každý čtvereček níže je jedno políčko mapy. Maluje ho obrazový model na počítači některého z dobrovolníků podle 3D renderu města; prázdné čtverečky na svou řadu teprve čekají. Nejdřív přijde na řadu zastavěné město, od Staroměstského náměstí dál od centra a na všech čtyřech stranách zároveň, lesy a pole až nakonec.",
+    intro: "Celá Praha jako ilustrovaná mapa z ptačí perspektivy, a to ze čtyř stran. Dobrovolníci ji malují políčko po políčku podle 3D renderu města, a to otevřeným obrazovým modelem na svých vlastních počítačích. Každý čtvereček níže je jedno políčko; prázdné čtverečky na svou řadu teprve čekají. Nejdřív přijde na řadu zastavěné město, od Staroměstského náměstí dál od centra a na všech čtyřech stranách zároveň, lesy a pole až nakonec.",
     loading: "Načítám…",
     of: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
     tActive: "Počítače, které právě malují", tRate: "Políčka namalovaná za poslední hodinu", tEta: "Zbývá při současném tempu", tHours: "Hodiny strojového času od dobrovolníků",
@@ -593,6 +594,9 @@ const GPT_TEXT = {
     how: "Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.",
     note: "A frame costs around 5 to 10 US cents. The painter stops before it spends more than $5 in one run; change that with --budget 20, for example.",
     closed: "This version isn't open for painting yet.",
+    introOpen: "You can also help without a graphics card, by painting a separate map of the same frames with OpenAI's image model, paid for from your own OpenAI account.",
+    introClosed: "A second map of the same frames is on its way too, painted with OpenAI's image model and paid for from painters' own OpenAI accounts.",
+    introLink: "See how below.",
   },
   cs: {
     title: "Verze mapy od GPT", open: "Prohlédnout mapu od GPT",
@@ -603,6 +607,9 @@ const GPT_TEXT = {
     how: "Spusťte tohle v terminálu. Jednou se zeptá na váš API klíč od OpenAI; klíč jde jen do OpenAI, nikdy na tento web.",
     note: "Políčko stojí zhruba 5 až 10 amerických centů. Malování se zastaví dřív, než za jedno spuštění utratí víc než 5 $; změníte to třeba přes --budget 20.",
     closed: "Tato verze zatím není otevřená pro malování.",
+    introOpen: "Pomoct jde i bez grafické karty: malováním samostatné mapy ze stejných políček obrazovým modelem od OpenAI, který zaplatíte ze svého účtu u OpenAI.",
+    introClosed: "Chystá se i druhá mapa ze stejných políček, kterou bude malovat obrazový model od OpenAI a malíři ji zaplatí ze svých účtů u OpenAI.",
+    introLink: "Jak na to, najdete níže.",
   },
 }[LANG];
 $("gptTitle").textContent = GPT_TEXT.title;
@@ -616,6 +623,10 @@ $("gptcmd").textContent = "uv run " + origin + "/paint_gpt.py";
 async function refreshGpt() {
   const o = await fetch("/api/overview?edition=gpt").then((r) => r.json());
   $("gpt").hidden = !(o.open || o.accepted);
+  $("introGptText").textContent = o.open ? GPT_TEXT.introOpen : GPT_TEXT.introClosed;
+  $("introGptLink").textContent = GPT_TEXT.introLink;
+  $("introGptLink").hidden = !o.open;
+  $("introGpt").hidden = false;
   if ($("gpt").hidden) return;
   $("gptOf").textContent = GPT_TEXT.of(o.accepted, o.total);
   $("gptSpent").textContent = o.attempts ? GPT_TEXT.spent(o.spent_usd, o.usd_per_frame) : "";
