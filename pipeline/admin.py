@@ -14,6 +14,11 @@ uv run pipeline/admin.py thumbs [--edition gpt]             (re)make map thumbna
 uv run pipeline/admin.py tiles [--edition gpt]              (re)make every zoomable map tile of every view
 uv run pipeline/admin.py gpt-test FRAME... [--out DIR]      paint frames with OpenAI (OPENAI_API_KEY) exactly like
                                                             the GPT edition's clients, and score them like the reviewer
+uv run pipeline/admin.py hint FRAME                         list the landmarks in a frame (OpenStreetMap) and mark them
+                                                            on its render, out/hints/FRAME.jpg
+uv run pipeline/admin.py hint FRAME --pick 1,3 [--preview]  add those landmarks to the frame's prompt, so the model
+uv run pipeline/admin.py hint FRAME --text "..." [--preview] paints them right (a fountain, not a tree); --preview
+uv run pipeline/admin.py hint FRAME --clear                  paints it here with and without the hint instead
 
 Everything works on the main map unless --edition gpt names the GPT version (painted with OpenAI's
 image model on painters' own API keys).
@@ -28,6 +33,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -279,6 +285,69 @@ def cmd_gpt_test(a):
     print(f"{len(a.frames)} frames, ${total:.3f} in all; paintings in {out}")
 
 
+def cmd_hint(a):
+    """Landmark hints (pipeline/landmarks.py). Only pick landmarks you can see on the render: a hint for
+    one hidden behind a building makes the model invent it, often far too large, so try --preview first."""
+    from PIL import ImageDraw
+    from landmarks import hint_text, in_frame
+    out = ROOT / "out" / "hints" / SERVER; out.mkdir(parents=True, exist_ok=True)
+    if a.clear:
+        r = call("PUT", f"/admin/hint/{a.frame}", json={"hint": None, "embeds": None}).json()
+        print(f"{a.frame}: hint removed (frame {r['status']})")
+        return
+    render = out / f"{a.frame}-render.jpg"
+    if not render.exists():
+        r = S.get(f"{URL}/admin/input/{a.frame}", timeout=120)
+        if r.status_code != 200:
+            sys.exit(f"{a.frame} has no 3D render yet, so there's nothing to check landmarks against.")
+        render.write_bytes(r.content)
+    marks = in_frame(a.frame)
+    if not (a.pick or a.text):
+        im = Image.open(render).convert("RGB")
+        w, h = im.size
+        d = ImageDraw.Draw(im)
+        for k, m in enumerate(marks, 1):
+            x, y, rad = m["px"] * w, m["py"] * h, w // 60
+            d.ellipse((x - rad, y - rad, x + rad, y + rad), outline=(255, 40, 40), width=max(3, w // 400))
+            d.text((x + rad + 4, y - rad), str(k), fill=(255, 40, 40), font_size=w // 40)
+        im.save(out / f"{a.frame}.jpg", quality=90)
+        for k, m in enumerate(marks, 1):
+            print(f"{k:>3}  {m['desc']}, {m['place']}  ({m['name'][:50]}, osm {m['id']})")
+        print(f"\n{len(marks)} landmarks, marked on {out / (a.frame + '.jpg')}. Pick only ones you can see there:\n"
+              f"  uv run pipeline/admin.py hint {a.frame} --pick 1 --preview" if marks else f"No landmarks in {a.frame}.")
+        return
+    if a.text:
+        text = a.text
+    else:
+        try:
+            text = hint_text([marks[int(k) - 1] for k in a.pick.split(",")])
+        except (ValueError, IndexError):
+            sys.exit(f"--pick takes numbers from 1 to {len(marks)}, as listed by: admin.py hint {a.frame}")
+    client = ["uv", "run", str(ROOT / "client" / "paint_client.py")]
+    print(f"hint: {text}", flush=True)
+    if a.preview:
+        sheet = out / f"{a.frame}-preview.jpg"
+        subprocess.run([*client, "--preview-hint", str(render), str(sheet), "--hint", text], check=True)
+        print(f"if the right-hand painting looks right: uv run pipeline/admin.py hint {a.frame} --text {json.dumps(text)}")
+        return
+    sys.path.insert(0, str(ROOT / "client"))
+    import paint_client as pc
+    import hashlib
+    prompt = pc.prompt_with(text)
+    name = "embeds-" + hashlib.sha256(f"{pc.PIPELINE}\n{prompt}".encode()).hexdigest()[:16] + ".safetensors"
+    local = ROOT / "data" / "embeds" / name
+    if not local.exists():
+        local.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([*client, "--export-prompt-embeds", str(local), "--hint", text], check=True)
+    call("PUT", f"/admin/asset/{name}", data=local.read_bytes())
+    r = call("PUT", f"/admin/hint/{a.frame}", json={"hint": text, "embeds": name}).json()
+    print(f"{a.frame}: hint set." + {
+        "pending": " It will be painted (again) with it; the map keeps the old painting until then.",
+        "claimed": " Someone is painting it right now without the hint: set it again once that painting is accepted.",
+        "submitted": " A painting without the hint waits for review: set it again once it is accepted.",
+    }.get(r["status"], ""))
+
+
 def cmd_review(a):
     if a.watch:
         print(f"watching {URL} for new paintings", flush=True)
@@ -311,5 +380,7 @@ if __name__ == "__main__":
     p = sub.add_parser("gpt-test"); p.add_argument("frames", nargs="+"); p.add_argument("--out", default=str(ROOT / "out" / "gpt"))
     p.add_argument("--params", help="a JSON file of claim params to try instead of the server's (model, options, prompt, ...)")
     p.set_defaults(fn=cmd_gpt_test)
+    p = sub.add_parser("hint"); p.add_argument("frame"); p.add_argument("--pick"); p.add_argument("--text")
+    p.add_argument("--preview", action="store_true"); p.add_argument("--clear", action="store_true"); p.set_defaults(fn=cmd_hint)
     a = ap.parse_args()
     a.fn(a)

@@ -361,6 +361,16 @@ uv run pipeline/admin.py asset client/paint_client.py
 Then update the reviewer, which now publishes both maps. `admin.py tiles --edition gpt` and
 `thumbs --edition gpt` rebuild the GPT map.
 
+## Landmark hints
+
+The painting model paints what the render looks like, so a fountain's slim stone spire in a park
+can come out as a tree. A few words in that frame's prompt fix it ("Landmarks, not trees: a small
+neo-Gothic stone fountain monument, left"). `admin.py hint FRAME` lists the statues, fountains and
+monuments OpenStreetMap has in a frame and marks them on its render. You pick the ones you can see,
+check them with `--preview`, and the frame is painted again with the hint. A hint for a landmark the
+render doesn't show makes the model invent one, so they are never added automatically. Details,
+test results and the database update: [docs/landmark-hints.md](docs/landmark-hints.md).
+
 ## Reviewer recovery
 
 Accepted paintings are queued in D1 for publication in the same transaction as their review verdict.
@@ -427,6 +437,8 @@ uv run python -m unittest discover -s tests
   0.056), so its colour limit is 0.07; see `checks.py`.
 - **The automatic checks catch lazy or broken uploads**, not a determined cheater who paints with
   a different model. The spot checks and a look at the progress page cover the rest.
+- **Landmarks can come out wrong**, a statue or fountain painted as a tree, and the layout check
+  doesn't notice. Landmark hints fix a frame once someone spots it; nothing finds them yet.
 - **Licence of the LoRA.** It is Apache 2.0, but its model card calls it a research experiment,
   trained on paintings of Google 3D-tile renders. Ask its author before running this publicly, or
   switch to his FastCello LoRA once it's published and its terms are clear. `pipeline/check_fastcello.sh` says whether it's out yet.
@@ -435,4 +447,5 @@ uv run python -m unittest discover -s tests
 
 3D city model © IPR Praha (open data, CC BY 4.0). Image model FLUX.2 klein 4B by Black Forest Labs
 (Apache 2.0). Pixel-map LoRA `handful/mndf-pixel-flux2-klein-4b` and the overall method by
-Marcelo Eduardo.
+Marcelo Eduardo. Buildings and landmarks © OpenStreetMap contributors (ODbL); ground heights for
+landmark hints from the EU-DEM (Copernicus).
