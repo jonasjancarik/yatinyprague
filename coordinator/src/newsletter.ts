@@ -371,24 +371,22 @@ function page(lang: Lang, title: string, content: string, privateLink: boolean):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · Yet Another Tiny Prague</title>
 <style>
-  :root { --bg: #f5f2ec; --card: #fffdf9; --ink: #1f1d1a; --muted: #6d685f; --line: #e2dcd0; --accent: #c4501c; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) { --bg: #141312; --card: #1d1b19; --ink: #ece7de; --muted: #9c968b; --line: #2f2c28; --accent: #e8763f; }
-  }
-  :root[data-theme="dark"] { --bg: #141312; --card: #1d1b19; --ink: #ece7de; --muted: #9c968b; --line: #2f2c28; --accent: #e8763f; }
+  @font-face { font-family: "Bricolage Grotesque"; font-weight: 400 700; font-display: swap; src: url(/fonts/bricolage-latin-ext.woff2) format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: "Bricolage Grotesque"; font-weight: 400 700; font-display: swap; src: url(/fonts/bricolage-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  :root { --bg: #0f1f10; --ink: #ffffff; --muted: #a3ada3; --accent: #c6f19d; --accent-ink: #0f1f10; color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 40px 16px 56px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; }
-  h1 { margin: 0 0 14px; font-size: clamp(26px, 4vw, 34px); letter-spacing: -0.02em; line-height: 1.2; }
-  h2 { margin: 28px 0 8px; font-size: 18px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.6 "Bricolage Grotesque", system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 16px 72px; }
+  h1 { margin: 0 0 18px; font-size: clamp(36px, 6vw, 56px); font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
+  h2 { margin: 36px 0 8px; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
   p { margin: 0 0 12px; }
-  .lead { color: var(--muted); }
-  a { color: var(--accent); }
-  button { font: inherit; border: 0; border-radius: 8px; padding: 10px 18px; background: var(--accent); color: #fff; cursor: pointer; margin-top: 6px; }
-  .back { margin-top: 24px; font-size: 14px; }
-  .langs { float: right; margin: 4px 0 0 12px; font-size: 14px; }
-  .updated { color: var(--muted); font-size: 14px; margin-top: 24px; }
+  .lead { font-size: 21px; line-height: 1.4; }
+  a { color: inherit; text-underline-offset: .18em; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 0; min-height: 48px; padding: 0 20px; background: var(--accent); color: var(--accent-ink); cursor: pointer; margin-top: 6px; }
+  .back { margin-top: 32px; font-size: 15px; }
+  .langs { float: right; margin: 4px 0 0 12px; font-size: 15px; }
+  .updated { color: var(--muted); font-size: 15px; margin-top: 32px; }
 </style>
 </head>
 <body><main><div class="card">${content}</div></main></body>

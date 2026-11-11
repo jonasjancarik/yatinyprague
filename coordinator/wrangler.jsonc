@@ -8,6 +8,8 @@
   "workers_dev": true,
   "routes": [{ "pattern": "yatinyprague.j11k.eu", "custom_domain": true }],
   "preview_urls": false,
+  // the website's fonts and sample pictures (public/fonts, public/img); every other path goes to the Worker
+  "assets": { "directory": "./public" },
   "d1_databases": [
     // created with: wrangler d1 create pixel-praha
     { "binding": "DB", "database_name": "pixel-praha", "database_id": "1c059215-6047-4eca-a8f3-0ff63e221f3a" },

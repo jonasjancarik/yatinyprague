@@ -5,214 +5,552 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Yet Another Tiny Prague</title>
 <meta name="description" content="All of Prague as an illustrated bird's-eye map, painted on volunteers' computers.">
+<meta name="theme-color" content="#0f1f10">
+<link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/img/old-town-square-70.webp" as="image">
 <style>
-  :root {
-    --bg: #f5f2ec; --card: #fffdf9; --ink: #1f1d1a; --muted: #6d685f; --line: #e2dcd0;
-    --accent: #c4501c; --accent-soft: #f4dccd; --map: #2a2723;
-    --s-wait: #34312d; --s-pending: #7d7466; --s-claimed: #e3a52d; --s-submitted: #4f8fb8; --s-accepted: #6fa35a;
-    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  @font-face {
+    font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 700; font-display: swap;
+    src: url(/fonts/bricolage-latin-ext.woff2) format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
   }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #141312; --card: #1d1b19; --ink: #ece7de; --muted: #9c968b; --line: #2f2c28;
-      --accent: #e8763f; --accent-soft: #3a2519; --map: #0f0e0d;
-    }
+  @font-face {
+    font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 700; font-display: swap;
+    src: url(/fonts/bricolage-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  :root {
+    /* forest ground, white ink, one pale lime accent; the paintings bring every other colour */
+    --bg: #0f1f10; --surface: #162a17; --ink: #ffffff; --muted: #a3ada3;
+    --accent: #c6f19d; --accent-ink: #0f1f10;
+    --black: #000000; --white: #ffffff; --white-ink: #0f1f10; --white-soft: #e9eee6; --white-muted: #4f5d50;
+    --roof: #e0662c;
+    --s-wait: #233d24; --s-pending: #46694a; --s-claimed: var(--accent); --s-submitted: #e9eee6;
+    --m: clamp(16px, 1.7vw, 24px); --g: 8px; --sec: clamp(112px, 12vw, 200px);
+    --step-small: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);
+    --step-body: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+    --step-lead: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+    --step-head: clamp(2rem, 1.3rem + 3.2vw, 4rem);
+    --step-display: clamp(3.4rem, 12.4vw, 13rem);
+    --ease: cubic-bezier(.2, .7, .2, 1);
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace; /* taste-skill-ignore: only for real code blocks */
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  a { color: var(--accent); }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 48px; }
-  header h1 { margin: 0; font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; }
-  header p { margin: 6px 0 0; color: var(--muted); max-width: 60ch; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
-  h2 { font-size: 17px; margin: 0 0 12px; }
-  .progress { margin: 28px 0 16px; }
-  .progress .row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .progress .pct { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .progress .of { color: var(--muted); }
-  .bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 10px; }
-  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .6s; }
-  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
-  .tile b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
-  .tile span { color: var(--muted); font-size: 13px; }
-  .mapcard { padding: 0; overflow: hidden; position: relative; }
-  .mapwrap { background: var(--map); overflow: auto; max-height: 78vh; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 var(--step-body)/1.5 "Bricolage Grotesque", system-ui, sans-serif; font-optical-sizing: auto; }
+  img { display: block; max-width: 100%; }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .18em; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  [hidden] { display: none !important; }
+  h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.035em; line-height: .95; }
+  h2 { font-size: var(--step-head); }
+  h3 { font-size: var(--step-lead); letter-spacing: -0.02em; line-height: 1.15; }
+  p { margin: 0; }
+  .small { font-size: var(--step-small); }
+  .muted { color: var(--muted); }
+  .lead { font-size: var(--step-lead); line-height: 1.3; letter-spacing: -0.01em; }
+  .wrap { padding-inline: var(--m); }
+  section { position: relative; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* buttons: square, flat, one fill */
+  .btn { display: inline-flex; align-items: center; gap: .6em; font: 600 var(--step-body)/1 inherit; font-family: inherit; text-decoration: none; border: 0; border-radius: 0; padding: 14px 22px; min-height: 52px; line-height: 1.15; background: var(--accent); color: var(--accent-ink); cursor: pointer; white-space: nowrap; transition: transform .18s var(--ease), background-color .18s; }
+  .btn:hover { background: #d6f7b6; }
+  .btn:active { transform: translateY(1px) scale(.98); }
+  .btn.dark { background: var(--white-ink); color: var(--white); }
+  .btn.dark:hover { background: #24402a; }
+  .btn.quiet { background: var(--surface); color: var(--ink); }
+  .btn.quiet:hover { background: #20381f; }
+  .btn svg { width: 1.1em; height: 1.1em; transition: transform .2s var(--ease); }
+  .btn:hover svg { transform: translateX(3px); }
+
+  /* ---------- hero: text band, name, the contact sheet ---------- */
+  .hero { padding: 20px var(--m) 0; min-height: 100svh; display: flex; flex-direction: column; }
+  .band { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); font-size: var(--step-small); line-height: 1.4; }
+  .band > * { grid-column: span 3; }
+  .band .links { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+  .band .links a { text-decoration: none; font-weight: 500; }
+  .band .links a:hover { text-decoration: underline; }
+  .live { display: flex; gap: 8px; }
+  .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); margin-top: .42em; }
+  @media (prefers-reduced-motion: no-preference) { .dot.on { animation: pulse 1.8s ease-in-out infinite; } }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .namerow { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--g); margin-top: clamp(28px, 6vh, 72px); }
+  .name { font-size: var(--step-display); letter-spacing: -0.05em; line-height: .86; font-weight: 600; margin-left: -.04em; }
+  .preview { flex: none; width: clamp(150px, 27vw, 420px); text-align: left; }
+  .preview .pic { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--surface); }
+  .preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .24s ease; }
+  .preview img.on { opacity: 1; }
+  @media (prefers-reduced-motion: no-preference) { .preview .pic img.on { animation: drift 14s ease-in-out infinite alternate; } }
+  @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.12) translate(-2%, 1%); } }
+  .preview .cap { font-size: var(--step-small); margin: 10px 0 16px; min-height: 4.2em; }
+  .preview .btn { width: 100%; justify-content: space-between; white-space: normal; text-align: left; }
+  .preview .cap b { font-weight: 600; }
+  .sheet { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: var(--g); row-gap: 14px; margin-top: auto; padding: 36px 0 var(--m); }
+  .run { grid-column: span 4; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: var(--g); row-gap: 6px; transition: opacity .24s ease; }
+  .run h3 { grid-column: 1 / -1; font: 500 var(--step-small)/1.3 inherit; font-family: inherit; letter-spacing: 0; }
+  .run button { padding: 0; border: 0; background: var(--surface); cursor: pointer; aspect-ratio: 1; overflow: hidden; border-radius: 0; }
+  .run button img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s var(--ease); }
+  .run button:hover img, .run button[aria-pressed="true"] img { transform: scale(1.08); }
+  .run button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: -3px; }
+  @media (hover: hover) and (pointer: fine) { .sheet:hover .run:not(:hover) { opacity: .35; } }
+  .sheetnote { grid-column: 1 / -1; color: var(--muted); font-size: var(--step-small); }
+
+  /* ---------- progress: quiet figures, the live grid of frames ---------- */
+  .progress { padding: var(--sec) var(--m) 0; }
+  .ptop { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); align-items: start; }
+  .ptop h2 { grid-column: 1 / span 6; }
+  .ptop .lead { grid-column: 8 / span 5; }
+  .figs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--g); margin: clamp(48px, 7vw, 96px) 0 clamp(40px, 5vw, 64px); }
+  .fig b { display: block; font-size: var(--step-head); font-weight: 600; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .fig span { display: block; margin-top: 10px; max-width: 22ch; font-size: var(--step-small); }
+  .meter { height: 8px; background: var(--s-wait); margin: 18px 0 0; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .8s var(--ease); }
+  .maphead { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .views { display: flex; flex-wrap: wrap; gap: 6px; }
+  .views button { font: 500 var(--step-small)/1 inherit; font-family: inherit; border: 0; border-radius: 0; height: 40px; padding: 0 14px; background: var(--surface); color: var(--ink); cursor: pointer; transition: background-color .18s; }
+  .views button:hover { background: #20381f; }
+  .views button[aria-selected="true"] { background: var(--white); color: var(--white-ink); }
+  .views button span { opacity: .65; margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .mapwrap { overflow: auto; max-height: 82vh; margin-inline: calc(-1 * var(--m)); padding-inline: var(--m); }
   canvas { display: block; margin: 0 auto; cursor: crosshair; }
-  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 12px 20px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); }
-  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
-  .tip { position: fixed; pointer-events: none; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.18); display: none; z-index: 5; }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; }
-  td.n { text-align: right; font-variant-numeric: tabular-nums; }
-  .feed { list-style: none; margin: 0; padding: 0; font-size: 14px; }
-  .feed li { padding: 6px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
-  .feed .when { color: var(--muted); white-space: nowrap; }
-  .empty { color: var(--muted); font-size: 14px; }
-  .join { margin-top: 16px; }
-  .join ol { margin: 0 0 16px; padding-left: 20px; }
-  .join li { margin-bottom: 6px; }
-  .cmd { display: flex; gap: 8px; align-items: stretch; margin: 8px 0 4px; }
-  .cmd code { flex: 1; font: 13px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
-  button { font: inherit; border: 0; border-radius: 8px; padding: 8px 14px; background: var(--accent); color: #fff; cursor: pointer; }
-  button.ghost { background: var(--accent-soft); color: var(--ink); }
-  form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
-  input { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 220px; flex: 1; max-width: 320px; }
-  .note { color: var(--muted); font-size: 13px; }
-  .maphead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-  .maphead h2 { margin: 0; }
-  .views { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  .views button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; background: transparent; color: var(--ink); cursor: pointer; }
-  .views button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); }
-  .views button span { color: var(--muted); margin-left: 4px; }
-  a.button { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px; padding: 8px 14px; }
-  a.button:hover { filter: brightness(1.05); }
-  #dlgmap { margin-right: 10px; font-size: 14px; }
-  .cmd code.wrap { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; max-height: 320px; overflow-y: auto; }
-  .cmd button { align-self: flex-start; }
-  details.agent { margin: 14px 0 4px; }
-  details.agent summary { cursor: pointer; font-weight: 600; }
-  details.agent p { margin: 8px 0 0; }
-  .msg { margin-top: 10px; font-size: 14px; }
-  .msg.bad { color: var(--accent); }
-  dialog { border: 0; border-radius: 14px; padding: 0; background: var(--card); color: var(--ink); max-width: min(92vw, 820px); }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
-  dialog img { display: block; width: min(92vw, 820px, calc(100vh - 110px)); aspect-ratio: 1; height: auto; margin: 0 auto; }
-  dialog .cap { padding: 10px 16px; display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
-  .toprow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .topnav { display: flex; gap: 16px; font-size: 14px; }
-  .about { margin-top: 16px; }
-  .about p { margin: 0 0 10px; max-width: 75ch; }
-  .about .credits { margin: 14px 0 0; max-width: none; }
-  .news, .gpt { margin-top: 16px; }
-  .gpt p { max-width: 75ch; }
-  .gpt [hidden], .gpt[hidden] { display: none; }
-  .news p { max-width: 75ch; }
-  .news input[type=email] { max-width: 360px; }
-  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
-  #turnstile:not(:empty) { margin-top: 10px; }
-  footer { margin-top: 32px; color: var(--muted); font-size: 13px; }
-  @media (max-width: 760px) { .tiles { grid-template-columns: repeat(2, 1fr); } .cols { grid-template-columns: 1fr; } }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 18px; font-size: var(--step-small); }
+  .legend i { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; }
+  .orient { margin-top: 10px; color: var(--muted); font-size: var(--step-small); max-width: 90ch; }
+  .tip { position: fixed; pointer-events: none; background: var(--white); color: var(--white-ink); padding: 8px 12px; font-size: var(--step-small); box-shadow: 0 8px 24px rgba(0,0,0,.35); display: none; z-index: 5; max-width: 300px; } /* taste-skill-ignore: tooltip floats */
+
+  /* ---------- the board: one painting cut into squares ---------- */
+  .boardsec { background: var(--black); margin-top: var(--sec); padding: var(--m) var(--m) calc(var(--m) + 8px); }
+  .board { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--g); container-type: inline-size; }
+  .board > * { aspect-ratio: 1; position: relative; overflow: hidden; }
+  .board .pc::before, .board .pc::after { content: ""; position: absolute; inset: 0; background-image: var(--paint); background-size: var(--s) var(--s); background-position: var(--x) var(--y); transition: transform .45s var(--ease), opacity .35s ease; }
+  .board .pc::after { background-image: var(--render); opacity: 0; }
+  .board .pc:hover::before, .board .pc:hover::after { transform: scale(1.08); }
+  .board .pc:hover::after, .board.render .pc::after, .board .pc.flip::after { opacity: 1; }
+  .board.render .pc:hover::after { opacity: 0; }
+  .board .tile { padding: clamp(12px, 1.4vw, 20px); display: flex; flex-direction: column; justify-content: space-between; background: var(--bg); }
+  .board .tile.t-head { background: var(--white); color: var(--white-ink); grid-column: span 2; aspect-ratio: auto; }
+  .board .tile.t-head h2 { font-size: clamp(1.75rem, 3.9cqw, 3.6rem); max-width: 11ch; letter-spacing: -0.035em; line-height: 1; }
+  .board .tile p { font-size: clamp(.9375rem, 1.35cqw, 1.25rem); line-height: 1.3; }
+  .board .tile.t-act { background: var(--accent); color: var(--accent-ink); justify-content: flex-end; }
+  .board .tile.t-act button { all: unset; cursor: pointer; font-weight: 600; font-size: clamp(1rem, 1.6cqw, 1.5rem); line-height: 1.15; display: flex; flex-direction: column; gap: 12px; }
+  .board .tile.t-act button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 4px; }
+  .board .tile.t-act svg { width: 34px; height: 34px; transition: transform .3s var(--ease); }
+  .board .tile.t-act button:hover svg { transform: rotate(90deg); }
+  .boardcap { margin-top: 14px; color: var(--muted); font-size: var(--step-small); }
+
+  /* ---------- how a frame gets painted: a drag row ---------- */
+  .how { padding: var(--sec) 0 0; }
+  .howhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-inline: var(--m); }
+  .arrows { display: flex; gap: var(--g); }
+  .arrows button { width: 52px; height: 52px; border: 0; border-radius: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; transition: transform .18s var(--ease), opacity .2s; }
+  .arrows button:active { transform: scale(.94); }
+  .arrows button:disabled { opacity: .3; cursor: default; }
+  .arrows svg { width: 22px; height: 22px; }
+  .track { height: 6px; background: var(--surface); margin: 22px var(--m) 0; }
+  .track i { display: block; height: 100%; width: 20%; background: var(--ink); transform-origin: left; transition: transform .2s linear; }
+  .row { display: flex; gap: 32px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 32px var(--m) 8px; scroll-padding-inline: var(--m); scrollbar-width: none; overscroll-behavior-x: contain; }
+  .row::-webkit-scrollbar { display: none; }
+  .moment { flex: 0 0 clamp(260px, 22vw, 330px); scroll-snap-align: start; display: flex; flex-direction: column; }
+  .moment h3 { font-size: var(--step-lead); }
+  .moment p { margin-top: 10px; font-size: var(--step-body); }
+  .moment figure { margin: auto 0 0; padding-top: var(--sp, 96px); }
+  .moment img { width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; }
+
+  /* ---------- painters: two-ended rows ---------- */
+  .people { padding: var(--sec) var(--m) 0; display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); }
+  .people > div { grid-column: span 5; }
+  .people > div + div { grid-column: 7 / span 5; }
+  .people h2 { font-size: var(--step-lead); letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 20px; }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+  .rows .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rows .val { color: var(--muted); font-size: var(--step-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rows .rk { width: 2ch; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rows .th { flex: none; width: 32px; height: 32px; background: var(--roof); object-fit: cover; }
+  .rows .empty { color: var(--muted); }
+
+  /* ---------- join: the white field ---------- */
+  .join { margin-top: var(--sec); background: var(--white); color: var(--white-ink); padding: clamp(72px, 9vw, 140px) var(--m); display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); }
+  .join a { color: inherit; }
+  .join .intro { grid-column: 1 / span 5; }
+  .join .jt { grid-column: 1 / -1; font-size: clamp(2.6rem, 1.4rem + 5vw, 6.5rem); letter-spacing: -0.045em; margin-bottom: clamp(32px, 4vw, 64px); }
+  .join .intro .lead { max-width: 24ch; }
+  .join .need { margin-top: 28px; max-width: 40ch; }
+  .join .steps { grid-column: 7 / span 6; }
+  .join ol { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  .join ol > li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; padding-bottom: 28px; }
+  .join ol > li::before { content: counter(s); font-weight: 600; font-size: var(--step-lead); line-height: 1.1; }
+  .cmd { display: flex; align-items: stretch; margin: 14px 0 0; background: var(--white-soft); }
+  .cmd code { flex: 1; font: 14px/1.5 var(--mono); padding: 14px 16px; overflow-x: auto; white-space: pre; color: var(--white-ink); }
+  .cmd code.wrapcode { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-height: 340px; overflow-y: auto; }
+  .cmd button { flex: none; border: 0; border-radius: 0; background: var(--white-ink); color: var(--white); font: 600 var(--step-small)/1 inherit; font-family: inherit; padding: 0 18px; cursor: pointer; min-height: 48px; align-self: stretch; transition: background-color .18s; }
+  .cmd button:hover { background: #24402a; }
+  .join .note { margin-top: 12px; color: var(--white-muted); font-size: var(--step-small); }
+  details.agent { margin-top: 8px; background: var(--white-soft); }
+  details.agent summary { cursor: pointer; padding: 16px 18px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  details.agent summary::-webkit-details-marker { display: none; }
+  details.agent summary::after { content: "+"; font-size: 1.4em; line-height: .8; transition: transform .25s var(--ease); }
+  details.agent[open] summary::after { transform: rotate(45deg); }
+  details.agent .body { padding: 0 18px 18px; }
+  details.agent .body > p { color: var(--white-muted); font-size: var(--step-small); }
+  details.agent .cmd { background: var(--white); }
+  .several { margin-top: 40px; }
+  .several h3 { margin-bottom: 8px; }
+  form { display: flex; gap: var(--g); flex-wrap: wrap; margin-top: 16px; }
+  input { font: inherit; height: 52px; padding: 0 16px; border-radius: 0; border: 2px solid currentColor; background: transparent; color: inherit; flex: 1; min-width: 200px; max-width: 360px; }
+  input::placeholder { color: inherit; opacity: .5; }
+  .msg { margin-top: 12px; font-size: var(--step-small); }
+  .msg.bad { color: #b3261e; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; } /* taste-skill-ignore: hidden spam trap */
+
+  /* ---------- the GPT version: black field ---------- */
+  .gpt { background: var(--black); padding: clamp(72px, 9vw, 140px) var(--m); display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); }
+  .gpt .pics { grid-column: 1 / span 6; display: grid; grid-template-columns: 1fr 1fr; gap: var(--g); }
+  .gpt .pics img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
+  .gpt .txt { grid-column: 8 / span 5; display: flex; flex-direction: column; gap: 20px; }
+  .gpt .cmd { background: var(--surface); }
+  .gpt .cmd code { color: var(--ink); }
+  .gpt .cmd button { background: var(--accent); color: var(--accent-ink); }
+  .gpt .note { color: var(--muted); font-size: var(--step-small); }
+
+  /* ---------- news by email ---------- */
+  .news { padding: var(--sec) var(--m) 0; display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); }
+  .news > * { grid-column: 4 / span 6; }
+  .news .lead { margin-top: 18px; max-width: 34ch; }
+  .news input { border-color: var(--muted); }
+  .news .note { margin-top: 14px; color: var(--muted); font-size: var(--step-small); }
+  .news .msg.bad { color: #ffb4a8; }
+  #turnstile:not(:empty) { margin-top: 12px; }
+
+  /* ---------- about: side facts, wide paragraph ---------- */
+  .about { padding: var(--sec) var(--m) 0; display: grid; grid-template-columns: minmax(160px, 30%) 1fr; column-gap: var(--g); row-gap: 96px; }
+  .facts { display: flex; flex-direction: column; gap: 22px; font-size: var(--step-small); }
+  .facts span { display: block; color: var(--muted); }
+  .facts b { display: block; font-weight: 500; font-size: var(--step-body); }
+  .aboutp { max-width: 50ch; display: flex; flex-direction: column; gap: 22px; }
+  .aboutp p:first-child { font-size: var(--step-lead); line-height: 1.3; letter-spacing: -0.01em; }
+  .credits { display: grid; grid-template-columns: 1fr 1fr; gap: 0 64px; max-width: 900px; }
+  .credits ul { list-style: none; margin: 0; padding: 0; }
+  .credits li { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; font-size: var(--step-small); }
+  .credits li span:last-child { color: var(--muted); white-space: nowrap; }
+  .cword { font-size: var(--step-small); font-weight: 500; color: var(--muted); letter-spacing: 0; padding-top: 7px; }
+  .credits h3 { font-size: var(--step-small); font-weight: 500; color: var(--muted); letter-spacing: 0; margin-bottom: 8px; }
+
+  /* ---------- footer: the last two rows of the board ---------- */
+  footer { padding: var(--sec) var(--m) var(--m); display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); }
+  footer .t { padding: 22px; min-height: 220px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; background: var(--surface); }
+  footer .t-say { grid-column: span 4; }
+  footer .t-say p:first-child { font-size: var(--step-lead); line-height: 1.25; letter-spacing: -0.01em; }
+  footer .t-nav { grid-column: span 3; }
+  footer .t-nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  footer .t-nav a { text-decoration: none; }
+  footer .t-nav a:hover { text-decoration: underline; }
+  footer .t-time { grid-column: span 2; }
+  footer .t-time b { font-size: var(--step-head); font-weight: 600; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  footer .t-mail { grid-column: span 3; }
+  footer .t-mail a { font-size: var(--step-lead); overflow-wrap: anywhere; }
+  footer .t-word { grid-column: span 8; min-height: 320px; background: var(--white); color: var(--white-ink); justify-content: flex-end; }
+  footer .t-word span { font-size: clamp(2.6rem, 6.4vw, 7.4rem); font-weight: 600; letter-spacing: -0.05em; line-height: .86; }
+  footer .t-go { grid-column: span 4; min-height: 320px; background: var(--accent); color: var(--accent-ink); text-decoration: none; transition: background-color .2s; }
+  footer .t-go:hover { background: #d6f7b6; }
+  footer .t-go span { font-size: var(--step-head); font-weight: 600; letter-spacing: -0.04em; line-height: .95; max-width: 12ch; }
+  footer .t-go svg { align-self: flex-end; width: 64px; height: 64px; transition: transform .3s var(--ease); }
+  footer .t-go:hover svg { transform: translate(6px, -6px); }
+
+  dialog { border: 0; border-radius: 0; padding: 0; background: var(--bg); color: var(--ink); max-width: min(94vw, 860px); box-shadow: 0 20px 60px rgba(0,0,0,.5); } /* taste-skill-ignore: dialog floats */
+  dialog::backdrop { background: rgba(0,0,0,.72); }
+  dialog img { width: min(94vw, 860px, calc(100vh - 120px)); aspect-ratio: 1; height: auto; margin: 0 auto; }
+  dialog .cap { padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: var(--step-small); }
+  dialog .cap .acts { display: flex; gap: 16px; align-items: center; }
+  dialog .cap button { font: inherit; font-weight: 600; border: 0; border-radius: 0; background: var(--accent); color: var(--accent-ink); height: 40px; padding: 0 16px; cursor: pointer; }
+
+  /* entrances: parts of a section rise in, one after another; without script everything is simply there */
+  @media (prefers-reduced-motion: no-preference) {
+    .js [data-in] > * { opacity: 0; transform: translateY(24px); transition: opacity .7s var(--ease), transform .7s var(--ease); transition-delay: calc(var(--k, 0) * 80ms); }
+    .js [data-in].in > * { opacity: 1; transform: none; }
+    .js .sheet .run { opacity: 0; transform: translateY(16px); animation: rise .7s var(--ease) forwards; animation-delay: calc(240ms + var(--k, 0) * 70ms); }
+    .js .namerow > * { animation: rise .8s var(--ease) both; }
+    .js .namerow .preview { animation-delay: .12s; }
+    @keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+    @media (hover: hover) and (pointer: fine) { .js .sheet:hover .run:not(:hover) { opacity: .35; } }
+  }
+
+  @media (max-width: 1000px) {
+    .band > * { grid-column: span 6; }
+    .band .links { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; }
+    .run { grid-column: span 6; }
+    .preview { width: 36vw; }
+    .figs { grid-template-columns: repeat(3, 1fr); row-gap: 40px; }
+    .ptop h2 { grid-column: 1 / -1; }
+    .ptop .lead { grid-column: 1 / span 10; margin-top: 24px; }
+    .board { grid-template-columns: repeat(4, 1fr); }
+    .join .intro, .join .steps { grid-column: 1 / -1; }
+    .join .steps { margin-top: 56px; }
+    .gpt .pics, .gpt .txt { grid-column: 1 / -1; }
+    .gpt .txt { margin-top: 32px; }
+    .news > * { grid-column: 1 / span 10; }
+    footer .t-say { grid-column: span 6; } footer .t-nav { grid-column: span 6; }
+    footer .t-time { grid-column: span 6; } footer .t-mail { grid-column: span 6; }
+    footer .t-word, footer .t-go { grid-column: 1 / -1; min-height: 220px; }
+  }
+  @media (max-width: 640px) {
+    .hero { gap: 18px; }
+    .band, .namerow { display: contents; }
+    .band .links { order: 1; justify-content: space-between; margin-bottom: 18px; }
+    .name { order: 2; }
+    .band .what { order: 3; font-size: var(--step-body); }
+    .preview { order: 4; margin-top: 8px !important; }
+    .band .live { order: 5; }
+    .band .live + p { order: 6; }
+    .sheet { order: 7; }
+    .preview { width: 100%; }
+    .run { grid-column: 1 / -1; }
+    .sheet { grid-template-columns: 1fr; margin-top: 32px; }
+    .figs { grid-template-columns: 1fr 1fr; }
+    .fig b { font-size: 2.25rem; }
+    .board { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .board .tile:not(.t-head):not(.t-act) { grid-column: span 2; aspect-ratio: auto; }
+    .board .tile p { font-size: 1rem; }
+    .board .tile.t-head h2 { font-size: 1.375rem; }
+    .arrows { display: none; }
+    .moment { flex-basis: 76vw; }
+    .row { gap: 16px; }
+    .people > div, .people > div + div { grid-column: 1 / -1; }
+    .people > div + div { margin-top: 64px; }
+    .join ol > li { grid-template-columns: 32px 1fr; }
+    .cmd { flex-direction: column; }
+    .cmd button { min-height: 44px; }
+    .news > * { grid-column: 1 / -1; }
+    .about { grid-template-columns: 1fr; row-gap: 48px; }
+    .facts { display: grid; grid-template-columns: 1fr 1fr; order: 1; }
+    .aboutp { order: 0; }
+    .cword { order: 2; margin-bottom: -32px; }
+    .credits { order: 3; grid-template-columns: 1fr; gap: 40px; }
+    footer { grid-template-columns: 1fr 1fr; gap: 6px; }
+    footer .t { padding: 20px; min-height: 160px; }
+    footer .t-word { grid-column: 1 / -1; order: -2; min-height: 160px; }
+    footer .t-go { grid-column: 1 / -1; order: -1; min-height: 180px; }
+    footer .t-nav, footer .t-mail { grid-column: span 1; }
+    footer .t-time, footer .t-say { grid-column: span 1; }
+    footer .t-say { grid-column: 1 / -1; }
+  }
 </style>
 </head>
 <body>
+<script>document.documentElement.classList.add("js");</script>
+
+<header class="hero" id="top">
+  <div class="band">
+    <p class="what" data-t="what">An illustrated bird's-eye map of all of Prague, painted by volunteers on their own computers.</p>
+    <p class="live"><span class="dot" id="livedot"></span><span><span id="liveOf" data-t="loading">Loading…</span><br><span id="liveNow"></span></span></p>
+    <p data-t="sides">Seen from four sides, so you can turn the finished map and walk round the city.</p>
+    <nav class="links" aria-label="Main">
+      <a class="maplink" href="/map" data-t="navMap">See the painted map</a>
+      <a href="#join" data-t="navJoin">Help paint</a>
+      <a href="#about" data-t="navAbout">About the project</a>
+      <a id="langswitch" href="?lang=cs" lang="cs">Česky</a>
+    </nav>
+  </div>
+
+  <div class="namerow">
+    <h1 class="name">Yet Another<br>Tiny Prague</h1>
+    <figure class="preview" aria-live="polite" style="margin:0">
+      <div class="pic" id="pv"></div>
+      <figcaption class="cap" id="pvcap"></figcaption>
+      <a class="btn" href="#join"><span data-t="fGo">Help paint the map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
+    </figure>
+  </div>
+
+  <div class="sheet" id="sheet"></div>
+</header>
+
 <main>
-  <header>
-    <div class="toprow">
-      <h1>Yet Another Tiny Prague</h1>
-      <nav class="topnav"><a href="#about" data-t="navAbout">About the project</a><a id="langswitch" href="?lang=cs" lang="cs">Česky</a></nav>
+  <section class="progress" id="progress">
+    <div class="ptop" data-in>
+      <h2 data-t="progTitle">How far the painting has got</h2>
+      <p class="lead" data-t="progLead">Each square below is one frame of the map. The built-up city comes first, starting at Old Town Square and spreading outwards on all four sides at once. Forests and fields come last.</p>
     </div>
-    <p data-t="intro">All of Prague as an illustrated bird's-eye map, seen from four sides. Volunteers paint it frame by frame from a 3D render of the city, with an open image model running on their own computers.</p>
-    <p id="introGpt" hidden><span id="introGptText"></span> <a id="introGptLink" href="#gpt" hidden></a></p>
-  </header>
-
-  <section class="progress">
-    <div class="row"><span class="pct" id="pct">0%</span><span class="of" id="of" data-t="loading">Loading…</span></div>
-    <div class="bar"><i id="bar"></i></div>
-  </section>
-
-  <section class="tiles">
-    <div class="card tile"><b id="t-active">–</b><span data-t="tActive">computers painting now</span></div>
-    <div class="card tile"><b id="t-rate">–</b><span data-t="tRate">frames painted in the last hour</span></div>
-    <div class="card tile"><b id="t-eta">–</b><span data-t="tEta">to finish at this pace</span></div>
-    <div class="card tile"><b id="t-hours">–</b><span data-t="tHours">hours of computer time given</span></div>
-  </section>
-
-  <section class="card mapcard">
+    <div class="figs" data-in>
+      <div class="fig"><b id="pct">–</b><span id="of" data-t="loading">Loading…</span><div class="meter"><i id="bar"></i></div></div>
+      <div class="fig"><b id="t-active">–</b><span data-t="tActive">computers painting right now</span></div>
+      <div class="fig"><b id="t-rate">–</b><span data-t="tRate">frames painted in the last hour</span></div>
+      <div class="fig"><b id="t-eta">–</b><span data-t="tEta">to finish at this pace</span></div>
+      <div class="fig"><b id="t-hours">–</b><span data-t="tHours">hours of computer time given</span></div>
+    </div>
     <div class="maphead">
-      <h2 data-t="mapTitle">Every frame of the map</h2>
-      <a class="button maplink" href="/map" data-t="mapOpen">Explore the painted map</a>
+      <div class="views" id="views" role="tablist"></div>
+      <a class="btn maplink" href="/map"><span data-t="mapOpen">Explore the painted map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
     </div>
-    <div class="views" id="views" role="tablist"></div>
-    <div class="mapwrap" id="mapwrap"><canvas id="map"></canvas></div>
+    <div class="mapwrap" id="mapwrap"><canvas id="map" aria-label="Every frame of the map, coloured by how far it has got"></canvas></div>
     <div class="legend">
-      <span><i style="background:var(--s-accepted)"></i><span data-t="lgAccepted">Painted (click to see it)</span></span>
+      <span><i style="background:var(--roof)"></i><span data-t="lgAccepted">Painted (click to see it)</span></span>
       <span><i style="background:var(--s-claimed)"></i><span data-t="lgClaimed">Being painted</span></span>
       <span><i style="background:var(--s-submitted)"></i><span data-t="lgSubmitted">Painted, waiting for a check</span></span>
       <span><i style="background:var(--s-pending)"></i><span data-t="lgPending">Ready to paint</span></span>
       <span><i style="background:var(--s-wait)"></i><span data-t="lgWait">Not rendered yet</span></span>
-      <span style="margin-left:auto" id="orientation"></span>
     </div>
+    <p class="orient" id="orientation"></p>
   </section>
   <div class="tip" id="tip"></div>
 
-  <section class="cols">
-    <div class="card">
+  <section class="boardsec" aria-labelledby="boardTitle">
+    <div class="board" id="board" style="--paint:url(/img/board-paint.webp);--render:url(/img/board-render.webp)"></div>
+    <p class="boardcap" data-t="boardCap">Old Town and the National Theatre, from a trial run. 3D model © IPR Praha.</p>
+  </section>
+
+  <section class="how" aria-labelledby="howTitle">
+    <div class="howhead">
+      <h2 id="howTitle" data-t="howTitle">How a frame gets painted</h2>
+      <div class="arrows">
+        <button id="prev" data-ta="back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button>
+        <button id="next" data-ta="forward" aria-label="Forward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+    <div class="track"><i id="howbar"></i></div>
+    <div class="row" id="howrow"></div>
+  </section>
+
+  <section class="people" data-in>
+    <div>
       <h2 data-t="topTitle">Top painters</h2>
-      <table><thead><tr><th>#</th><th data-t="thName">Name</th><th style="text-align:right" data-t="thFrames">Frames</th><th data-t="thLast">Last painted</th></tr></thead><tbody id="people"></tbody></table>
+      <ol class="rows" id="people"></ol>
     </div>
-    <div class="card">
+    <div>
       <h2 data-t="latestTitle">Latest frames</h2>
-      <ul class="feed" id="feed"></ul>
+      <ul class="rows" id="feed"></ul>
     </div>
   </section>
 
-  <section class="card join" id="join">
-    <h2 data-t="joinTitle">Help paint the map</h2>
-    <ol>
-      <li data-t="join1">You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</li>
-      <li data-h="join2">Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</li>
-      <li data-t="join3">Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.</li>
-    </ol>
-    <div class="cmd"><code id="cmd"></code><button class="ghost" data-copy="cmd" data-t="copy">Copy</button></div>
-    <p class="note" data-t="joinNote">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
-
-    <details class="agent">
-      <summary data-t="agentSummary">Prefer to let an AI assistant set it up?</summary>
-      <p class="note" data-t="agentNote">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.</p>
-      <div class="cmd"><code id="agentprompt" class="wrap"></code><button class="ghost" data-copy="agentprompt" data-t="copy">Copy</button></div>
-    </details>
-
-    <h2 style="margin-top:20px" data-t="severalTitle">Painting on several computers?</h2>
-    <p class="note" style="margin:0" data-t="severalNote">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
-    <form id="reg">
-      <input id="regname" name="name" maxlength="32" placeholder="Your name (optional)" data-tp="regPlaceholder" autocomplete="nickname">
-      <button type="submit" data-t="regButton">Get my key</button>
-    </form>
-    <div class="msg" id="regmsg"></div>
+  <section class="join" id="join">
+    <h2 class="jt" data-t="joinTitle">Help paint the map</h2>
+    <div class="intro" data-in>
+      <p class="lead" data-t="joinLead">Lend your computer to the map. It paints frame after frame while you get on with your day.</p>
+      <p class="need" data-t="join1">You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</p>
+    </div>
+    <div class="steps" data-in>
+      <ol>
+        <li><div data-h="join2">Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</div></li>
+        <li><div><span data-t="join3">Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.</span>
+          <div class="cmd"><code id="cmd"></code><button data-copy="cmd" data-t="copy">Copy</button></div>
+          <p class="note" data-t="joinNote">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
+        </div></li>
+      </ol>
+      <details class="agent">
+        <summary data-t="agentSummary">Prefer to let an AI assistant set it up?</summary>
+        <div class="body">
+          <p data-t="agentNote">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.</p>
+          <div class="cmd"><code id="agentprompt" class="wrapcode"></code><button data-copy="agentprompt" data-t="copy">Copy</button></div>
+        </div>
+      </details>
+      <div class="several">
+        <h3 data-t="severalTitle">Painting on several computers?</h3>
+        <p data-t="severalNote">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
+        <form id="reg">
+          <input id="regname" name="name" maxlength="32" placeholder="Your name (optional)" data-tp="regPlaceholder" autocomplete="nickname" aria-label="Your name">
+          <button class="btn dark" type="submit" data-t="regButton">Get my key</button>
+        </form>
+        <div class="msg" id="regmsg"></div>
+      </div>
+    </div>
   </section>
 
-  <section class="card gpt" id="gpt" hidden>
-    <div class="maphead">
+  <section class="gpt" id="gpt" hidden>
+    <div class="pics" data-in>
+      <img src="/img/gpt-f1-0.webp" alt="" width="480" height="480" loading="lazy">
+      <img src="/img/gpt-f2-0.webp" alt="" width="480" height="480" loading="lazy">
+      <img src="/img/gpt-f1-1.webp" alt="" width="480" height="480" loading="lazy">
+      <img src="/img/gpt-f2-1.webp" alt="" width="480" height="480" loading="lazy">
+    </div>
+    <div class="txt" data-in>
       <h2 id="gptTitle">The GPT version of the map</h2>
-      <a class="button maplink" id="gptMap" href="/map?edition=gpt">Explore the GPT map</a>
+      <p class="lead" id="gptIntro"></p>
+      <p><b id="gptOf"></b> <span id="gptSpent"></span></p>
+      <p class="note" id="gptTop"></p>
+      <div id="gptJoin">
+        <p id="gptHow"></p>
+        <div class="cmd"><code id="gptcmd"></code><button data-copy="gptcmd" data-t="copy">Copy</button></div>
+        <p class="note" id="gptNote" style="margin-top:12px"></p>
+      </div>
+      <p class="note" id="gptClosed" hidden></p>
+      <div><a class="btn" id="gptMap" href="/map?edition=gpt"><span id="gptMapText">Explore the GPT map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a></div>
     </div>
-    <p id="gptIntro"></p>
-    <p class="gptstats"><b id="gptOf"></b> <span id="gptSpent"></span></p>
-    <p class="note" id="gptTop"></p>
-    <div id="gptJoin">
-      <p id="gptHow"></p>
-      <div class="cmd"><code id="gptcmd"></code><button class="ghost" data-copy="gptcmd" data-t="copy">Copy</button></div>
-      <p class="note" id="gptNote"></p>
-    </div>
-    <p class="note" id="gptClosed" hidden></p>
   </section>
 
-  <section class="card news" id="news" hidden>
-    <h2 data-t="newsTitle">News by email</h2>
-    <p class="note" style="margin:0" data-t="newsNote">An occasional email when another part of Prague is finished or when the project needs more painters. A few emails a year, nothing else.</p>
-    <form id="newsform">
-      <input id="newsemail" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" data-tp="newsPlaceholder">
-      <input id="newsweb" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button type="submit" data-t="newsButton">Sign me up</button>
-    </form>
-    <div id="turnstile"></div>
-    <div class="msg" id="newsmsg"></div>
-    <p class="note" style="margin:10px 0 0" data-h="newsConsent"></p>
+  <section class="news" id="news" hidden>
+    <div data-in>
+      <h2 data-t="newsTitle">News by email</h2>
+      <p class="lead" data-t="newsNote">An occasional email when another part of Prague is finished or when the project needs more painters. A few emails a year, nothing else.</p>
+      <form id="newsform">
+        <input id="newsemail" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" data-tp="newsPlaceholder" aria-label="Email">
+        <input id="newsweb" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button class="btn" type="submit" data-t="newsButton">Sign me up</button>
+      </form>
+      <div id="turnstile"></div>
+      <div class="msg" id="newsmsg"></div>
+      <p class="note" data-h="newsConsent"></p>
+    </div>
   </section>
 
-  <section class="card about" id="about">
-    <h2 data-t="aboutTitle">About the project</h2>
-    <p data-t="about1">Yet Another Tiny Prague turns a real 3D model of Prague into an illustrated bird's-eye map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help paint.</p>
-    <p data-t="about2">The city is rendered frame by frame from one fixed camera looking down at an angle. An open image model, FLUX.2 klein, with a style LoRA repaints each frame on a volunteer's computer. A quick automatic check compares every painting with its 3D render, and neighbouring frames are blended where they overlap.</p>
-    <p data-h="about3">The idea and the painting style come from Marcelo Eduardo's <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, an illustrated map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Yet Another Tiny Prague uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.</p>
-    <p class="note credits" data-h="credits">3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)</p>
+  <section class="about" id="about" aria-label="About the project">
+    <div class="facts" data-in>
+      <p><span data-t="fArea">Area</span><b data-t="vArea">496 km², all of Prague</b></p>
+      <p><span data-t="fFrames">Frames</span><b data-t="vFrames">20,670 in four views</b></p>
+      <p><span data-t="fCamera">Camera</span><b data-t="vCamera">Tilted 30°, 3.4 pixels per metre</b></p>
+      <p><span data-t="fFrame">One frame</span><b data-t="vFrame">1,024 pixels, about 300 m across</b></p>
+    </div>
+    <div class="aboutp" data-in>
+      <p data-t="about1">Yet Another Tiny Prague turns a real 3D model of Prague into an illustrated bird's-eye map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help paint.</p>
+      <p data-h="about3"></p>
+    </div>
+    <h3 class="cword" data-t="creditsWord">Credits</h3>
+    <div class="credits" data-in>
+      <ul>
+        <li><a href="https://www.geoportalpraha.cz/" data-t="c1">3D city model, IPR Praha</a><span>CC BY 4.0</span></li>
+        <li><a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B" data-t="c2">FLUX.2 klein 4B, Black Forest Labs</a><span>Apache 2.0</span></li>
+        <li><a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b" data-t="c3">Pixel-map LoRA, Marcelo Eduardo</a><span>Hugging Face</span></li>
+        <li><a href="https://www.openstreetmap.org/copyright" data-t="c4">City outline, OpenStreetMap contributors</a><span>ODbL</span></li>
+      </ul>
+      <ul>
+        <li><a href="https://www.blender.org/" data-t="c5">Renders made with Blender</a><span>GPL</span></li>
+        <li><a href="https://openseadragon.github.io/" data-t="c6">Zoomable map, OpenSeadragon</a><span>BSD-3</span></li>
+        <li><a href="https://github.com/ateliertriay/bricolage" data-t="c7">Typeface, Bricolage Grotesque</a><span>OFL</span></li>
+        <li><a href="https://cadeoflavio.marceloeduardo.com/" data-t="c8">The idea, MiniDF</a><span>Marcelo Eduardo</span></li>
+      </ul>
+    </div>
   </section>
-  <footer><a id="privacylink" href="/privacy" data-t="privacy">Privacy</a></footer>
 </main>
 
-<dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><span><a id="dlgmap" href="/map" data-t="dlgMap">See it on the map</a> <button class="ghost" id="dlgclose" data-t="close">Close</button></span></div></dialog>
+<footer>
+  <div class="t t-say">
+    <p data-t="fSay">A volunteer project, made in Prague.</p>
+    <p class="small muted"><span data-t="fNot">Not run by or affiliated with IPR Praha or Marcelo Eduardo.</span> <a id="privacylink" href="/privacy" data-t="privacy">Privacy</a></p>
+  </div>
+  <div class="t t-nav">
+    <ul>
+      <li><a class="maplink" href="/map" data-t="navMap">See the painted map</a></li>
+      <li><a href="#progress" data-t="navProgress">How far it has got</a></li>
+      <li><a href="#join" data-t="navJoin">Help paint</a></li>
+      <li><a href="#about" data-t="navAbout">About the project</a></li>
+    </ul>
+    <p class="small muted" data-t="fNav">Painted frame by frame, by anyone who joins in.</p>
+  </div>
+  <div class="t t-time">
+    <p class="small muted" data-t="fTime">In Prague it's</p>
+    <b id="clock">–</b>
+  </div>
+  <div class="t t-mail">
+    <p class="small muted" data-t="fMail">Questions, ideas, a bug in the map?</p>
+    <a href="mailto:yatinyprague@j11k.eu">yatinyprague@j11k.eu</a>
+  </div>
+  <div class="t t-word"><span>Yet Another<br>Tiny Prague</span></div>
+  <a class="t t-go" href="#join"><span data-t="fGo">Help paint the map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10"/></svg></a>
+</footer>
+
+<dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><span class="acts"><a id="dlgmap" href="/map" data-t="dlgMap">See it on the map</a> <button id="dlgclose" data-t="close">Close</button></span></div></dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -240,13 +578,27 @@ function plural(n, forms) {
 
 const TEXT = {
   en: {
-    navAbout: "About the project",
-    intro: "All of Prague as an illustrated bird's-eye map, seen from four sides. Volunteers paint it frame by frame from a 3D render of the city, with an open image model running on their own computers. Each square below is one frame; empty squares are still waiting their turn. The built-up city comes first, starting at Old Town Square and spreading outwards on all four sides at once, and the forests and fields come last.",
+    what: "An illustrated bird's-eye map of all of Prague, painted by volunteers on their own computers.",
+    sides: "Seen from four sides, so you can turn the finished map and walk round the city.",
+    navMap: "See the painted map", navJoin: "Help paint", navAbout: "About the project", navProgress: "How far it has got",
     loading: "Loading…",
+    liveOf: (a, t) => num(a) + " of " + num(t) + " frames painted",
+    liveNow: (n) => n === 0 ? "No computers painting right now" : n === 1 ? "1 computer painting right now" : num(n) + " computers painting right now",
+    runs: {
+      oldtown: ["Old Town Square from four sides", "The same square painted from four directions. Each direction is a map of its own."],
+      castle: ["Prague Castle from four sides", "Hradčany and St Vitus Cathedral, turned a quarter at a time."],
+      zizkov: ["Žižkov Tower from four sides", "The TV tower and the blocks of Žižkov around it."],
+      trial: ["Old Town by the river", "Four neighbouring frames from an early trial, before they were blended together."],
+      render: ["The same spot as a 3D render", "What every painter starts from: a frame of IPR Praha's 3D model of the city."],
+      gpt: ["Old Town by OpenAI's image model", "A test frame for the second map, painted by GPT instead of an open model."],
+    },
+    sheetNote: "Sample frames from test runs, painted the same way as the map. Point at one, or tap it, to see it larger.",
+    progTitle: "How far the painting has got",
+    progLead: "Each square below is one frame of the map. The built-up city comes first, starting at Old Town Square and spreading outwards on all four sides at once. Forests and fields come last.",
     of: (a, t) => num(a) + " of " + num(t) + " frames painted",
-    tActive: "computers painting now", tRate: "frames painted in the last hour", tEta: "to finish at this pace", tHours: "hours of computer time given",
+    tActive: "computers painting right now", tRate: "frames painted in the last hour", tEta: "to finish at this pace", tHours: "hours of computer time given",
     done: "done",
-    mapTitle: "Every frame of the map", mapOpen: "Explore the painted map",
+    mapOpen: "Explore the painted map",
     lgAccepted: "Painted (click to see it)", lgClaimed: "Being painted", lgSubmitted: "Painted, waiting for a check", lgPending: "Ready to paint", lgWait: "Not rendered yet",
     views: { h0: "Looking north", h90: "Looking east", h180: "Looking south", h270: "Looking west" },
     viewDone: (a, t) => num(a) + " of " + num(t),
@@ -258,10 +610,28 @@ const TEXT = {
     },
     status: { waiting_input: "not rendered yet", rendered: "3D render being checked", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" },
     by: (name) => " by " + name,
-    topTitle: "Top painters", thName: "Name", thFrames: "Frames", thLast: "Last painted",
-    latestTitle: "Latest frames",
+    boardTitle: "From 3D model to painting",
+    board: [
+      "This picture is four frames of the map, blended where they overlap.",
+      "Each frame shows about 300 metres of the city from side to side.",
+      "Point at a square, or tap it, to see the 3D render it was painted from.",
+    ],
+    boardRender: "Show the whole 3D render", boardPaint: "Show the whole painting",
+    boardCap: "Old Town and the National Theatre, from a trial run. 3D model © IPR Praha.",
+    howTitle: "How a frame gets painted", back: "Back", forward: "Forward",
+    how: [
+      ["It starts with a 3D city", "IPR Praha publishes a detailed 3D model of the whole city as open data, down to every roof and tree."],
+      ["Then a camera looks down", "Blender renders the model from one fixed camera tilted 30°: a square frame every 226 metres, from four sides."],
+      ["A volunteer's computer paints it", "An open image model, FLUX.2 klein, with a pixel-map style repaints the render in one to three minutes."],
+      ["The painting is checked", "The site compares each painting with its render, so streets and buildings stay where they really are. Some frames are painted twice, to check the painters."],
+      ["Neighbours are blended", "Frames overlap by a quarter of their width, and the overlaps are blended so the seams disappear."],
+      ["And it's on the map", "Within a minute the frame turns up on the zoomable map, where you can turn the city round."],
+    ],
+    topTitle: "Top painters", latestTitle: "Latest frames",
+    frames: (n) => num(n) + " " + plural(n, ["frame", "frames"]),
     nobody: "Nobody has finished a frame yet. Be the first!", noFrames: "No frames painted yet.",
     joinTitle: "Help paint the map",
+    joinLead: "Lend your computer to the map. It paints frame after frame while you get on with your day.",
     join1: "You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.",
     join2: 'Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.',
     join3: "Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.",
@@ -287,11 +657,18 @@ const TEXT = {
     severalNote: "Pick a name once and use the same key everywhere, so all your frames count for you.",
     regPlaceholder: "Your name (optional)", regButton: "Get my key",
     regDone: (name) => "You're <b>" + esc(name) + "</b>. Keep this key private; it's shown only once. Use this command on each of your computers:",
-    aboutTitle: "About the project",
+    fArea: "Area", vArea: "496 km², all of Prague",
+    fFrames: "Frames", vFrames: "20,670 in four views",
+    fCamera: "Camera", vCamera: "Tilted 30°, 3.4 pixels per metre",
+    fFrame: "One frame", vFrame: "1,024 pixels, about 300 m across",
     about1: "Yet Another Tiny Prague turns a real 3D model of Prague into an illustrated bird's-eye map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help paint.",
-    about2: "The city is rendered frame by frame by a camera looking down at an angle, from four sides, so you can turn the finished map and walk round it. An open image model, FLUX.2 klein, with a style LoRA repaints each frame on a volunteer's computer. A quick automatic check compares every painting with its 3D render, and neighbouring frames are blended where they overlap.",
     about3: 'The idea and the painting style come from Marcelo Eduardo\'s <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, an illustrated map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Yet Another Tiny Prague uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.',
-    credits: '3D city model: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Image model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> by Black Forest Labs (Apache 2.0) · Pixel-map LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> by Marcelo Eduardo · City outline: OpenStreetMap contributors (ODbL)',
+    creditsWord: "Credits",
+    c1: "3D city model, IPR Praha", c2: "FLUX.2 klein 4B, Black Forest Labs", c3: "Pixel-map LoRA, Marcelo Eduardo", c4: "City outline, OpenStreetMap contributors",
+    c5: "Renders made with Blender", c6: "Zoomable map, OpenSeadragon", c7: "Typeface, Bricolage Grotesque", c8: "The idea, MiniDF",
+    fSay: "A volunteer project, made in Prague.", fNot: "Not run by or affiliated with IPR Praha or Marcelo Eduardo.",
+    fNav: "Painted frame by frame, by anyone who joins in.",
+    fTime: "In Prague it's", fMail: "Questions, ideas, a bug in the map?", fGo: "Help paint the map",
     dlgCap: (id, who) => "Frame " + id + " · painted by " + (who || "someone"),
     dlgMap: "See it on the map", close: "Close",
     newsTitle: "News by email",
@@ -305,13 +682,27 @@ const TEXT = {
     days: (d) => num(d) + " " + plural(d, ["day", "days"]),
   },
   cs: {
-    navAbout: "O projektu",
-    intro: "Celá Praha jako ilustrovaná mapa z ptačí perspektivy, a to ze čtyř stran. Dobrovolníci ji malují políčko po políčku podle 3D renderu města, a to otevřeným obrazovým modelem na svých vlastních počítačích. Každý čtvereček níže je jedno políčko; prázdné čtverečky na svou řadu teprve čekají. Nejdřív přijde na řadu zastavěné město, od Staroměstského náměstí dál od centra a na všech čtyřech stranách zároveň, lesy a pole až nakonec.",
+    what: "Ilustrovaná mapa celé Prahy z ptačí perspektivy, kterou malují dobrovolníci na svých vlastních počítačích.",
+    sides: "Ze čtyř stran, takže hotovou mapu půjde otáčet a obejít město dokola.",
+    navMap: "Prohlédnout namalovanou mapu", navJoin: "Pomoct s malováním", navAbout: "O projektu", navProgress: "Kam už malování došlo",
     loading: "Načítám…",
-    of: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
-    tActive: "Počítače, které právě malují", tRate: "Políčka namalovaná za poslední hodinu", tEta: "Zbývá při současném tempu", tHours: "Hodiny strojového času od dobrovolníků",
+    liveOf: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
+    liveNow: (n) => n === 0 ? "Právě nemaluje žádný počítač" : n === 1 ? "Právě maluje 1 počítač" : n <= 4 ? "Právě malují " + n + " počítače" : "Právě maluje " + num(n) + " počítačů",
+    runs: {
+      oldtown: ["Staroměstské náměstí ze čtyř stran", "Stejné náměstí namalované ze čtyř směrů. Každý směr je samostatná mapa."],
+      castle: ["Pražský hrad ze čtyř stran", "Hradčany a katedrála sv. Víta, pokaždé otočené o čtvrt otáčky."],
+      zizkov: ["Žižkovská věž ze čtyř stran", "Televizní vysílač a žižkovské bloky kolem něj."],
+      trial: ["Staré Město u řeky", "Čtyři sousední políčka z prvního pokusu, ještě než se prolnula."],
+      render: ["Totéž místo jako 3D render", "Z toho vychází každý malíř: políčko 3D modelu města od IPR Praha."],
+      gpt: ["Staré Město od modelu OpenAI", "Zkušební políčko druhé mapy, kterou maluje GPT místo otevřeného modelu."],
+    },
+    sheetNote: "Ukázková políčka z testů, namalovaná stejně jako mapa. Najeďte na některé nebo na ně klepněte a uvidíte ho zvětšené.",
+    progTitle: "Kam už malování došlo",
+    progLead: "Každý čtvereček níže je jedno políčko mapy. Nejdřív přijde na řadu zastavěné město, od Staroměstského náměstí dál od centra a na všech čtyřech stranách zároveň. Lesy a pole až nakonec.",
+    of: (a, t) => "namalováno " + num(a) + " z " + num(t) + " políček",
+    tActive: "počítačů právě maluje", tRate: "políček namalováno za poslední hodinu", tEta: "zbývá při současném tempu", tHours: "hodin strojového času od dobrovolníků",
     done: "hotovo",
-    mapTitle: "Všechna políčka mapy", mapOpen: "Prohlédnout namalovanou mapu",
+    mapOpen: "Prohlédnout namalovanou mapu",
     lgAccepted: "Namalováno (kliknutím zobrazíte)", lgClaimed: "Právě se maluje", lgSubmitted: "Namalováno, čeká na kontrolu", lgPending: "Připraveno k malování", lgWait: "Zatím bez 3D podkladu",
     views: { h0: "Pohled na sever", h90: "Pohled na východ", h180: "Pohled na jih", h270: "Pohled na západ" },
     viewDone: (a, t) => num(a) + " z " + num(t),
@@ -323,10 +714,28 @@ const TEXT = {
     },
     status: { waiting_input: "zatím bez 3D podkladu", rendered: "3D podklad se kontroluje", pending: "připraveno k malování", claimed: "právě se maluje", submitted: "čeká na kontrolu", accepted: "namalováno" },
     by: (name) => ", malíř: " + name,
-    topTitle: "Nejpilnější malíři", thName: "Jméno", thFrames: "Políčka", thLast: "Naposledy",
-    latestTitle: "Nejnovější políčka",
+    boardTitle: "Od 3D modelu k obrazu",
+    board: [
+      "Tento obrázek tvoří čtyři políčka mapy, prolnutá v místě, kde se překrývají.",
+      "Každé políčko zabírá asi 300 metrů města zleva doprava.",
+      "Najeďte na čtverec nebo na něj klepněte a uvidíte 3D render, ze kterého vznikl.",
+    ],
+    boardRender: "Ukázat celý 3D render", boardPaint: "Ukázat celý obraz",
+    boardCap: "Staré Město a Národní divadlo z prvního pokusu. 3D model © IPR Praha.",
+    howTitle: "Jak se políčko maluje", back: "Zpět", forward: "Dál",
+    how: [
+      ["Na začátku je 3D město", "IPR Praha zveřejňuje podrobný 3D model celého města jako otevřená data, až po každou střechu a strom."],
+      ["Pak se dívá kamera", "Blender model vyrenderuje jednou pevnou kamerou skloněnou o 30°: čtvercové políčko každých 226 metrů, ze čtyř stran."],
+      ["Maluje počítač dobrovolníka", "Otevřený obrazový model FLUX.2 klein se stylem pixelové mapy render přemaluje za jednu až tři minuty."],
+      ["Obraz se zkontroluje", "Web porovná každý obraz s jeho renderem, aby ulice a budovy zůstaly tam, kde opravdu jsou. Některá políčka se malují dvakrát, pro kontrolu malířů."],
+      ["Sousedé se prolnou", "Políčka se překrývají o čtvrtinu šířky a překryvy se prolnou, takže švy zmizí."],
+      ["A je na mapě", "Do minuty se políčko objeví na přibližovací mapě, kde jde město otáčet."],
+    ],
+    topTitle: "Nejpilnější malíři", latestTitle: "Nejnovější políčka",
+    frames: (n) => num(n) + " " + plural(n, ["políčko", "políčka", "políček"]),
     nobody: "Zatím nikdo nedokončil ani jedno políčko. Buďte první!", noFrames: "Zatím není nic namalováno.",
     joinTitle: "Pomozte mapu namalovat",
+    joinLead: "Půjčte mapě svůj počítač. Maluje políčko za políčkem, zatímco vy děláte něco jiného.",
     join1: "Potřebujete Mac s čipem Apple Silicon a 32 GB paměti, nebo PC s grafickou kartou NVIDIA s alespoň 12 GB paměti, a k tomu asi 10 GB volného místa na disku.",
     join2: 'Nainstalujte <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, malý nástroj pro Python. Všechno ostatní už připraví sám.',
     join3: "Spusťte tento příkaz v terminálu a nechte ho běžet. Při prvním spuštění se zeptá, pod jakým jménem vás má uvádět v žebříčku; když jen stisknete Enter, dostanete náhodné jméno.",
@@ -352,11 +761,18 @@ const TEXT = {
     severalNote: "Zvolte si jméno jednou a všude používejte stejný klíč, ať se vám započítají všechna políčka.",
     regPlaceholder: "Vaše jméno (nepovinné)", regButton: "Získat klíč",
     regDone: (name) => "Jste <b>" + esc(name) + "</b>. Klíč si nechte pro sebe, ukáže se jen jednou. Na každém svém počítači použijte tento příkaz:",
-    aboutTitle: "O projektu",
+    fArea: "Rozloha", vArea: "496 km², celá Praha",
+    fFrames: "Políčka", vFrames: "20 670 ve čtyřech pohledech",
+    fCamera: "Kamera", vCamera: "Sklon 30°, 3,4 pixelu na metr",
+    fFrame: "Jedno políčko", vFrame: "1 024 pixelů, asi 300 m na šířku",
     about1: "Yet Another Tiny Prague převádí skutečný 3D model Prahy do ilustrované mapy z ptačí perspektivy ve stylu poklidných budovatelských her. Každá budova, ulice i strom zůstávají tam, kde ve skutečnosti jsou. Ano, pár malých Prah už existuje; tuhle může pomoct namalovat kdokoli.",
-    about2: "Město se políčko po políčku vyrenderuje kamerou, která se dívá šikmo shora, a to ze čtyř stran, takže hotovou mapu jde otáčet a obejít město dokola. Otevřený obrazový model FLUX.2 klein se stylovým LoRA pak každé políčko přemaluje na počítači některého z dobrovolníků. Rychlá automatická kontrola porovná každý obrázek s jeho 3D podkladem a sousední políčka se v místě překryvu prolnou.",
     about3: 'Nápad i styl malby pocházejí z <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, ilustrované mapy Brasílie od Marcela Eduarda, a z jeho <a href="https://marceloeduardo.com/pixel-lora-training.html">pokusů s trénováním otevřených pixelartových modelů</a>. MiniDF namaloval Codex; jeho LoRA modely přinášejí stejný vzhled otevřeným modelům, které zvládnou běžné počítače. Yet Another Tiny Prague jeho LoRA používá beze změn, vlastní jsou 3D podklad Prahy, mřížka políček a zapojení dobrovolníků. Jde o samostatný projekt, který s ním není nijak spojený.',
-    credits: '3D model města: <a href="https://www.geoportalpraha.cz/">IPR Praha</a> (CC BY 4.0) · Obrazový model: <a href="https://huggingface.co/black-forest-labs/FLUX.2-klein-4B">FLUX.2 klein 4B</a> od Black Forest Labs (Apache 2.0) · Pixelartový LoRA: <a href="https://huggingface.co/handful/mndf-pixel-flux2-klein-4b">handful/mndf-pixel-flux2-klein-4b</a> od Marcela Eduarda · Hranice města: přispěvatelé OpenStreetMap (ODbL)',
+    creditsWord: "Zdroje",
+    c1: "3D model města, IPR Praha", c2: "FLUX.2 klein 4B, Black Forest Labs", c3: "Pixelartový LoRA, Marcelo Eduardo", c4: "Hranice města, přispěvatelé OpenStreetMap",
+    c5: "Rendery z Blenderu", c6: "Přibližovací mapa, OpenSeadragon", c7: "Písmo Bricolage Grotesque", c8: "Nápad, MiniDF",
+    fSay: "Dobrovolnický projekt z Prahy.", fNot: "Nesouvisí s IPR Praha ani s Marcelem Eduardem.",
+    fNav: "Maluje se políčko po políčku, kdokoli se může přidat.",
+    fTime: "V Praze je", fMail: "Dotaz, nápad, chyba v mapě?", fGo: "Pomozte mapu namalovat",
     dlgCap: (id, who) => "Políčko " + id + " · malíř: " + (who || "neznámý"),
     dlgMap: "Ukázat na mapě", close: "Zavřít",
     newsTitle: "Novinky e-mailem",
@@ -382,6 +798,7 @@ document.documentElement.lang = LANG;
 document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
 document.querySelectorAll("[data-h]").forEach((el) => (el.innerHTML = T[el.dataset.h]));
 document.querySelectorAll("[data-tp]").forEach((el) => (el.placeholder = T[el.dataset.tp]));
+document.querySelectorAll("[data-ta]").forEach((el) => el.setAttribute("aria-label", T[el.dataset.ta]));
 const other = LANG === "cs" ? "en" : "cs";
 $("langswitch").href = "?lang=" + other;
 $("langswitch").lang = other;
@@ -396,6 +813,92 @@ function duration(hours) {
   if (hours < 48) return Math.round(hours) + " h";
   return T.days(Math.round(hours / 24));
 }
+
+// ---- the contact sheet: sample frames in runs; pointing at one shows it in the large frame
+const RUNS = [
+  ["oldtown", ["old-town-square-70", "old-town-square-160", "old-town-square-250", "old-town-square-340"]],
+  ["castle", ["prague-castle-70", "prague-castle-160", "prague-castle-250", "prague-castle-340"]],
+  ["zizkov", ["zizkov-tower-70", "zizkov-tower-160", "zizkov-tower-250", "zizkov-tower-340"]],
+  ["trial", ["trial-r0-c0", "trial-r0-c1", "trial-r1-c0", "trial-r1-c1"]],
+  ["render", ["trial-r0-c0-render", "trial-r0-c1-render", "trial-r1-c0-render", "trial-r1-c1-render"]],
+  ["gpt", ["gpt-f1-0", "gpt-f2-0", "gpt-f1-1", "gpt-f2-1"]],
+];
+const pvImgs = new Map();
+function preview(run, file, btn) {
+  if (!pvImgs.has(file)) {
+    const im = new Image();
+    im.src = "/img/" + file + ".webp"; im.alt = ""; im.width = 480; im.height = 480;
+    $("pv").appendChild(im);
+    pvImgs.set(file, im);
+  }
+  const show = pvImgs.get(file);
+  const on = () => { $("pv").querySelectorAll("img.on").forEach((i) => i !== show && i.classList.remove("on")); show.classList.add("on"); };
+  show.complete ? on() : (show.onload = on);
+  $("pvcap").innerHTML = "<b>" + esc(T.runs[run][0]) + "</b><br>" + esc(T.runs[run][1]);
+  document.querySelectorAll(".run button[aria-pressed]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+}
+$("sheet").innerHTML = RUNS.map(([run, files], k) =>
+  "<div class='run' style='--k:" + k + "'><h3>" + esc(T.runs[run][0]) + "</h3>" +
+  files.map((f) => "<button type='button' aria-pressed='false' data-run='" + run + "' data-f='" + f + "' aria-label='" + esc(T.runs[run][0]) + "'><img src='/img/" + f + ".webp' alt='' width='480' height='480'" + (k > 2 ? " loading='lazy'" : "") + "></button>").join("") +
+  "</div>").join("") + "<p class='sheetnote'>" + esc(T.sheetNote) + "</p>";
+const pick = (e) => { const b = e.target.closest("button[data-f]"); if (b) preview(b.dataset.run, b.dataset.f, b); };
+$("sheet").addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") pick(e); });
+$("sheet").addEventListener("click", pick);
+$("sheet").addEventListener("focusin", pick);
+preview("oldtown", "old-town-square-70", $("sheet").querySelector("button"));
+
+// ---- the board: one painting cut into squares; each square can show the 3D render it came from
+const board = $("board");
+const TILES = { 0: "head", 4: "f0", 8: "f1", 12: "f2", 22: "act" };
+board.innerHTML = Array.from({ length: 23 }, (_, k) => {
+  const t = TILES[k];
+  if (!t) return "<div class='pc'></div>";
+  if (t === "head") return "<div class='tile t-head'><h2 id='boardTitle'>" + esc(T.boardTitle) + "</h2></div>";
+  if (t === "act") return "<div class='tile t-act'><button type='button' id='boardBtn' aria-pressed='false'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' aria-hidden='true'><path d='M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5'/></svg><span>" + esc(T.boardRender) + "</span></button></div>";
+  return "<div class='tile'><p>" + esc(T.board[+t[1]]) + "</p></div>";
+}).join("");
+function cutBoard() {
+  const r = board.getBoundingClientRect(), side = Math.max(r.width, r.height);
+  const ox = (side - r.width) / 2, oy = (side - r.height) / 2;
+  board.style.setProperty("--s", side + "px");
+  board.querySelectorAll(".pc").forEach((el) => {
+    const x = el.offsetLeft, y = el.offsetTop;
+    el.style.setProperty("--x", -(x + ox) + "px");
+    el.style.setProperty("--y", -(y + oy) + "px");
+  });
+}
+cutBoard();
+new ResizeObserver(cutBoard).observe(board);
+board.addEventListener("click", (e) => {
+  const pc = e.target.closest(".pc");
+  if (pc) { pc.classList.toggle("flip"); return; }
+  const b = e.target.closest("#boardBtn");
+  if (!b) return;
+  board.querySelectorAll(".pc.flip").forEach((p) => p.classList.remove("flip"));
+  const on = board.classList.toggle("render");
+  b.setAttribute("aria-pressed", String(on));
+  b.querySelector("span").textContent = on ? T.boardPaint : T.boardRender;
+});
+
+// ---- how a frame gets painted: a row you can drag or step through
+const HOW_PICS = ["step-render", "old-town-square-70-render", "step-paint", "zizkov-tower-70", "board-paint", "prague-castle-160"];
+const SPACE = [96, 40, 136, 64, 112, 24];
+$("howrow").innerHTML = T.how.map(([h, p], k) =>
+  "<article class='moment' style='--sp:" + SPACE[k] + "px'><h3>" + esc(h) + "</h3><p>" + esc(p) + "</p><figure><img src='/img/" + HOW_PICS[k] + ".webp' alt='' loading='lazy' width='720' height='900'></figure></article>").join("");
+const row = $("howrow");
+function howBar() {
+  const max = row.scrollWidth - row.clientWidth, share = row.clientWidth / row.scrollWidth;
+  $("howbar").style.width = (share * 100) + "%";
+  $("howbar").style.transform = "translateX(" + (max > 0 ? (row.scrollLeft / max) * ((1 - share) / share) * 100 : 0) + "%)";
+  $("prev").disabled = row.scrollLeft <= 2;
+  $("next").disabled = row.scrollLeft >= max - 2;
+}
+row.addEventListener("scroll", howBar, { passive: true });
+window.addEventListener("resize", howBar);
+howBar();
+const stepBy = (d) => row.scrollBy({ left: d * (row.querySelector(".moment").offsetWidth + 32), behavior: "smooth" });
+$("prev").onclick = () => stepBy(-1);
+$("next").onclick = () => stepBy(1);
 
 // ---- command and registration
 $("cmd").textContent = "uv run " + clientUrl;
@@ -413,7 +916,7 @@ $("reg").addEventListener("submit", async (e) => {
   const d = await r.json();
   if (!r.ok) { msg.className = "msg bad"; msg.textContent = d.error; return; }
   msg.innerHTML = T.regDone(d.name) +
-    '<div class="cmd"><code id="cmdkey"></code><button class="ghost" data-copy="cmdkey">' + esc(T.copy) + '</button></div>';
+    '<div class="cmd"><code id="cmdkey"></code><button data-copy="cmdkey">' + esc(T.copy) + '</button></div>';
   $("cmdkey").textContent = "uv run " + clientUrl + " --token " + d.token;
 });
 
@@ -443,6 +946,7 @@ async function turnstileToken() {
 fetch("/api/newsletter").then((r) => r.json()).then((c) => {
   if (!c.enabled || !c.turnstile_sitekey) return;
   $("news").hidden = false;
+  watch($("news"));
   $("agentprompt").textContent = T.agent(true);
   $("newsemail").addEventListener("focus", () => loadTurnstile(c.turnstile_sitekey).catch(() => {}), { once: true });
   $("newsform").addEventListener("submit", async (e) => {
@@ -468,13 +972,14 @@ fetch("/api/newsletter").then((r) => r.json()).then((c) => {
   });
 }).catch(() => {});
 
-// ---- map
+// ---- the live grid of frames
 const canvas = $("map"), g = canvas.getContext("2d");
 let frames = [], grid = null, imgs = new Map(), view = "h0", viewCounts = [];
 function showViews() {
-  const ids = Object.keys(T.views), counts = Object.fromEntries(viewCounts.map((v) => [v.view, v]));
+  const counts = Object.fromEntries(viewCounts.map((v) => [v.view, v]));
+  const ids = [...new Set([...Object.keys(T.views), ...viewCounts.map((v) => v.view)])];
   $("views").innerHTML = ids.filter((id) => counts[id] || id === view).map((id) =>
-    "<button role='tab' data-view='" + id + "' aria-selected='" + (id === view) + "'>" + esc(T.views[id]) +
+    "<button role='tab' data-view='" + id + "' aria-selected='" + (id === view) + "'>" + esc(T.views[id] || id) +
     (counts[id] ? "<span>" + esc(T.viewDone(counts[id].accepted, counts[id].total)) + "</span>" : "") + "</button>").join("");
   $("orientation").textContent = T.orientation[view] || "";
   document.querySelectorAll("a.maplink").forEach((a) => (a.href = "/map?lang=" + LANG + "&view=" + view));
@@ -486,15 +991,15 @@ $("views").addEventListener("click", (ev) => {
   showViews();
   tryRefresh();
 });
-const colour = { waiting_input: "--s-wait", rendered: "--s-wait", pending: "--s-pending", claimed: "--s-claimed", submitted: "--s-submitted", accepted: "--s-accepted" };
+const colour = { waiting_input: "--s-wait", rendered: "--s-wait", pending: "--s-pending", claimed: "--s-claimed", submitted: "--s-submitted", accepted: "--roof" };
 
 function layout() {
   if (!frames.length) return;
   const is = frames.map((f) => f.i), js = frames.map((f) => f.j);
   const i0 = Math.min(...is), j0 = Math.min(...js);
   const cols = Math.max(...is) - i0 + 1, rows = Math.max(...js) - j0 + 1;
-  const width = $("mapwrap").clientWidth;
-  // fit the whole city in the box and in about 80% of the window height
+  const width = $("mapwrap").clientWidth - 2 * parseFloat(getComputedStyle($("mapwrap")).paddingLeft);
+  // fit the whole city across the page and in about 80% of the window height
   const cell = Math.max(4, Math.min(64, Math.floor(width / cols), Math.floor(window.innerHeight * 0.8 / rows)));
   const dpr = window.devicePixelRatio || 1;
   canvas.width = cols * cell * dpr; canvas.height = rows * cell * dpr;
@@ -504,13 +1009,14 @@ function layout() {
 }
 function drawFrame(f) {
   const { i0, j0, cell } = grid, x = (f.i - i0) * cell, y = (f.j - j0) * cell;
-  const im = imgs.get(f.id);
+  const im = imgs.get(f.id), gap = cell >= 8 ? 1 : 0.5;
+  g.clearRect(x, y, cell, cell);
   if (f.status === "accepted" && im && im.complete && im.naturalWidth) {
     if (im.dataset.fallback) g.drawImage(im, 128, 128, 768, 768, x, y, cell, cell);  // full painting: draw the block this frame owns
     else g.drawImage(im, x, y, cell, cell);
   } else {
     g.fillStyle = css(colour[f.status] || "--s-wait");
-    g.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+    g.fillRect(x + gap, y + gap, cell - 2 * gap, cell - 2 * gap);
   }
 }
 function draw() {
@@ -537,7 +1043,8 @@ canvas.addEventListener("mousemove", (ev) => {
   const f = frameAt(ev), tip = $("tip");
   if (!f) { tip.style.display = "none"; return; }
   tip.innerHTML = "<b>" + esc(f.id) + "</b> · " + T.status[f.status] + (f.painter ? esc(T.by(f.painter)) : "");
-  tip.style.display = "block"; tip.style.left = ev.clientX + 14 + "px"; tip.style.top = ev.clientY + 14 + "px";
+  tip.style.display = "block";
+  tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = ev.clientY + 14 + "px";
 });
 canvas.addEventListener("mouseleave", () => ($("tip").style.display = "none"));
 canvas.addEventListener("click", (ev) => {
@@ -552,11 +1059,30 @@ $("dlgclose").onclick = () => $("dlg").close();
 $("dlg").addEventListener("click", (e) => { if (e.target === $("dlg")) $("dlg").close(); });
 window.addEventListener("resize", () => { layout(); draw(); });
 
+// frames being painted right now breathe, so the grid shows the work happening
+(function breathe() {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) return;
+  let on = false;
+  setInterval(() => {
+    if (!grid || document.hidden) return;
+    on = !on;
+    for (const f of frames) if (f.status === "claimed") {
+      const { i0, j0, cell } = grid, x = (f.i - i0) * cell, y = (f.j - j0) * cell;
+      g.clearRect(x, y, cell, cell);
+      g.globalAlpha = on ? 0.35 : 1;
+      g.fillStyle = css("--s-claimed"); g.fillRect(x, y, cell, cell);
+      g.globalAlpha = 1;
+    }
+  }, 900);
+})();
+
 // ---- numbers
 async function refresh() {
   const shown = view;
   const [fr, ov] = await Promise.all([fetch("/api/frames?view=" + shown).then((r) => r.json()), fetch("/api/overview").then((r) => r.json())]);
   if (shown !== view) return;  // the view changed while loading
+  if (ov.views && ov.views.length && !ov.views.some((v) => v.view === view)) { view = ov.views[0].view; frames = []; grid = null; return refresh(); }
   const first = !frames.length;
   frames = fr;
   viewCounts = ov.views || [];
@@ -567,22 +1093,31 @@ async function refresh() {
   const pct = ov.total ? (100 * ov.accepted) / ov.total : 0;
   $("pct").textContent = num(pct, pct === 0 || pct >= 10 ? 0 : pct < 1 ? 2 : 1) + (LANG === "cs" ? " %" : "%");
   $("of").textContent = T.of(ov.accepted, ov.total);
-  $("bar").style.width = pct + "%";
+  $("bar").style.width = Math.max(pct, ov.accepted ? 0.5 : 0) + "%";
   $("t-active").textContent = num(ov.active_painters);
   $("t-rate").textContent = num(ov.last_hour);
   $("t-eta").textContent = ov.accepted >= ov.total && ov.total ? T.done : duration(ov.eta_hours);
   $("t-hours").textContent = num(ov.compute_hours, ov.compute_hours < 10 ? 1 : 0);
+  $("liveOf").textContent = T.liveOf(ov.accepted, ov.total);
+  $("liveNow").textContent = T.liveNow(ov.active_painters);
+  $("livedot").classList.toggle("on", ov.active_painters > 0);
 
   $("people").innerHTML = ov.painters.length
-    ? ov.painters.map((p, k) => "<tr><td>" + (k + 1) + "</td><td>" + esc(p.name) + "</td><td class='n'>" + num(p.frames) + "</td><td>" + ago(p.last) + "</td></tr>").join("")
-    : "<tr><td colspan='4' class='empty'>" + esc(T.nobody) + "</td></tr>";
+    ? ov.painters.map((p, k) => "<li><span class='rk'>" + (k + 1) + "</span><span class='who'>" + esc(p.name) + "</span><span class='val'>" + esc(T.frames(p.frames)) + " · " + esc(ago(p.last)) + "</span></li>").join("")
+    : "<li class='empty'>" + esc(T.nobody) + "</li>";
   $("feed").innerHTML = ov.recent.length
-    ? ov.recent.map((r) => "<li><span><b>" + esc(r.frame_id) + "</b>" + esc(T.by(r.name)) + "</span><span class='when'>" + ago(r.at) + "</span></li>").join("")
+    ? ov.recent.map((r) => "<li><img class='th' src='/api/thumb/" + encodeURIComponent(r.frame_id) + "' alt='' loading='lazy' onerror='this.style.visibility=\"hidden\"'><span class='who'>" + esc(r.name) + " <span class='muted small'>" + esc(r.frame_id) + "</span></span><span class='val'>" + esc(ago(r.at)) + "</span></li>").join("")
     : "<li class='empty'>" + esc(T.noFrames) + "</li>";
 }
 const tryRefresh = () => refresh().catch(() => {});  // a dropped connection just waits for the next round
 tryRefresh();
 setInterval(tryRefresh, 30000);
+
+// ---- the clock in the footer
+const clockFmt = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" });
+const tick = () => ($("clock").textContent = clockFmt.format(new Date()));
+tick(); setInterval(tick, 15000);
+
 // ---- the GPT version: the same frames painted with OpenAI's image model, on painters' own API keys
 const GPT_TEXT = {
   en: {
@@ -594,9 +1129,6 @@ const GPT_TEXT = {
     how: "Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.",
     note: "A frame costs around 5 to 10 US cents. The painter stops before it spends more than $5 in one run; change that with --budget 20, for example.",
     closed: "This version isn't open for painting yet.",
-    introOpen: "You can also help without a graphics card, by painting a separate map of the same frames with OpenAI's image model, paid for from your own OpenAI account.",
-    introClosed: "A second map of the same frames is on its way too, painted with OpenAI's image model and paid for from painters' own OpenAI accounts.",
-    introLink: "See how below.",
   },
   cs: {
     title: "Verze mapy od GPT", open: "Prohlédnout mapu od GPT",
@@ -607,13 +1139,10 @@ const GPT_TEXT = {
     how: "Spusťte tohle v terminálu. Jednou se zeptá na váš API klíč od OpenAI; klíč jde jen do OpenAI, nikdy na tento web.",
     note: "Políčko stojí zhruba 5 až 10 amerických centů. Malování se zastaví dřív, než za jedno spuštění utratí víc než 5 $; změníte to třeba přes --budget 20.",
     closed: "Tato verze zatím není otevřená pro malování.",
-    introOpen: "Pomoct jde i bez grafické karty: malováním samostatné mapy ze stejných políček obrazovým modelem od OpenAI, který zaplatíte ze svého účtu u OpenAI.",
-    introClosed: "Chystá se i druhá mapa ze stejných políček, kterou bude malovat obrazový model od OpenAI a malíři ji zaplatí ze svých účtů u OpenAI.",
-    introLink: "Jak na to, najdete níže.",
   },
 }[LANG];
 $("gptTitle").textContent = GPT_TEXT.title;
-$("gptMap").textContent = GPT_TEXT.open;
+$("gptMapText").textContent = GPT_TEXT.open;
 $("gptMap").href = "/map?edition=gpt&lang=" + LANG;
 $("gptIntro").textContent = GPT_TEXT.intro;
 $("gptHow").textContent = GPT_TEXT.how;
@@ -622,11 +1151,9 @@ $("gptClosed").textContent = GPT_TEXT.closed;
 $("gptcmd").textContent = "uv run " + origin + "/paint_gpt.py";
 async function refreshGpt() {
   const o = await fetch("/api/overview?edition=gpt").then((r) => r.json());
+  const was = $("gpt").hidden;
   $("gpt").hidden = !(o.open || o.accepted);
-  $("introGptText").textContent = o.open ? GPT_TEXT.introOpen : GPT_TEXT.introClosed;
-  $("introGptLink").textContent = GPT_TEXT.introLink;
-  $("introGptLink").hidden = !o.open;
-  $("introGpt").hidden = false;
+  if (was && !$("gpt").hidden) watch($("gpt"));
   if ($("gpt").hidden) return;
   $("gptOf").textContent = GPT_TEXT.of(o.accepted, o.total);
   $("gptSpent").textContent = o.attempts ? GPT_TEXT.spent(o.spent_usd, o.usd_per_frame) : "";
@@ -638,6 +1165,18 @@ async function refreshGpt() {
 const tryRefreshGpt = () => refreshGpt().catch(() => {});
 tryRefreshGpt();
 setInterval(tryRefreshGpt, 60000);
+
+// ---- entrances: the parts of each section rise in, one after another, the first time it comes into view
+const io = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => {
+  if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+}), { rootMargin: "0px 0px -8% 0px" }) : null;
+function watch(root) {
+  root.querySelectorAll("[data-in]").forEach((el) => {
+    [...el.children].forEach((c, k) => c.style.setProperty("--k", k));
+    io ? io.observe(el) : el.classList.add("in");
+  });
+}
+watch(document);
 </script>
 </body>
 </html>

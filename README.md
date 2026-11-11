@@ -58,7 +58,12 @@ export_map.py   stitch accepted frames
   project is and what it's based on. It's in English and Czech: Czech and Slovak browsers get
   Czech, the switch in the top corner (or `?lang=cs` / `?lang=en`) changes it, and the choice is
   remembered for the map page too. Sign-up errors come back in the page's language. The painting
-  client itself only speaks English.
+  client itself only speaks English. Its first screen is a sheet of sample frames from test runs
+  (`coordinator/public/img`, made from `out/angles`, `out/gpt`, `out/prague_fast` and
+  `renders/a`), and a board further down lets visitors flip a painted stretch of Old Town back to
+  its 3D render. The typeface, Bricolage Grotesque (OFL), is served from `coordinator/public/fonts`,
+  so no page loads anything from Google. Wrangler uploads `public/` as static assets with the
+  Worker; every other path goes to the Worker.
 - **The painted map** at `/map` is the stitched result so far, which you can pan, zoom and turn
   (OpenSeadragon), drawn over a faint grid of the city's frames. The ↺ ↻ buttons switch to the
   next view and keep the same spot on the ground in the middle of the screen; a compass shows

@@ -6,45 +6,55 @@
 <title>Yet Another Tiny Prague map</title>
 <meta name="description" content="The illustrated map of Prague as painted so far. Pan, zoom and turn it to see the city from four sides.">
 <style>
+  @font-face {
+    font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 700; font-display: swap;
+    src: url(/fonts/bricolage-latin-ext.woff2) format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 700; font-display: swap;
+    src: url(/fonts/bricolage-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  /* the same forest, white and lime as the front page */
   :root {
-    --bg: #f5f2ec; --card: #fffdf9; --ink: #1f1d1a; --muted: #6d685f; --line: #e2dcd0;
-    --accent: #c4501c; --accent-soft: #f4dccd; --map: #2a2723;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #141312; --card: #1d1b19; --ink: #ece7de; --muted: #9c968b; --line: #2f2c28;
-      --accent: #e8763f; --accent-soft: #3a2519; --map: #0f0e0d;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #141312; --card: #1d1b19; --ink: #ece7de; --muted: #9c968b; --line: #2f2c28;
-    --accent: #e8763f; --accent-soft: #3a2519; --map: #0f0e0d;
+    --bg: #0f1f10; --surface: #1d331e; --ink: #ffffff; --muted: #a3ada3;
+    --accent: #c6f19d; --accent-ink: #0f1f10; --map: #0b170c;
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; background: var(--map); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
-  a { color: var(--accent); }
+  body { margin: 0; background: var(--map); color: var(--ink); font: 400 15px/1.45 "Bricolage Grotesque", system-ui, sans-serif; overflow: hidden; }
+  a { color: inherit; text-underline-offset: .18em; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #viewer { position: fixed; inset: 0; }
-  .bar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; pointer-events: none; }
-  .panel { pointer-events: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
-  .title b { font-size: 16px; }
-  .title span { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  .bar { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; pointer-events: none; }
+  .panel { pointer-events: auto; background: var(--bg); padding: 12px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); /* taste-skill-ignore: panels float over the map */ }
+  .title { display: flex; flex-direction: column; gap: 4px; max-width: 520px; }
+  .title b { font-size: 22px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
+  .title b a { text-decoration: none; }
+  .title #count { color: var(--muted); font-size: 14px; }
+  .title .links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; font-weight: 500; }
   .side { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
-  .controls { display: flex; gap: 6px; padding: 6px; align-items: center; }
-  button { font: inherit; font-size: 14px; border: 0; border-radius: 8px; padding: 7px 12px; background: var(--accent-soft); color: var(--ink); cursor: pointer; min-width: 36px; }
-  button:hover { filter: brightness(0.96); }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  button:disabled { opacity: .45; cursor: default; filter: none; }
-  .turn button { font-size: 17px; line-height: 1; padding: 7px 10px; }
-  .compass { display: inline-grid; place-items: center; width: 34px; height: 34px; }
-  .compass svg { transition: transform .5s; }
-  .facing { font-size: 13px; color: var(--muted); padding: 0 6px 0 2px; white-space: nowrap; }
-  .empty { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 16px; color: #d8d2c6; pointer-events: none; }
-  .empty div { max-width: 36ch; }
-  .credit { position: fixed; right: 12px; bottom: 10px; font-size: 12px; color: #b8b1a5; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .controls { display: flex; gap: 4px; padding: 4px; align-items: center; }
+  button { font: 500 14px/1 inherit; font-family: inherit; border: 0; border-radius: 0; height: 40px; padding: 0 14px; background: var(--surface); color: var(--ink); cursor: pointer; min-width: 40px; transition: background-color .18s, transform .15s; }
+  button:hover { background: #2a472b; }
+  button:active { transform: scale(.96); }
+  button:disabled { opacity: .4; cursor: default; transform: none; background: var(--surface); }
+  #zin, #zout { font-size: 20px; padding: 0; }
+  .turn button { font-size: 18px; padding: 0 12px; background: var(--accent); color: var(--accent-ink); }
+  .turn button:hover { background: #d6f7b6; }
+  .turn button:disabled { background: var(--surface); color: var(--ink); }
+  .compass { display: inline-grid; place-items: center; width: 40px; height: 40px; }
+  .compass svg { transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+  .facing { font-size: 14px; font-weight: 500; padding: 0 8px 0 4px; white-space: nowrap; }
+  .empty { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 16px; pointer-events: none; }
+  .empty div { max-width: 26ch; }
+  .empty b { display: block; font-size: clamp(28px, 4vw, 48px); font-weight: 600; letter-spacing: -0.035em; line-height: 1; margin-bottom: 14px; }
+  .empty span { color: var(--muted); font-size: 17px; }
+  .credit { position: fixed; right: 12px; bottom: 10px; font-size: 13px; color: var(--muted); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
   @media (max-width: 640px) {
     .bar { flex-direction: column; align-items: stretch; }
-    .title span { display: block; margin: 0; }
     .side { align-items: stretch; }
     .controls { justify-content: space-between; }
     .credit { left: 12px; }
@@ -56,7 +66,7 @@
 <div id="viewer" aria-label="Zoomable map of Prague"></div>
 
 <div class="bar">
-  <div class="panel title"><b>Yet Another Tiny Prague</b><span id="count" data-t="loading">Loading the map…</span> <a id="home" href="/" style="font-size:13px;margin-left:8px" data-t="home">See progress and help paint</a> <a id="other" href="/map?edition=gpt" style="font-size:13px;margin-left:8px" hidden></a></div>
+  <div class="panel title"><b><a href="/" id="homename">Yet Another Tiny Prague</a></b><span id="count" data-t="loading">Loading the map…</span><span class="links"><a id="home" href="/" data-t="home">See progress and help paint</a><a id="other" href="/map?edition=gpt" hidden></a></span></div>
   <div class="side">
     <div class="panel controls">
       <button id="zin" aria-label="Zoom in" data-ta="zoomIn">+</button>
@@ -66,7 +76,7 @@
     </div>
     <div class="panel controls turn">
       <button id="left" aria-label="Turn the map left" data-ta="turnLeft" disabled>↺</button>
-      <span class="compass" id="compass" role="img"><svg width="28" height="28" viewBox="-14 -14 28 28" aria-hidden="true"><path d="M0-12 4.5 0h-9Z" fill="var(--accent)"/><path d="M0 12 4.5 0h-9Z" fill="var(--muted)"/></svg></span>
+      <span class="compass" id="compass" role="img"><svg width="28" height="28" viewBox="-14 -14 28 28" aria-hidden="true"><path d="M0-12 4.5 0h-9Z" fill="var(--accent)"/><path d="M0 12 4.5 0h-9Z" fill="#4c6a4e"/></svg></span>
       <button id="right" aria-label="Turn the map right" data-ta="turnRight" disabled>↻</button>
       <span class="facing" id="facing"></span>
     </div>
@@ -126,7 +136,8 @@ document.title = EDITION === "gpt" ? T.gptTitle : T.title;
 document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
 document.querySelectorAll("[data-ta]").forEach((el) => el.setAttribute("aria-label", T[el.dataset.ta]));
 $("home").href = "/?lang=" + LANG + (EDITION === "gpt" ? "#gpt" : "");
-if (EDITION === "gpt") document.querySelector(".title b").textContent = T.gptName;
+if (EDITION === "gpt") $("homename").textContent = T.gptName;
+$("homename").href = "/?lang=" + LANG;
 $("other").textContent = EDITION === "gpt" ? T.toMain : T.toGpt;
 
 function tileSource(i) {
@@ -219,7 +230,7 @@ async function footprint() {
   const g = c.getContext("2d");
   for (const f of frames) {
     const x = f.i - info.origin.i, y = f.j - info.origin.j;
-    g.fillStyle = (x + y) % 2 ? "rgba(255,255,255,0.075)" : "rgba(255,255,255,0.055)";
+    g.fillStyle = (x + y) % 2 ? "#1e3720" : "#1a321c";
     g.fillRect(x, y, 1, 1);
   }
   return { type: "image", url: c.toDataURL("image/png") };
