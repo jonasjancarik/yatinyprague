@@ -53,11 +53,40 @@
   .empty b { display: block; font-size: clamp(28px, 4vw, 48px); font-weight: 600; letter-spacing: -0.035em; line-height: 1; margin-bottom: 14px; }
   .empty span { color: var(--muted); font-size: 17px; }
   .credit { position: fixed; right: 12px; bottom: 10px; font-size: 13px; color: var(--muted); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  /* reporting a mistake: pick a spot, then a short form over the map */
+  #report { background: var(--surface); }
+  body.picking #viewer { cursor: crosshair; }
+  .pickbar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); display: none; gap: 12px; align-items: center; max-width: calc(100% - 32px); }
+  body.picking .pickbar { display: flex; }
+  .pickbar span { font-weight: 500; }
+  .sheet { position: fixed; inset: 0; display: none; place-items: center; padding: 16px; background: rgba(5,12,6,.6); z-index: 5; }
+  .sheet.open { display: grid; }
+  .sheet [hidden], .sheet .done[hidden], .sheet form[hidden] { display: none; }
+  .sheet form, .sheet .done { background: var(--bg); width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .sheet h2 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+  .sheet p { margin: 0; color: var(--muted); }
+  .shot { position: relative; width: 100%; aspect-ratio: 1; background: var(--map); overflow: hidden; }
+  .shot img { position: absolute; width: 300%; height: 300%; image-rendering: pixelated; }
+  .dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 3px solid #ff4d3d; border-radius: 50%; pointer-events: none; }
+  .mark { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 2px solid var(--accent); background: rgba(15,31,16,.55); color: var(--accent); font-family: inherit; font-weight: 600; font-size: 13px; line-height: 26px; text-align: center; padding: 0; min-width: 0; height: 30px; }
+  .mark.on { background: var(--accent); color: var(--accent-ink); }
+  fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+  label.opt { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+  label.opt small { color: var(--muted); }
+  textarea { font: inherit; color: var(--ink); background: var(--surface); border: 0; border-radius: 0; padding: 10px 12px; min-height: 76px; resize: vertical; width: 100%; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .primary { background: var(--accent); color: var(--accent-ink); }
+  .primary:hover { background: #d6f7b6; }
+  .msg { color: #ffb3a8; min-height: 1em; }
+  .hp { position: absolute; left: -9999px; }
   @media (max-width: 640px) {
     .bar { flex-direction: column; align-items: stretch; }
     .side { align-items: stretch; }
     .controls { justify-content: space-between; }
     .credit { left: 12px; }
+    .sheet { padding: 0; place-items: end stretch; }
+    .sheet form, .sheet .done { width: 100%; max-height: 92vh; }
   }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/5.0.1/openseadragon.min.js"></script>
@@ -73,6 +102,7 @@
       <button id="zout" aria-label="Zoom out" data-ta="zoomOut">−</button>
       <button id="painted" data-t="painted">“Painted” area</button>
       <button id="city" data-t="city">Whole city</button>
+      <button id="report" data-t="report" hidden>Report a mistake</button>
     </div>
     <div class="panel controls turn">
       <button id="left" aria-label="Turn the map left" data-ta="turnLeft" disabled>↺</button>
@@ -84,11 +114,27 @@
 </div>
 
 <div class="empty" id="empty"><div><b data-t="emptyTitle">Nothing is “painted” yet.</b><br><span data-t="emptyText">As volunteers “paint” frames, the map fills in here, starting from Old Town Square.</span></div></div>
+<div class="panel pickbar" id="pickbar"><span data-t="pick">Tap the spot that looks wrong</span><button id="pickcancel" data-t="cancel">Cancel</button></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="rtitle">
+  <form id="rform" novalidate>
+    <h2 id="rtitle" data-t="rTitle">What's wrong here?</h2>
+    <p data-t="rIntro">The model sometimes gets landmarks wrong, like a statue “painted” as a tree. Tell us what should be here, and a volunteer will “paint” this part again for us to check.</p>
+    <div class="shot" id="shot"><img id="shotimg" alt=""><span class="dot" id="shotdot"></span></div>
+    <fieldset id="opts" hidden><legend data-t="rPick">Is it one of these?</legend><div id="optlist"></div></fieldset>
+    <label for="rnote"><b data-t="rNote">What should it be?</b></label>
+    <textarea id="rnote" maxlength="300"></textarea>
+    <input class="hp" id="rweb" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div id="rcheck"></div>
+    <p class="msg" id="rmsg" role="status"></p>
+    <div class="row"><button type="button" id="rclose" data-t="cancel">Cancel</button><button type="submit" class="primary" id="rsend" data-t="rSend">Send</button></div>
+  </form>
+  <div class="done" id="rdone" hidden><h2 data-t="rThanks">Thank you</h2><p data-t="rThanksText">We'll take a look. If a new version is better, it replaces this part of the map.</p><div class="row"><button type="button" class="primary" id="rok" data-t="close">Close</button></div></div>
+</div>
 <div class="credit" data-t="credit">3D city model © IPR Praha · Prague's outline © OpenStreetMap</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
-let info = null, viewer = null, cams = null, view = "h0";
+let info = null, viewer = null, cams = null, view = "h0", frameIndex = new Map();
 // ?edition=gpt: the GPT version, painted with OpenAI's image model instead of the volunteers' own GPUs
 const EDITION = new URLSearchParams(location.search).get("edition") === "gpt" ? "gpt" : "flux";
 const ED = EDITION === "gpt" ? "&edition=gpt" : "";
@@ -115,6 +161,20 @@ const TEXT = {
     north: "The arrow points north",
     gptTitle: "Yet Another Tiny Prague map, GPT version", gptName: "Yet Another Tiny Prague · GPT version",
     toGpt: "See the GPT version", toMain: "See the main map",
+    report: "Report a mistake", pick: "Tap the spot that looks wrong", cancel: "Cancel", close: "Close",
+    rTitle: "What's wrong here?",
+    rIntro: "The model sometimes gets landmarks wrong, like a statue “painted” as a tree. Tell us what should be here, and a volunteer will “paint” this part again for us to check.",
+    rPick: "Is it one of these?", rOther: "Something else", rNote: "What should it be?",
+    rNotePh: "For example: a stone fountain with a tall spire, not a tree", rSend: "Send",
+    rThanks: "Thank you", rThanksText: "We'll take a look. If a new version is better, it replaces this part of the map.",
+    rNotPaintedHere: "That spot isn't “painted” yet. Tap somewhere on the “painted” part of the map.",
+    errors: {
+      incomplete: "Pick the landmark or say in a few words what should be there.",
+      not_painted: "That part of the map isn't “painted” yet.",
+      too_many: "You've sent a lot of reports today. Thank you! Please try again tomorrow.",
+      verify: "The check that you're not a robot didn't go through. Please try again.",
+      failed: "Sending didn't work. Please try again in a moment.",
+    },
   },
   cs: {
     title: "Mapa Yet Another Tiny Prague", loading: "Načítám mapu…", home: "Průběh a jak se zapojit",
@@ -128,12 +188,27 @@ const TEXT = {
     north: "Šipka ukazuje na sever",
     gptTitle: "Mapa Yet Another Tiny Prague, verze GPT", gptName: "Yet Another Tiny Prague · verze GPT",
     toGpt: "Ukázat verzi GPT", toMain: "Ukázat hlavní mapu",
+    report: "Nahlásit chybu", pick: "Klepněte na místo, které nesedí", cancel: "Zrušit", close: "Zavřít",
+    rTitle: "Co tu nesedí?",
+    rIntro: "Model se občas u památek splete, třeba z nich „namaluje“ strom. Napište nám, co tu má být, a dobrovolník tuhle část „namaluje“ znovu, abychom ji mohli porovnat.",
+    rPick: "Je to něco z tohohle?", rOther: "Něco jiného", rNote: "Co tu má být?",
+    rNotePh: "Například: kamenná kašna s vysokou věžičkou, ne strom", rSend: "Odeslat",
+    rThanks: "Děkujeme", rThanksText: "Podíváme se na to. Pokud bude nová verze lepší, nahradí tuhle část mapy.",
+    rNotPaintedHere: "Tohle místo ještě není „namalované“. Klepněte na „namalovanou“ část mapy.",
+    errors: {
+      incomplete: "Vyberte památku, nebo pár slovy napište, co tu má být.",
+      not_painted: "Tahle část mapy ještě není „namalovaná“.",
+      too_many: "Dnes jste poslali hodně hlášení. Děkujeme! Zkuste to prosím zítra.",
+      verify: "Ověření, že nejste robot, neprošlo. Zkuste to prosím znovu.",
+      failed: "Odeslání se nepovedlo. Zkuste to prosím za chvíli.",
+    },
   },
 };
 const T = TEXT[LANG];
 document.documentElement.lang = LANG;
 document.title = EDITION === "gpt" ? T.gptTitle : T.title;
 document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
+$("rnote").placeholder = T.rNotePh;
 document.querySelectorAll("[data-ta]").forEach((el) => el.setAttribute("aria-label", T[el.dataset.ta]));
 $("home").href = "/?lang=" + LANG + (EDITION === "gpt" ? "#gpt" : "");
 if (EDITION === "gpt") $("homename").textContent = T.gptName;
@@ -225,6 +300,7 @@ function otherLink() {
 // the city's outline: one faint block per frame, drawn under the paintings so you can see what's left
 async function footprint() {
   const frames = await (await fetch("/api/frames?view=" + view + ED)).json();
+  frameIndex = new Map(frames.map((f) => [f.id, f]));
   const c = document.createElement("canvas");
   c.width = info.cols; c.height = info.rows;
   const g = c.getContext("2d");
@@ -241,6 +317,114 @@ async function openView(place) {
   const sources = [{ tileSource: await footprint(), x: 0, y: 0, width: 1 }, { tileSource: tileSource(info), x: 0, y: 0, width: 1 }];
   viewer.addOnceHandler("open", () => place(paintings()));
   viewer.open(sources);
+}
+
+// ---- reporting a mistake (main map only): tap a spot, say what should be there
+let picking = false, reportAt = null, turnstileId = null;
+function setPicking(on) {
+  picking = on;
+  document.body.classList.toggle("picking", on);
+}
+// a point on this view's map (image pixels) -> the frame that owns it, and where it is on that frame's
+// painting (0-1 from its left and top; a frame's painting reaches past the block it owns on the map)
+function frameAt(px, py) {
+  const b = info.block || info.tile, x = Math.floor(px / b), y = Math.floor(py / b);
+  const own = cams.step_px / cams.frame_px, edge = (1 - own) / 2;
+  const id = `${view}_f${x + info.origin.i}_${y + info.origin.j}`;
+  return { id, f: frameIndex.get(id), fx: edge + own * (px / b - x), fy: edge + own * (py / b - y) };
+}
+async function openReport(at) {
+  reportAt = { ...at, landmark: null };
+  $("rmsg").textContent = ""; $("rnote").value = ""; $("rweb").value = "";
+  $("rform").hidden = false; $("rdone").hidden = true;
+  // show the frame's painting zoomed in three times, centred on the spot
+  const img = $("shotimg"), z = 3;
+  const left = Math.min(0, Math.max(1 - z, 0.5 - at.fx * z)), top = Math.min(0, Math.max(1 - z, 0.5 - at.fy * z));
+  img.style.left = left * 100 + "%"; img.style.top = top * 100 + "%";
+  img.src = "/api/painting/" + at.f.r;
+  const place = (el, x, y) => { el.style.left = (left + x * z) * 100 + "%"; el.style.top = (top + y * z) * 100 + "%"; };
+  place($("shotdot"), at.fx, at.fy);
+  document.querySelectorAll(".mark").forEach((m) => m.remove());
+  $("opts").hidden = true; $("optlist").textContent = "";
+  $("sheet").classList.add("open");
+  $("rnote").focus();
+  let marks = [];
+  try { marks = await (await fetch("/api/frame-landmarks/" + at.id)).json(); } catch (e) { /* the form works without them */ }
+  // the few landmarks nearest the spot, as on the zoomed picture
+  marks = marks.map((m) => ({ ...m, d: Math.hypot(m.px - at.fx, m.py - at.fy) })).filter((m) => m.d < 0.2)
+    .sort((a, b) => a.d - b.d).slice(0, 5);
+  if (!marks.length) return;
+  const choose = (osm) => {
+    reportAt.landmark = osm;
+    document.querySelectorAll(".mark").forEach((el) => el.classList.toggle("on", el.dataset.osm === osm));
+    document.querySelectorAll("#optlist input").forEach((el) => (el.checked = el.value === (osm || "")));
+  };
+  marks.forEach((m, k) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "mark"; b.textContent = k + 1; b.dataset.osm = m.osm_id;
+    b.setAttribute("aria-label", m.name || m.descr);
+    b.onclick = () => choose(m.osm_id);
+    place(b, m.px, m.py);
+    $("shot").appendChild(b);
+    const l = document.createElement("label");
+    l.className = "opt";
+    l.innerHTML = `<input type="radio" name="lm" value="${m.osm_id}"><span><b>${k + 1}</b> ${esc(m.name || m.descr)}` +
+      (LANG === "en" && m.name ? ` <small>${esc(m.descr)}</small>` : "") + "</span>";
+    l.querySelector("input").onchange = () => choose(m.osm_id);
+    $("optlist").appendChild(l);
+  });
+  const other = document.createElement("label");
+  other.className = "opt";
+  other.innerHTML = `<input type="radio" name="lm" value="" checked><span>${esc(T.rOther)}</span>`;
+  other.querySelector("input").onchange = () => choose(null);
+  $("optlist").appendChild(other);
+  $("opts").hidden = false;
+}
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function closeReport() { $("sheet").classList.remove("open"); reportAt = null; }
+async function sendReport(ev) {
+  ev.preventDefault();
+  const note = $("rnote").value.trim();
+  if (!note && !reportAt.landmark) { $("rmsg").textContent = T.errors.incomplete; return; }
+  $("rsend").disabled = true; $("rmsg").textContent = "";
+  try {
+    const r = await fetch("/api/report", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+      frame: reportAt.id, x: +reportAt.fx.toFixed(4), y: +reportAt.fy.toFixed(4), landmark: reportAt.landmark, note, lang: LANG,
+      website: $("rweb").value, turnstile: turnstileId !== null && window.turnstile ? window.turnstile.getResponse(turnstileId) : undefined,
+    }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { $("rform").hidden = true; $("rdone").hidden = false; $("rok").focus(); }
+    else $("rmsg").textContent = T.errors[d.error] || T.errors.failed;
+  } catch (e) { $("rmsg").textContent = T.errors.failed; }
+  $("rsend").disabled = false;
+  if (turnstileId !== null && window.turnstile) window.turnstile.reset(turnstileId);
+}
+async function setupReports() {
+  if (EDITION !== "flux") return;
+  $("report").hidden = false;
+  $("report").onclick = () => setPicking(!picking);
+  $("pickcancel").onclick = () => setPicking(false);
+  $("rclose").onclick = closeReport; $("rok").onclick = closeReport;
+  $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) closeReport(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeReport(); setPicking(false); } });
+  $("rform").addEventListener("submit", sendReport);
+  viewer.addHandler("canvas-click", (e) => {
+    if (!picking || !e.quick) return;
+    e.preventDefaultAction = true;
+    const p = paintings().viewerElementToImageCoordinates(e.position);
+    const at = frameAt(p.x, p.y);
+    if (!at.f || at.f.status !== "accepted" || !at.f.r) { $("count").textContent = T.rNotPaintedHere; setTimeout(describe, 4000); return; }
+    setPicking(false);
+    openReport(at);
+  });
+  // the check that a person sends it, when the site has one set up
+  const cfg = await fetch("/api/report").then((r) => r.json()).catch(() => ({}));
+  if (cfg.turnstile_sitekey) {
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    s.onload = () => { turnstileId = window.turnstile.render("#rcheck", { sitekey: cfg.turnstile_sitekey, action: "report", theme: "dark", language: LANG }); };
+    document.head.appendChild(s);
+  }
 }
 
 async function load() {
@@ -274,6 +458,7 @@ async function load() {
       viewer.viewport.fitBounds(frameRect(x, y, x, y, 0.6), true);
     } else showPainted(true);
   });
+  setupReports().catch(() => {});
   $("zin").onclick = () => viewer.viewport.zoomBy(1.6);
   $("zout").onclick = () => viewer.viewport.zoomBy(1 / 1.6);
   $("painted").onclick = () => showPainted(false);
