@@ -41,10 +41,12 @@ model, about 1 GB each, to /tmp/yatinyprague (--cache-dir), keeps at most --cach
 offers to delete them when it stops; --clean deletes them right away.
 --server, --token can also come from YATINYPRAGUE_URL and YATINYPRAGUE_TOKEN.
 
---edition gpt (what /paint_gpt.py starts with) paints the GPT version of the map instead: each frame
-goes to OpenAI's image model on your own API key (OPENAI_API_KEY, or asked for once and kept in
-~/.config/yatinyprague/openai_key), so no GPU or model download is needed. Your key goes only to
-OpenAI, never to the map's server. It stops before spending more than --budget US dollars per run.
+There's also a GPT version of the map, painted with OpenAI's image model on your own API key
+(OPENAI_API_KEY, or asked for once and kept in ~/.config/yatinyprague/openai_key). Your key goes only
+to OpenAI, never to the map's server, and a run stops before spending more than --budget US dollars.
+The first time in a terminal, the painter asks which map to help with: the main map (--edition flux),
+the GPT version (gpt) or both at once (both), and remembers the answer. /paint_gpt.py paints only the
+GPT version and leaves out the free model's packages, so it needs no GPU and starts in seconds.
 """
 from __future__ import annotations
 
@@ -69,6 +71,8 @@ import requests  # noqa: E402
 from rich.console import Console  # noqa: E402
 from rich.panel import Panel  # noqa: E402
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn  # noqa: E402
+from rich.errors import MarkupError  # noqa: E402
+from rich.text import Text  # noqa: E402
 
 # Everyone must paint with exactly this setup, or neighbouring frames won't match.
 # "+hints": some frames come with their own prompt embeddings, made from the prompt plus a few words
@@ -99,7 +103,11 @@ def log(msg: str) -> None:
     """A timestamped line; in a terminal it prints above the live status line."""
     if CONSOLE.is_terminal:
         CONSOLE.print(f"[dim]{time.strftime('%H:%M')}[/]  {msg}")
-    else:
+    else:  # a log file or an assistant reading the output: the words without the colour codes
+        try:
+            msg = Text.from_markup(msg).plain
+        except MarkupError:
+            pass
         print(time.strftime("%H:%M:%S"), msg, flush=True)
 
 
@@ -310,7 +318,8 @@ def pick_device():
     if torch.cuda.is_available():
         return "cuda", torch.cuda.get_device_name(0)
     sys.exit("No supported GPU found. This needs an Apple Silicon Mac or an NVIDIA GPU; "
-             "a CPU would take hours per frame.")
+             "a CPU would take hours per frame. This computer can still make the 3D renders frames are painted "
+             "from (start again with --render only), or paint the GPT version with OpenAI (--edition gpt).")
 
 
 def model_downloaded() -> bool:
@@ -1017,6 +1026,80 @@ def get_openai_key(a) -> str:
     return key
 
 
+def local_gpu() -> bool:
+    """Whether this computer can run the free painting model: an Apple Silicon Mac or an NVIDIA GPU."""
+    try:
+        import torch
+    except ImportError:  # /paint_gpt.py leaves PyTorch out
+        return False
+    return torch.backends.mps.is_available() or torch.cuda.is_available()
+
+
+def gpt_offer(srv: Server) -> tuple[bool, float]:
+    """Whether the GPT version is open for painting, and about what a frame costs in US dollars:
+    the painters' measured average once 20 frames are on the GPT map, 12 cents before."""
+    try:
+        o = srv.request("GET", "/api/overview?edition=gpt", tries=2).json()
+    except ValueError:
+        return False, 0.12
+    per = o["usd_per_frame"] if o.get("accepted", 0) >= 20 and o.get("usd_per_frame") else 0.12
+    return bool(o.get("open")), per
+
+
+def ask_edition(srv: Server) -> str:
+    """Ask once which map this computer should help with."""
+    is_open, per = gpt_offer(srv)
+    if not is_open:
+        return "flux"
+    cents = round(per * 100)
+    gpt = (f"The GPT version, painted with OpenAI's image model on your own OpenAI account: about {cents} US cents "
+           "a frame. Please use only OpenAI credit you'd otherwise leave unused.")
+    if not local_gpu():
+        print("\nThis computer has no graphics card the free painting model can use (it needs an Apple Silicon Mac "
+              f"or an NVIDIA card). It can still help with\n  {gpt}")
+        return "gpt" if ask("Paint the GPT version? [y/N] ").lower() in ("y", "yes") else "flux"
+    print("\nWhich map should this computer help \"paint\"?\n"
+          "  1  The main map, painted here with a free open image model (the first start downloads about 7.5 GB)\n"
+          f"  2  {gpt}\n"
+          "  3  Both at once")
+    return {"2": "gpt", "3": "both"}.get(ask("1, 2 or 3? [1] "), "flux")
+
+
+def choose_edition(a, srv: Server, server: str) -> str:
+    """Which map to paint: --edition, else the answer from an earlier run, else asked once (in a terminal),
+    else the main map. The answer is kept, so the same command does the same next time."""
+    keys = load_keys()
+    if DEFAULT_EDITION == "gpt":  # /paint_gpt.py, without the free model's packages
+        if a.edition and a.edition != "gpt":
+            sys.exit(f"This copy of the painter only paints the GPT version. For the main map, use "
+                     f"uv run {server}/paint_client.py")
+        return "gpt"
+    if a.edition:
+        choice = a.edition
+    elif saved := (keys.get(server) or {}).get("edition"):
+        return saved
+    elif sys.stdin.isatty():
+        choice = ask_edition(srv)
+    else:
+        return "flux"
+    keys[server] = {**keys.get(server, {}), "edition": choice}
+    save_keys(keys)
+    return choice
+
+
+def paint_alongside(session: "Session", max_frames: int, exit_when_done: bool) -> threading.Thread:
+    """Paint the GPT version in the background while this computer paints the main map: the GPT
+    version mostly waits for OpenAI, so the two hardly slow each other down."""
+    def work():
+        try:
+            session.run(None, None, max_frames, exit_when_done, None, None, live=False)
+        except (Exception, SystemExit) as e:
+            log(f"[yellow]![/] The GPT version stopped: {e}")
+    t = threading.Thread(target=work, daemon=True, name="gpt")
+    t.start()
+    return t
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Paint frames for the Yet Another Tiny Prague map.")
     ap.add_argument("--server", default=os.environ.get("YATINYPRAGUE_URL") or DEFAULT_SERVER)
@@ -1039,12 +1122,13 @@ def main() -> None:
                     help="where downloaded 3D model data goes (default %(default)s)")
     ap.add_argument("--cache-gb", type=float, default=20, help="most space the 3D model data may take (default %(default)s)")
     ap.add_argument("--clean", action="store_true", help="delete the downloaded 3D model data and stop")
-    ap.add_argument("--edition", choices=["flux", "gpt"], default=os.environ.get("YATINYPRAGUE_EDITION") or DEFAULT_EDITION,
-                    help="which map to paint: flux (the main map, on your GPU) or gpt (the GPT version, with OpenAI's "
-                         "image model on your own API key; default %(default)s)")
-    ap.add_argument("--openai-key", help="your OpenAI API key for --edition gpt (better: set OPENAI_API_KEY)")
+    ap.add_argument("--edition", choices=["flux", "gpt", "both"], default=os.environ.get("YATINYPRAGUE_EDITION"),
+                    help="which map to paint: flux (the main map, on your GPU, free), gpt (the GPT version, with "
+                         "OpenAI's image model on your own API key) or both at once. Asked the first time in a "
+                         "terminal and remembered; passing it changes the remembered answer")
+    ap.add_argument("--openai-key", help="your OpenAI API key for the GPT version (better: set OPENAI_API_KEY)")
     ap.add_argument("--budget", type=float, default=5.0,
-                    help="with --edition gpt: stop before your OpenAI key has paid more than this many US dollars "
+                    help="for the GPT version: stop before your OpenAI key has paid more than this many US dollars "
                          "in this run (default %(default)s)")
     ap.add_argument("--no-corrections", action="store_true",
                     help="don't help with corrections to the map (a statue painted as a tree, say). They need an "
@@ -1090,6 +1174,7 @@ def main() -> None:
         rename(srv, server, a.rename)
         me = srv.request("GET", "/api/me")
     offer_newsletter(srv, server, a.newsletter)
+    edition = "flux" if a.render == "only" else choose_edition(a, srv, server)
     if not blender and a.render != "never" and not a.blender:
         blender = offer_blender(a.render)
         if a.render == "only" and not blender:
@@ -1103,7 +1188,7 @@ def main() -> None:
         if a.render == "only":
             sys.exit(f"Can't render: {why}.")
         renderer = None
-    if a.edition == "gpt" and a.render != "only":
+    if edition == "gpt":
         painter = OpenAIPainter(get_openai_key(a), a.budget, srv)
         session = Session(srv, server, me.json(), "OpenAI", places, renderer,
                           blender_missing=a.render == "auto" and not blender, gpt=painter)
@@ -1136,7 +1221,12 @@ def main() -> None:
     device, device_name = pick_device()
     session = Session(srv, server, me.json(), device_name, places, renderer, blender_missing=a.render == "auto" and not blender)
     session.setup_corrections(not a.no_corrections, device)
+    gpt_session = None
+    if edition == "both":
+        gpt_session = Session(srv, server, me.json(), "OpenAI", places, gpt=OpenAIPainter(get_openai_key(a), a.budget, srv))
     session.header()
+    if gpt_session:
+        gpt_session.header()
     CACHE.mkdir(parents=True, exist_ok=True)
     emb_path = CACHE / EMBEDS
     if not emb_path.exists():
@@ -1144,6 +1234,8 @@ def main() -> None:
         r.raise_for_status()
         emb_path.write_bytes(r.content)
     prompt_embeds = load_file(emb_path)["prompt_embeds"].to(device)
+    # the GPT version starts at once, and keeps going while the free model downloads and loads
+    alongside = paint_alongside(gpt_session, a.max_frames, a.exit_when_done) if gpt_session else None
     t = time.time()
     pipe = load_pipeline(device)
     log(f"[green]✓[/] Painting model ready on {device_name} ({duration(time.time() - t)})"
@@ -1151,10 +1243,14 @@ def main() -> None:
 
     try:
         session.run(pipe, prompt_embeds, a.max_frames, a.exit_when_done, torch, Image)
+        if alongside:
+            alongside.join()
     except KeyboardInterrupt:
         session.stopped()
     else:
         session.summary(final=True)
+    if gpt_session:
+        gpt_session.summary(final=True)
     session.offer_cleanup()
 
 
@@ -1344,9 +1440,10 @@ class Session:
             log(f"Deleted {gb(r.clean())}.")
 
     # ---------------------------------------------------------------- the loop
-    def run(self, pipe, prompt_embeds, max_frames: int, exit_when_done: bool, torch, Image) -> None:
-        """Paint (unless pipe is None: render only); make renders when there's nothing to paint."""
-        tty = CONSOLE.is_terminal
+    def run(self, pipe, prompt_embeds, max_frames: int, exit_when_done: bool, torch, Image, live: bool = True) -> None:
+        """Paint (unless pipe is None: render only); make renders when there's nothing to paint.
+        live=False leaves the status line to another session painting alongside this one."""
+        tty = CONSOLE.is_terminal and live
         self.progress = Progress(SpinnerColumn(style="cyan"), TextColumn("{task.description}"),
                                  BarColumn(bar_width=24), TextColumn("{task.fields[stage]}", style="dim"),
                                  TimeElapsedColumn(), console=CONSOLE, transient=True, disable=not tty)
