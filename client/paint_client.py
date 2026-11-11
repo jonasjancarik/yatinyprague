@@ -353,14 +353,60 @@ def prompt_with(hint: str | None) -> str:
     return f"{PROMPT}. {hint}" if hint else PROMPT
 
 
+# The parts of TEXT_MODEL that turn a prompt into embeddings: about 7.5 GB, fetched only by clients that
+# make corrections (and only once corrections are waiting), never its image model.
+ENCODER_FILES = ["model_index.json", "scheduler/*", "tokenizer/*", "text_encoder/*"]
+CORRECTION_MIN_RAM = 15.5 * 2**30   # a "16 GB" machine, with the painting model unloaded meanwhile
+CORRECTION_MIN_VRAM = 10 * 2**30    # an NVIDIA card has to hold the encoder by itself
+CORRECTION_MIN_DISK = 10 * 2**30
+
+
+def encoder_downloaded() -> bool:
+    from huggingface_hub import snapshot_download
+    try:
+        snapshot_download(TEXT_MODEL[0], revision=TEXT_MODEL[1], local_files_only=True, allow_patterns=ENCODER_FILES)
+        return True
+    except Exception:  # anything missing means it isn't (fully) downloaded yet
+        return False
+
+
+def download_encoder(quiet: bool = False) -> None:
+    from huggingface_hub import snapshot_download
+    if quiet:
+        from huggingface_hub.utils import disable_progress_bars
+        disable_progress_bars()
+    snapshot_download(TEXT_MODEL[0], revision=TEXT_MODEL[1], allow_patterns=ENCODER_FILES)
+
+
+def can_correct(device: str) -> str | None:
+    """Why this computer can't make corrections, or None when it can."""
+    import shutil
+
+    from huggingface_hub import constants
+    ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") if hasattr(os, "sysconf") else 0
+    if ram and ram < CORRECTION_MIN_RAM:
+        return f"it needs a computer with 16 GB of memory or more (this one has {gb(ram)})"
+    if device == "cuda":
+        import torch
+        vram = torch.cuda.get_device_properties(0).total_memory
+        if vram < CORRECTION_MIN_VRAM:
+            return f"it needs a graphics card with 10 GB of memory or more (this one has {gb(vram)})"
+    cache = Path(constants.HF_HUB_CACHE)
+    cache.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(cache).free < CORRECTION_MIN_DISK and not encoder_downloaded():
+        return f"it needs about 10 GB of free disk space for the text model, in {cache}"
+    return None
+
+
 def encode_prompts(prompts: list[str], device: str):
-    """Admin only: prompt embeddings, made with the 8 GB text encoder clients never need."""
+    """Prompt embeddings, made with the 7.5 GB text encoder: for corrections, and for the organiser."""
     import gc
 
     import torch
     from diffusers import Flux2KleinPipeline
+    download_encoder()  # nothing to do once it's there
     enc = Flux2KleinPipeline.from_pretrained(TEXT_MODEL[0], revision=TEXT_MODEL[1], transformer=None, vae=None,
-                                             dtype=torch.bfloat16)
+                                             dtype=torch.bfloat16, local_files_only=True)
     enc.text_encoder.to(device)
     with torch.no_grad():
         out = [enc.encode_prompt(p, device=device)[0].cpu().contiguous() for p in prompts]
@@ -369,6 +415,11 @@ def encode_prompts(prompts: list[str], device: str):
     if device == "mps":
         torch.mps.empty_cache()
     return out
+
+
+def embeds_bytes(pe, prompt: str) -> bytes:
+    from safetensors.torch import save
+    return save({"prompt_embeds": pe.contiguous()}, metadata={"prompt": prompt, "pipeline": PIPELINE})
 
 
 def export_prompt_embeds(out: str, hint: str | None = None) -> None:
@@ -995,6 +1046,9 @@ def main() -> None:
     ap.add_argument("--budget", type=float, default=5.0,
                     help="with --edition gpt: stop before your OpenAI key has paid more than this many US dollars "
                          "in this run (default %(default)s)")
+    ap.add_argument("--no-corrections", action="store_true",
+                    help="don't help with corrections to the map (a statue painted as a tree, say). They need an "
+                         "extra download of about 7.5 GB, made only when corrections are waiting")
     ap.add_argument("--export-prompt-embeds", metavar="FILE", help=argparse.SUPPRESS)
     ap.add_argument("--preview-hint", nargs=2, metavar=("RENDER", "OUT"), help=argparse.SUPPRESS)
     ap.add_argument("--hint", help=argparse.SUPPRESS)
@@ -1081,6 +1135,7 @@ def main() -> None:
 
     device, device_name = pick_device()
     session = Session(srv, server, me.json(), device_name, places, renderer, blender_missing=a.render == "auto" and not blender)
+    session.setup_corrections(not a.no_corrections, device)
     session.header()
     CACHE.mkdir(parents=True, exist_ok=True)
     emb_path = CACHE / EMBEDS
@@ -1116,6 +1171,39 @@ class Session:
         self.rendered, self.render_seconds = 0, 0.0
         self.progress = None
         self.busy = False
+        # corrections to the map (a statue "painted" as a tree): None when this client doesn't make them,
+        # else "absent" (the text encoder isn't downloaded), "downloading" or "ready"
+        self.corrections: str | None = None
+        self.corrected = 0
+
+    def setup_corrections(self, enabled: bool, device: str) -> None:
+        if not enabled or self.gpt:
+            return
+        if why := can_correct(device):
+            log(f"[dim]This computer won't help with corrections to the map: {why}.[/]" if CONSOLE.is_terminal
+                else f"not helping with corrections: {why}")
+            return
+        self.corrections = "ready" if encoder_downloaded() else "absent"
+
+    def corrections_waiting(self, r: requests.Response) -> None:
+        """The server says how many corrections wait; fetch the text encoder in the background when some do."""
+        if self.corrections != "absent" or not int(r.headers.get("x-corrections-waiting") or 0):
+            return
+        self.corrections = "downloading"
+        log("Some corrections to the map are waiting. Downloading the text model they need (about 7.5 GB) in "
+            "the background; painting goes on meanwhile. Start with --no-corrections to skip this.")
+
+        def fetch():
+            try:
+                download_encoder(quiet=True)
+                self.corrections = "ready"
+                log("[green]✓[/] The text model is downloaded: this computer can now help with corrections."
+                    if CONSOLE.is_terminal else "text model downloaded; helping with corrections now")
+            except Exception as e:  # noqa: BLE001 - try again the next time corrections wait
+                self.corrections = "absent"
+                log(f"[yellow]![/] Couldn't download the text model for corrections ({e}). Trying again later.")
+
+        threading.Thread(target=fetch, daemon=True).start()
 
     # ---------------------------------------------------------------- numbers
     def city(self) -> str | None:
@@ -1273,12 +1361,18 @@ class Session:
                             f"(${self.gpt.spent:.2f} spent). Start again with a higher --budget to paint more.")
                     return
                 if pipe is not None or self.gpt:
-                    r = self.srv.request("POST", "/api/claim", json={"edition": "gpt"} if self.gpt else {"pipeline": PIPELINE})
+                    r = self.srv.request("POST", "/api/claim", json={"edition": "gpt"} if self.gpt else
+                                         {"pipeline": PIPELINE, "corrections": self.corrections == "ready"})
+                    self.corrections_waiting(r)
                     if r.status_code == 200:
+                        job = r.json()
                         if self.gpt:
-                            self.paint_gpt(r.json())
+                            self.paint_gpt(job)
+                        elif job.get("kind") == "correction":
+                            pipe = self.correct(job, pipe, prompt_embeds, torch, Image)
+                            continue
                         else:
-                            self.paint(r.json(), pipe, prompt_embeds, torch, Image)
+                            self.paint(job, pipe, prompt_embeds, torch, Image)
                         if self.done % SUMMARY_EVERY == 0:
                             self.summary()
                         continue
@@ -1391,20 +1485,73 @@ class Session:
             time.sleep(1)
         self.progress.remove_task(task)
 
-    def paint(self, job: dict, pipe, prompt_embeds, torch, Image) -> None:
+    def correct(self, job: dict, pipe, prompt_embeds, torch, Image):
+        """A correction: encode the organiser's hint with the text model, then "paint" a trial of the frame
+        with it. The two models don't fit in memory together, so the painting model is unloaded meanwhile
+        and loaded again afterwards; returns it."""
+        import gc
         srv, p = self.srv, job["params"]
         if p["pipeline"] != PIPELINE:
             sys.exit("The server paints with a different setup. Please download the latest client.")
-        check = job.get("kind") == "check"
         where = self.places.describe(job["frame_id"])
-        what = ("Repainting a finished frame as a check" if check else "Painting") + f" · {where}"
+        device = str(prompt_embeds.device).split(":")[0]
+        task = self.progress.add_task(f"Making a correction · {where}", total=None, stage="reading the correction")
+        self.busy = True
+        stop = threading.Event()
+
+        def keep_claim():
+            while not stop.wait(240):
+                srv.request("POST", f"/api/heartbeat/{job['lease_id']}", tries=2)
+
+        threading.Thread(target=keep_claim, daemon=True).start()
+        uploaded = False
+        try:
+            # empty the model itself: the painting loop still holds the pipeline object
+            pipe.transformer = pipe.vae = None
+            del pipe
+            gc.collect()
+            if device == "mps":
+                torch.mps.empty_cache()
+            elif device == "cuda":
+                torch.cuda.empty_cache()
+            self.progress.update(task, stage="encoding it with the text model")
+            prompt = prompt_with(p["hint"])
+            pe = encode_prompts([prompt], device)[0]
+            up = srv.request("PUT", f"/api/correction/{job['lease_id']}/embeds", data=embeds_bytes(pe, prompt),
+                             headers={"content-type": "application/octet-stream"})
+            uploaded = up.status_code == 200
+            if not uploaded:
+                log(f"[yellow]![/] The correction of {where} wasn't accepted: {up.json().get('error', up.status_code)}")
+        except Exception as e:  # noqa: BLE001 - out of memory and the like: it goes to someone else after a while
+            log(f"[yellow]![/] Couldn't make the correction of {where}: {e}. It goes to someone else after a while.")
+        finally:
+            stop.set()
+            self.progress.update(task, stage="loading the painting model again")
+            pipe = load_pipeline(device)
+            self.progress.remove_task(task)
+            self.busy = False
+        if uploaded:
+            self.paint(job, pipe, prompt_embeds, torch, Image, embeds=pe.to(prompt_embeds.device))
+        return pipe
+
+    def paint(self, job: dict, pipe, prompt_embeds, torch, Image, embeds=None) -> None:
+        """Paint one frame: with the plain prompt, the frame's own (a landmark hint), or for a correction
+        the embeddings just made from its hint."""
+        srv, p = self.srv, job["params"]
+        if p["pipeline"] != PIPELINE:
+            sys.exit("The server paints with a different setup. Please download the latest client.")
+        check, correction = job.get("kind") == "check", job.get("kind") == "correction"
+        where = self.places.describe(job["frame_id"])
+        what = ("Repainting a finished frame as a check" if check else "Painting a correction" if correction
+                else "Painting") + f" · {where}"
         task = self.progress.add_task(what, total=p["steps"] + 2, stage="fetching the 3D render")
         self.busy = True
 
         render = Image.open(io.BytesIO(srv.request("GET", job["input_url"]).content)).convert("RGB")
         render = render.resize((FRAME_PX, FRAME_PX), Image.LANCZOS)
-        embeds = prompt_embeds
-        if p.get("embeds_url"):  # this frame's own prompt, with a landmark hint
+        if embeds is None:
+            embeds = prompt_embeds
+        if p.get("embeds_url") and not correction:  # this frame's own prompt, with a landmark hint
             from safetensors.torch import load
             r = srv.request("GET", p["embeds_url"])
             r.raise_for_status()
@@ -1443,8 +1590,13 @@ class Session:
         if up.status_code != 200:
             log(f"[yellow]![/] The upload of {where} wasn't accepted: {up.json().get('error', up.status_code)}")
             return
-        self.done += 1
         self.seconds += secs
+        if correction:
+            self.corrected += 1
+            log(f"[green]✓[/] Made a correction of {where}  [dim]{secs:.0f} s · the organiser compares it with the "
+                "painting on the map[/]" if CONSOLE.is_terminal else f"made a correction of {job['frame_id']} ({where}) in {secs:.0f} s")
+            return
+        self.done += 1
         if CONSOLE.is_terminal:
             link = f"{self.server}/map?f={job['frame_id']}"
             kind = "Checked" if check else "Painted"
