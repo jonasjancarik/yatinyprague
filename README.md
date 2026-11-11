@@ -419,7 +419,7 @@ uv run python -m unittest discover -s tests
   a different model. The spot checks and a look at the progress page cover the rest.
 - **Licence of the LoRA.** It is Apache 2.0, but its model card calls it a research experiment,
   trained on paintings of Google 3D-tile renders. Ask its author before running this publicly, or
-  switch to his FastCello LoRA once it's published and its terms are clear.
+  switch to his FastCello LoRA once it's published and its terms are clear. `pipeline/check_fastcello.sh` says whether it's out yet.
 
 ## Credits
 

@@ -5,7 +5,7 @@ out/
 assets/*.safetensors
 plan/frames_test.json
 *.log
-logs_wrangler.txt
+logs_*.txt
 
 # secrets
 .secrets/
@@ -19,5 +19,3 @@ coordinator/.wrangler/
 
 # server-only settings for the reviewer container
 deploy/reviewer/.env
-fetch_sheets.log
-logs_*.txt
