@@ -1,9 +1,10 @@
 """Stitch every accepted painting into one map image.
 
-uv run pipeline/export_map.py out/map.png [--view h0] [--max-px 16000]
+uv run pipeline/export_map.py out/map.png [--view h0] [--max-px 16000] [--fade 64]
 
 Frames sit on a fixed grid with a 768 px step, so neighbours overlap by 256 px;
-the overlap is blended with a linear ramp. Missing frames stay transparent.
+the overlap is blended with a linear ramp, or with --fade, crossed over within that many
+px in its middle (tiles.seam_weight). Missing frames stay transparent.
 For the full city, turn the result into zoomable tiles with
 `vips dzsave out/map.png out/map --suffix .webp[Q=86]`.
 """
@@ -21,6 +22,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from admin import SERVER, URL  # noqa: E402  (also loads the admin token)
 from camera import ROOT, Camera  # noqa: E402
+from tiles import seam_weight  # noqa: E402
 
 CACHE = ROOT / "data" / "map" / SERVER / "paintings"  # shared with tiles.py
 
@@ -30,6 +32,9 @@ def main() -> None:
     ap.add_argument("out")
     ap.add_argument("--view", default="h0", help="which view to stitch (project.json views)")
     ap.add_argument("--max-px", type=int, default=16000)
+    ap.add_argument("--fade", type=int, default=None,
+                    help="cross over between neighbours within this many px in the middle of their "
+                         "overlap, instead of across all of it")
     a = ap.parse_args()
     cam = Camera.load()
     F, S = cam.frame_px, cam.step_px
@@ -46,10 +51,7 @@ def main() -> None:
     if max(W, H) > a.max_px:
         sys.exit(f"map would be {W}x{H} px; raise --max-px or export in parts")
 
-    ramp = np.ones(F, np.float32)
-    ramp[:ov] = np.linspace(0, 1, ov + 2)[1:-1]
-    ramp[-ov:] = ramp[:ov][::-1]
-    w = (ramp[:, None] * ramp[None, :])[..., None]
+    w = seam_weight(F, ov, a.fade)
 
     acc = np.zeros((H, W, 3), np.float32)
     wsum = np.zeros((H, W, 1), np.float32)
@@ -61,7 +63,7 @@ def main() -> None:
         y, x = (f["j"] - j0) * S, (f["i"] - i0) * S
         acc[y:y + F, x:x + F] += im * w
         wsum[y:y + F, x:x + F] += w
-    rgb = np.clip(acc / np.maximum(wsum, 1e-6), 0, 255).astype(np.uint8)
+    rgb = np.clip(acc / np.maximum(wsum, 1e-12), 0, 255).astype(np.uint8)
     alpha = (wsum[..., 0] > 0).astype(np.uint8) * 255
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.dstack([rgb, alpha]), "RGBA").save(a.out)

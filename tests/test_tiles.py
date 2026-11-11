@@ -9,12 +9,12 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "pipeline"))
-from tiles import MapTiles  # noqa: E402
+from tiles import MapTiles, seam_weight  # noqa: E402
 
 COLOURS = {(0, 0): (200, 40, 40), (1, 0): (40, 200, 40), (0, 1): (40, 40, 200), (1, 1): (200, 200, 40)}
 
 
-def build(scale: int):
+def build(scale: int, fade: int | None = None):
     """A 2 x 2 map of flat-coloured paintings, painted at 1024 * scale px."""
     frames = [dict(id=f"h0_f{i}_{j}", i=i, j=j, status="accepted", r=n) for n, (i, j) in enumerate(COLOURS)]
     by_r = {f"/api/painting/{f['r']}": COLOURS[(f["i"], f["j"])] for f in frames}
@@ -27,7 +27,7 @@ def build(scale: int):
     uploaded = {}
     tmp = tempfile.TemporaryDirectory()
     tiles = MapTiles(frames, fetch, lambda level, x, y, data: uploaded.__setitem__((level, x, y), data),
-                     Path(tmp.name), "h0", scale=scale)
+                     Path(tmp.name), "h0", scale=scale, fade=fade)
     tiles.update()
     tmp.cleanup()
     return tiles, {k: Image.open(io.BytesIO(v)) for k, v in uploaded.items()}
@@ -63,6 +63,36 @@ class TileTests(unittest.TestCase):
         # the level above has one tile per frame again, the whole map in one at level 0
         self.assertEqual(sorted(k[1:] for k in up if k[0] == 1), [(0, 0), (0, 1), (1, 0), (1, 1)])
         self.assertEqual(up[(0, 0, 0)].size, (768, 768))
+
+    def test_short_fade_keeps_each_painting_whole_until_the_middle_of_the_overlap(self):
+        # 40 px before the edge of frame (0, 0)'s block, the whole-overlap ramp already mixes in
+        # frame (1, 0); a 64 px fade crosses over only within 32 px of the edge
+        _, wide = build(1)
+        _, hem = build(1, fade=64)
+        self.assertGreater(int(np.abs(pixel(wide[(1, 0, 0)], 727) - np.array(COLOURS[(0, 0)])).max()), 20)
+        near(self, pixel(hem[(1, 0, 0)], 727), COLOURS[(0, 0)])
+        near(self, pixel(hem[(1, 1, 0)], 40), COLOURS[(1, 0)])
+
+
+class SeamWeightTests(unittest.TestCase):
+    def test_default_is_the_linear_ramp_across_the_whole_overlap(self):
+        w = seam_weight(1024, 256)[512, :, 0]
+        np.testing.assert_allclose(w[:256], np.arange(1, 257) / 257, rtol=1e-6)
+        self.assertTrue(np.all(w[256:768] == 1))
+
+    def test_neighbours_add_up_to_one_and_no_weight_is_zero(self):
+        for fade in (None, 64, 32):
+            w = seam_weight(1024, 256, fade)
+            row = w[512, :, 0]
+            np.testing.assert_allclose(row[768:] + row[:256], 1, atol=2e-4)
+            # corners are the product of two edge weights; blending divides by their sum, so they
+            # must stay above the floor it divides by (1e-12)
+            self.assertGreater(float(w.min()), 1e-12)
+
+    def test_fade_sets_how_wide_the_crossover_is(self):
+        for fade in (64, 32):
+            r = seam_weight(1024, 256, fade)[512, :256, 0]
+            self.assertAlmostEqual(int(((r > 0.01) & (r < 0.99)).sum()), fade, delta=2)
 
 
 if __name__ == "__main__":

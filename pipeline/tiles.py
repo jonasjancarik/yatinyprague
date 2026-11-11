@@ -23,10 +23,35 @@ from PIL import Image
 
 from camera import Camera
 
+
+def seam_weight(size: int, overlap: int, fade: int | None = None) -> np.ndarray:
+    """Blend weight (size, size, 1) for a painting whose edges overlap its neighbours by `overlap` px.
+
+    fade=None blends across the whole overlap with a linear ramp. A fade narrower than the overlap
+    ("hemming") keeps each painting whole up to the middle of the overlap and crosses over within
+    `fade` px there, so where two paintings disagree there is a short transition instead of a wide
+    band in which both show at half strength. Either way a painting's weight and its neighbour's add
+    up to 1 across the overlap, and no weight is quite 0, so a painting without a neighbour still
+    shows to its edge. A corner's weight can be as small as 1e-8, so divide by the summed weights
+    with a smaller floor than that.
+    """
+    t = np.arange(overlap, dtype=np.float32)
+    if fade is None or fade >= overlap:
+        r = (t + 1) / (overlap + 1)
+    else:
+        r = np.clip((t - (overlap - 1) / 2) / max(fade, 1) + 0.5, 0, 1)
+    ramp = np.ones(size, np.float32)
+    ramp[:overlap] = np.maximum(r, 1e-4)
+    ramp[-overlap:] = ramp[:overlap][::-1]
+    return (ramp[:, None] * ramp[None, :])[..., None]
+
+
 class MapTiles:
-    def __init__(self, frames: list[dict], fetch, upload, cache: Path, view: str, scale: int = 1):
+    def __init__(self, frames: list[dict], fetch, upload, cache: Path, view: str, scale: int = 1,
+                 fade: int | None = None):
         """frames: one view's /api/frames rows; fetch(path) -> bytes; upload(level, x, y, webp bytes);
-        cache: a folder for this coordinator's paintings and tiles; scale: paintings' size over frame_px."""
+        cache: a folder for this coordinator's paintings and tiles; scale: paintings' size over frame_px;
+        fade: seam fade in frame pixels (seam_weight), None for the whole overlap."""
         self.paintings, self.local = cache / "paintings", cache / "tiles" / view
         cam = Camera.load()
         self.k = scale
@@ -39,11 +64,7 @@ class MapTiles:
         self.rows = max(f["j"] for f in frames) - self.j0 + 1
         self.top = max(0, math.ceil(math.log2(max(self.cols, self.rows) * scale)))
         self.accepted = {(f["i"], f["j"]): f for f in frames if f["status"] == "accepted"}
-        ov = self.F - self.B
-        ramp = np.ones(self.F, np.float32)
-        ramp[:ov] = np.linspace(0, 1, ov + 2)[1:-1]
-        ramp[-ov:] = ramp[:ov][::-1]
-        self.weight = (ramp[:, None] * ramp[None, :])[..., None]
+        self.weight = seam_weight(self.F, self.F - self.B, fade and fade * scale)
 
     # ---------------------------------------------------------------- geometry
     def level_size(self, level: int) -> tuple[int, int]:
@@ -91,7 +112,7 @@ class MapTiles:
                 wsum[y0:y1, x0:x1] += w
         if not wsum.any():
             return None
-        rgb = np.clip(acc / np.maximum(wsum, 1e-6), 0, 255).astype(np.uint8)
+        rgb = np.clip(acc / np.maximum(wsum, 1e-12), 0, 255).astype(np.uint8)
         alpha = (wsum[..., 0] > 0).astype(np.uint8) * 255
         return Image.fromarray(np.dstack([rgb, alpha]), "RGBA")
 
