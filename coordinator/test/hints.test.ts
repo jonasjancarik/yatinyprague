@@ -32,13 +32,13 @@ function fixture() {
 
 test("a hint on an accepted frame queues it to be painted again, keeping the old painting on the map", async () => {
   const { env, put, row } = fixture();
-  const r = await put("h0_f0_0", { hint: "Landmarks, not trees: a small stone fountain.", embeds: "embeds-abc.safetensors" });
+  const r = await put("h0_f0_0", { hint: "Landmarks, not trees or other objects: a small stone fountain.", embeds: "embeds-abc.safetensors" });
   assert.deepEqual(await r.json(), { ok: true, status: "pending" });
   assert.deepEqual({ ...row("h0_f0_0") }, {
     status: "pending", lease_id: null, accepted_result: 7,
-    hint: "Landmarks, not trees: a small stone fountain.", embeds: "embeds-abc.safetensors",
+    hint: "Landmarks, not trees or other objects: a small stone fountain.", embeds: "embeds-abc.safetensors",
   });
-  assert.deepEqual({ ...(await frameHint(env, "h0_f0_0")) }, { hint: "Landmarks, not trees: a small stone fountain.", embeds: "embeds-abc.safetensors" });
+  assert.deepEqual({ ...(await frameHint(env, "h0_f0_0")) }, { hint: "Landmarks, not trees or other objects: a small stone fountain.", embeds: "embeds-abc.safetensors" });
 });
 
 test("a frame being painted keeps its lease, and the answer says it goes on without the hint", async () => {

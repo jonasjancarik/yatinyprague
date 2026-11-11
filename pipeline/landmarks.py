@@ -1,7 +1,7 @@
 """Landmarks from OpenStreetMap that the painting model may get wrong, and where they are in a frame.
 
 The model paints what the 3D render looks like, and a fountain's thin stone spire or a statue in a
-park looks like a tree to it. A few words in the frame's prompt fix that ("Landmarks, not trees: a
+park looks like a tree to it. A few words in the frame's prompt fix that ("Landmarks, not trees or other objects: a
 small slender stone monument, a little left of the centre"), but only for a landmark that can really
 be seen in the render: hint at one hidden behind a building and the model invents a large statue on
 a roof. So nothing here goes in a prompt by itself. `admin.py hint FRAME` lists the landmarks this
@@ -192,7 +192,7 @@ def every_frame(frames: list[dict]) -> list[dict]:
 
 def hint_text(marks: list[dict]) -> str:
     """The words added to a frame's prompt for the landmarks a person picked."""
-    return "Landmarks, not trees: " + "; ".join(f"{m['desc']}, {m['place']}" for m in marks) + "."
+    return "Landmarks, not trees or other objects: " + "; ".join(f"{m['desc']}, {m['place']}" for m in marks) + "."
 
 
 if __name__ == "__main__":

@@ -70,11 +70,11 @@ test("a correction is tried by a volunteer, checked, and reaches the map only wh
   await submitReport(post({ frame: "h0_f0_0", x: 0.2, y: 0.45, landmark: "r14460907" }), env, noTurnstile);
   assert.equal(await correctionsWaiting(env, 100), 0);
   assert.equal((await action(1, { action: "try", hint: "" })).status, 400);
-  await action(1, { action: "try", hint: "Landmarks, not trees: a small neo-Gothic stone fountain monument, left." });
+  await action(1, { action: "try", hint: "Landmarks, not trees or other objects: a small neo-Gothic stone fountain monument, left." });
   assert.equal(await correctionsWaiting(env, 100), 1);
 
   assert.deepEqual({ ...(await claimCorrection(env, "c1", 1000, 100)) },
-    { id: 1, frame_id: "h0_f0_0", hint: "Landmarks, not trees: a small neo-Gothic stone fountain monument, left." });
+    { id: 1, frame_id: "h0_f0_0", hint: "Landmarks, not trees or other objects: a small neo-Gothic stone fountain monument, left." });
   assert.equal(await claimCorrection(env, "c2", 1000, 100), null); // taken
   assert.equal(await correctionHeartbeat(env, "c1", 2000), true);
   assert.equal((await action(1, { action: "dismiss" })).status, 409); // not while a trial is being made
@@ -94,7 +94,7 @@ test("a correction is tried by a volunteer, checked, and reaches the map only wh
 
   assert.deepEqual(await (await action(1, { action: "use" })).json(), { ok: true, status: "done" });
   assert.deepEqual({ ...sqlite.prepare("SELECT accepted_result, hint, embeds FROM frames WHERE id = 'h0_f0_0'").get() }, {
-    accepted_result: 11, hint: "Landmarks, not trees: a small neo-Gothic stone fountain monument, left.", embeds: "embeds-x.safetensors",
+    accepted_result: 11, hint: "Landmarks, not trees or other objects: a small neo-Gothic stone fountain monument, left.", embeds: "embeds-x.safetensors",
   });
   assert.equal(sqlite.prepare("SELECT result_id FROM map_publications WHERE frame_id = 'h0_f0_0'").get()!.result_id, 11);
 });
@@ -119,7 +119,7 @@ test("hint drafts and places read the way the prompt expects", () => {
   assert.equal(where(0.1, 0.9), "bottom left");
   assert.equal(where(0.65, 0.2), "top, a little right of the centre");
   assert.equal(suggestHint({ x: 0.2, y: 0.46, note: "", descr: "a small stone fountain", place: "left" }),
-    "Landmarks, not trees: a small stone fountain, left.");
+    "Landmarks, not trees or other objects: a small stone fountain, left.");
   assert.equal(suggestHint({ x: 0.5, y: 0.5, note: "a bronze horse statue. " }), "Landmarks: a bronze horse statue, in the centre.");
 });
 

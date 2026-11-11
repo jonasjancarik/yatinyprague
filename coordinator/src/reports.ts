@@ -32,7 +32,7 @@ export function where(px: number, py: number): string {
 
 /** A first draft of the hint, for the organiser to check and edit. */
 export function suggestHint(r: { x: number; y: number; note: string; descr?: string | null; place?: string | null }): string {
-  if (r.descr) return `Landmarks, not trees: ${r.descr}, ${r.place || where(r.x, r.y)}.`;
+  if (r.descr) return `Landmarks, not trees or other objects: ${r.descr}, ${r.place || where(r.x, r.y)}.`;
   const what = r.note.trim().replace(/[.\s]+$/, "") || "the landmark the 3D render shows";
   return `Landmarks: ${what}, ${where(r.x, r.y)}.`;
 }

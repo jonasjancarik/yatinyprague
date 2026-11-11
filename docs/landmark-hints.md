@@ -10,7 +10,7 @@ automatic check compares the painting's layout with the render, so a mistake lik
 
 A few words added to that frame's prompt fix it:
 
-> Landmarks, not trees: a small neo-Gothic stone fountain monument, left.
+> Landmarks, not trees or other objects: a small neo-Gothic stone fountain monument, left.
 
 ## What the tests showed
 
@@ -41,7 +41,7 @@ a hint on a frame directly, from your own computer:
 uv run pipeline/admin.py hint h180_f2_-1                    # lists the landmarks, marks them on the render
 uv run pipeline/admin.py hint h180_f2_-1 --pick 1 --preview # paints it here with and without the hint
 uv run pipeline/admin.py hint h180_f2_-1 --pick 1           # sets it for the painters
-uv run pipeline/admin.py hint h180_f2_-1 --text "Landmarks, not trees: ..."   # in your own words
+uv run pipeline/admin.py hint h180_f2_-1 --text "Landmarks, not trees or other objects: ..."   # in your own words
 uv run pipeline/admin.py hint h180_f2_-1 --clear
 ```
 

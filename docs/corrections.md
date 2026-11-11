@@ -12,7 +12,7 @@ without anyone typing commands:
    landmarks OpenStreetMap has there or say in a few words what should be there.
 2. **You write a hint on the review page**, `/review` (sign in with the site's admin token). The
    page shows the 3D render with the tapped spot, the painting on the map, and a draft hint such as
-   "Landmarks, not trees: a small neo-Gothic stone fountain monument, left." Edit it, then press
+   "Landmarks, not trees or other objects: a small neo-Gothic stone fountain monument, left." Edit it, then press
    "Have a volunteer try it".
 3. **A volunteer's client makes a trial.** It turns the hint into prompt embeddings with the text
    model, uploads them, and "paints" the frame with them.
@@ -60,7 +60,7 @@ The same steps, with `--json` for output a program can read:
 ```bash
 uv run pipeline/admin.py reports [--all] [--json]       # what needs doing
 uv run pipeline/admin.py report 12 [--json]             # one report; saves its pictures in out/reports/<server>/
-uv run pipeline/admin.py report 12 try --hint "Landmarks, not trees: a small stone fountain monument, left."
+uv run pipeline/admin.py report 12 try --hint "Landmarks, not trees or other objects: a small stone fountain monument, left."
 uv run pipeline/admin.py report 12 use                  # or keep, or dismiss
 ```
 

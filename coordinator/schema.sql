@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS frames (
   render_job TEXT,
   render_until INTEGER,
   -- landmarks the painting model should get right in this frame, added to its prompt
-  -- ("Landmarks, not trees: ..."), and the prompt embeddings made from that prompt for the main
+  -- ("Landmarks, not trees or other objects: ..."), and the prompt embeddings made from that prompt for the main
   -- map's painters (an asset name); both NULL for the plain prompt (admin.py hint)
   hint TEXT,
   embeds TEXT
