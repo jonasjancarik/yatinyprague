@@ -128,9 +128,13 @@
   .board > * { aspect-ratio: 1; position: relative; overflow: hidden; }
   .board .pc::before, .board .pc::after { content: ""; position: absolute; inset: 0; background-image: var(--paint); background-size: var(--s) var(--s); background-position: var(--x) var(--y); transition: transform .45s var(--ease), opacity .35s ease; }
   .board .pc::after { background-image: var(--render); opacity: 0; }
-  .board .pc:hover::before, .board .pc:hover::after { transform: scale(1.08); }
-  .board .pc:hover::after, .board.render .pc::after, .board .pc.flip::after { opacity: 1; }
-  .board.render .pc:hover::after { opacity: 0; }
+  /* each square shows the board's version (painting, or render in .render mode); a mouse hover
+     or a tapped square (.flip) shows the other one. Hover is ignored after a touch (.touch),
+     because touch screens keep the last tapped square "hovered". */
+  .board.render .pc::after { opacity: 1; }
+  .board:not(.touch) .pc:hover::before, .board:not(.touch) .pc:hover::after { transform: scale(1.08); }
+  .board:not(.touch) .pc:hover::after, .board .pc.flip::after { opacity: 1; }
+  .board.render:not(.touch) .pc:hover::after, .board.render .pc.flip::after { opacity: 0; }
   .board .tile { padding: clamp(12px, 1.4vw, 20px); display: flex; flex-direction: column; justify-content: space-between; background: var(--bg); }
   .board .tile.t-head { background: var(--white); color: var(--white-ink); grid-column: span 2; aspect-ratio: auto; }
   .board .tile.t-head h2 { font-size: clamp(1.75rem, 3.9cqw, 3.6rem); max-width: 11ch; letter-spacing: -0.035em; line-height: 1; }
@@ -631,7 +635,7 @@ const TEXT = {
     board: [
       "This picture is four frames of the map, blended where they overlap.",
       "Each frame shows about 300 metres of the city from side to side.",
-      "Point at a square, or tap it, to see the 3D render it was “painted” from.",
+      "Point at a square, or tap it, to switch between the “painting” and the 3D render it came from.",
     ],
     boardRender: "Show the whole 3D render", boardPaint: "Show the whole “painting”",
     boardCap: "Old Town and the National Theatre, from a trial run. 3D model © IPR Praha.",
@@ -750,7 +754,7 @@ const TEXT = {
     board: [
       "Tento obrázek tvoří čtyři políčka mapy, prolnutá v místě, kde se překrývají.",
       "Každé políčko zabírá asi 300 metrů města zleva doprava.",
-      "Najeďte na čtverec nebo na něj klepněte a uvidíte 3D render, ze kterého vznikl.",
+      "Najeďte na čtverec nebo na něj klepněte a přepnete mezi obrazem a 3D renderem, ze kterého vznikl.",
     ],
     boardRender: "Ukázat celý 3D render", boardPaint: "Ukázat celý obraz",
     boardCap: "Staré Město a Národní divadlo z prvního pokusu. 3D model © IPR Praha.",
@@ -916,9 +920,11 @@ function cutBoard() {
 }
 cutBoard();
 new ResizeObserver(cutBoard).observe(board);
+// a mouse peeks by hovering; a touch or pen tap switches that one square until it is tapped again
+board.addEventListener("pointerdown", (e) => board.classList.toggle("touch", e.pointerType !== "mouse"));
 board.addEventListener("click", (e) => {
   const pc = e.target.closest(".pc");
-  if (pc) { pc.classList.toggle("flip"); return; }
+  if (pc) { if (board.classList.contains("touch")) pc.classList.toggle("flip"); return; }
   const b = e.target.closest("#boardBtn");
   if (!b) return;
   board.querySelectorAll(".pc.flip").forEach((p) => p.classList.remove("flip"));
