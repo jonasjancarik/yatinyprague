@@ -65,8 +65,8 @@ const TEXT = {
     sent: "Almost done: we've sent you an email. Open the link in it to confirm.",
     subject: "Confirm your Yet Another Tiny Prague updates",
     hello: "Hello,",
-    intro: "thanks for your interest in updates about Yet Another Tiny Prague, the illustrated map of Prague painted by volunteers. Please confirm with this link:",
-    introHtml: "thanks for your interest in updates about Yet Another Tiny Prague, the illustrated map of Prague painted by volunteers. Please confirm with the button:",
+    intro: "thanks for your interest in updates about Yet Another Tiny Prague, the illustrated map of Prague “painted” by volunteers. Please confirm with this link:",
+    introHtml: "thanks for your interest in updates about Yet Another Tiny Prague, the illustrated map of Prague “painted” by volunteers. Please confirm with the button:",
     button: "Confirm my updates",
     fallback: "If the button doesn't work, open this link:",
     notYou: `If you didn't sign up, just ignore this email. Without confirmation we won't send you anything else, and we'll delete the address within ${UNCONFIRMED_DAYS} days.`,
@@ -99,8 +99,8 @@ const TEXT = {
     sent: "Skoro hotovo: poslali jsme vám e-mail. Odběr potvrďte odkazem, který v něm najdete.",
     subject: "Potvrďte odběr novinek z Yet Another Tiny Prague",
     hello: "Dobrý den,",
-    intro: "děkujeme za zájem o novinky z Yet Another Tiny Prague, ilustrované mapy Prahy, kterou malují dobrovolníci. Odběr prosím potvrďte tímto odkazem:",
-    introHtml: "děkujeme za zájem o novinky z Yet Another Tiny Prague, ilustrované mapy Prahy, kterou malují dobrovolníci. Odběr prosím potvrďte tlačítkem:",
+    intro: "děkujeme za zájem o novinky z Yet Another Tiny Prague, ilustrované mapy Prahy, kterou „malují“ dobrovolníci. Odběr prosím potvrďte tímto odkazem:",
+    introHtml: "děkujeme za zájem o novinky z Yet Another Tiny Prague, ilustrované mapy Prahy, kterou „malují“ dobrovolníci. Odběr prosím potvrďte tlačítkem:",
     button: "Potvrdit odběr novinek",
     fallback: "Kdyby tlačítko nefungovalo, otevřete tento odkaz:",
     notYou: `Pokud jste se k odběru nepřihlásili vy, tento e-mail jednoduše ignorujte. Bez potvrzení vám nic dalšího nepošleme a adresu do ${UNCONFIRMED_DAYS} dnů smažeme.`,
@@ -326,13 +326,13 @@ export function privacyPage(req: Request, env: NewsEnv, url: URL): Response {
 <h2>Who is responsible</h2>
 <p>Yet Another Tiny Prague is run by ${CONTROLLER}, who is the controller of the data described here.${contact ? ` Contact: ${contact}.` : ""}</p>
 <h2>Email updates</h2>
-<p>If you sign up for updates, we store your email address, the language you signed up in, whether you signed up on the website or in the painting client, and when you signed up and confirmed. On the website, Cloudflare Turnstile briefly looks at your IP address and browser details to tell people from robots; we don't store them. When you sign up from the painting client, a scrambled (hashed) form of your IP address is kept for a day, to limit how many sign-ups can come from one place.</p>
+<p>If you sign up for updates, we store your email address, the language you signed up in, whether you signed up on the website or in the “painting” client, and when you signed up and confirmed. On the website, Cloudflare Turnstile briefly looks at your IP address and browser details to tell people from robots; we don't store them. When you sign up from the “painting” client, a scrambled (hashed) form of your IP address is kept for a day, to limit how many sign-ups can come from one place.</p>
 <p>We use your address only to send you a few emails a year about how the map is going. We don't sell it or pass it on, and we don't track whether you open our emails. The legal basis is your consent (Art. 6(1)(a) GDPR), which you give by signing up and confirming, and which you can withdraw at any time.</p>
 <p>We keep your address until you unsubscribe. Every email has an unsubscribe link, and pressing it deletes your address straight away. If you don't confirm a sign-up within ${UNCONFIRMED_DAYS} days, we delete the address ourselves.</p>
-<h2>Painting frames</h2>
-<p>If you lend your computer to paint frames, we store the name you chose (shown publicly on the leaderboard), a scrambled form of your key, which frames you painted and when, how long each took, and the type of computer the client reports (for example "arm64 Mac"). Your paintings become part of the public map. To limit sign-ups, a scrambled form of your IP address is kept with each new painter sign-up for a day. We use this only to run the project you chose to take part in (Art. 6(1)(f) GDPR). To have your name removed, write to the contact address above.</p>
+<h2>“Painting” frames</h2>
+<p>If you lend your computer to “paint” frames, we store the name you chose (shown publicly on the leaderboard), a scrambled form of your key, which frames you “painted” and when, how long each took, and the type of computer the client reports (for example "arm64 Mac"). Your “paintings” become part of the public map. To limit sign-ups, a scrambled form of your IP address is kept with each new painter sign-up for a day. We use this only to run the project you chose to take part in (Art. 6(1)(f) GDPR). To have your name removed, write to the contact address above.</p>
 <h2>Who processes the data for us</h2>
-<p>Cloudflare, Inc. hosts the website and stores the databases, paintings and map, and sends our emails, as our processor. The database of email addresses is restricted to the European Union. Cloudflare is a US company; where data reaches the US, this is covered by the EU–US Data Privacy Framework, which Cloudflare has joined.</p>
+<p>Cloudflare, Inc. hosts the website and stores the databases, “paintings” and map, and sends our emails, as our processor. The database of email addresses is restricted to the European Union. Cloudflare is a US company; where data reaches the US, this is covered by the EU–US Data Privacy Framework, which Cloudflare has joined.</p>
 <h2>Your rights</h2>
 <p>You have the right to find out what data we hold about you, to have it corrected or deleted, to withdraw consent at any time, to ask us to restrict processing, and to get your data in a machine-readable form. If you think we handle your data badly, you can complain to the Czech Office for Personal Data Protection (<a href="https://uoou.gov.cz/en">uoou.gov.cz</a>).</p>
 <h2>Visiting the site</h2>
@@ -344,11 +344,11 @@ export function privacyPage(req: Request, env: NewsEnv, url: URL): Response {
 <h2>Kdo za údaje odpovídá</h2>
 <p>Yet Another Tiny Prague provozuje ${CONTROLLER}, který je správcem zde popsaných údajů.${contact ? ` Kontakt: ${contact}.` : ""}</p>
 <h2>Novinky e-mailem</h2>
-<p>Když se přihlásíte k novinkám, uložíme vaši e-mailovou adresu, jazyk, ve kterém jste se přihlásili, jestli jste se přihlásili na webu, nebo v malovacím programu, a kdy jste se přihlásili a kdy jste odběr potvrdili. Na webu služba Cloudflare Turnstile krátce posoudí vaši IP adresu a údaje o prohlížeči, aby poznala, že formulář neposílá robot; tyto údaje u sebe neukládáme. Při přihlášení z malovacího programu uchováme na jeden den zašifrovanou (hashovanou) podobu vaší IP adresy, abychom omezili počet přihlášení z jednoho místa.</p>
+<p>Když se přihlásíte k novinkám, uložíme vaši e-mailovou adresu, jazyk, ve kterém jste se přihlásili, jestli jste se přihlásili na webu, nebo v „malovacím“ programu, a kdy jste se přihlásili a kdy jste odběr potvrdili. Na webu služba Cloudflare Turnstile krátce posoudí vaši IP adresu a údaje o prohlížeči, aby poznala, že formulář neposílá robot; tyto údaje u sebe neukládáme. Při přihlášení z „malovacího“ programu uchováme na jeden den zašifrovanou (hashovanou) podobu vaší IP adresy, abychom omezili počet přihlášení z jednoho místa.</p>
 <p>Adresu použijeme jen k tomu, abychom vám párkrát do roka poslali zprávu o tom, jak mapa postupuje. Nikomu ji neprodáváme ani nepředáváme a nesledujeme, jestli naše e-maily otevíráte. Údaje zpracováváme na základě vašeho souhlasu (čl. 6 odst. 1 písm. a GDPR), který dáváte přihlášením a potvrzením odběru a který můžete kdykoli odvolat.</p>
 <p>Adresu držíme, dokud se neodhlásíte. Odkaz na odhlášení je v každém našem e-mailu a po jeho potvrzení adresu hned smažeme. Když přihlášení do ${UNCONFIRMED_DAYS} dnů nepotvrdíte, adresu smažeme sami.</p>
-<h2>Malování políček</h2>
-<p>Když zapůjčíte svůj počítač k malování, uložíme jméno, které jste si zvolili (je veřejně vidět v žebříčku), zašifrovanou podobu vašeho klíče, která políčka jste namalovali a kdy, jak dlouho každé trvalo a typ počítače, který program nahlásí (například „arm64 Mac“). Vaše obrázky se stanou součástí veřejné mapy. Abychom omezili počet nových přihlášení, uchováme u každého nového malíře na jeden den zašifrovanou podobu IP adresy. Tyto údaje používáme jen k provozu projektu, do kterého jste se rozhodli zapojit (čl. 6 odst. 1 písm. f GDPR). Pokud chcete své jméno odstranit, napište na kontaktní adresu výše.</p>
+<h2>„Malování“ políček</h2>
+<p>Když zapůjčíte svůj počítač k „malování“, uložíme jméno, které jste si zvolili (je veřejně vidět v žebříčku), zašifrovanou podobu vašeho klíče, která políčka jste „namalovali“ a kdy, jak dlouho každé trvalo a typ počítače, který program nahlásí (například „arm64 Mac“). Vaše obrázky se stanou součástí veřejné mapy. Abychom omezili počet nových přihlášení, uchováme u každého nového malíře na jeden den zašifrovanou podobu IP adresy. Tyto údaje používáme jen k provozu projektu, do kterého jste se rozhodli zapojit (čl. 6 odst. 1 písm. f GDPR). Pokud chcete své jméno odstranit, napište na kontaktní adresu výše.</p>
 <h2>Kdo s údaji pracuje za nás</h2>
 <p>Web, databáze, obrázky a mapu i odesílání e-mailů zajišťuje společnost Cloudflare, Inc. jako náš zpracovatel. Databáze e-mailových adres je uložená v Evropské unii. Cloudflare je americká firma, a pokud se některé údaje dostanou do USA, děje se to na základě rámce EU–US Data Privacy Framework, ke kterému se Cloudflare připojil.</p>
 <h2>Vaše práva</h2>

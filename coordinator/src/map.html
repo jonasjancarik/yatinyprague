@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Yet Another Tiny Prague map</title>
-<meta name="description" content="The illustrated map of Prague as painted so far. Pan, zoom and turn it to see the city from four sides.">
+<meta name="description" content="The illustrated map of Prague as “painted” so far. Pan, zoom and turn it to see the city from four sides.">
 <style>
   @font-face {
     font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 700; font-display: swap;
@@ -66,12 +66,12 @@
 <div id="viewer" aria-label="Zoomable map of Prague"></div>
 
 <div class="bar">
-  <div class="panel title"><b><a href="/" id="homename">Yet Another Tiny Prague</a></b><span id="count" data-t="loading">Loading the map…</span><span class="links"><a id="home" href="/" data-t="home">See progress and help paint</a><a id="other" href="/map?edition=gpt" hidden></a></span></div>
+  <div class="panel title"><b><a href="/" id="homename">Yet Another Tiny Prague</a></b><span id="count" data-t="loading">Loading the map…</span><span class="links"><a id="home" href="/" data-t="home">See progress and help “paint”</a><a id="other" href="/map?edition=gpt" hidden></a></span></div>
   <div class="side">
     <div class="panel controls">
       <button id="zin" aria-label="Zoom in" data-ta="zoomIn">+</button>
       <button id="zout" aria-label="Zoom out" data-ta="zoomOut">−</button>
-      <button id="painted" data-t="painted">Painted area</button>
+      <button id="painted" data-t="painted">“Painted” area</button>
       <button id="city" data-t="city">Whole city</button>
     </div>
     <div class="panel controls turn">
@@ -83,7 +83,7 @@
   </div>
 </div>
 
-<div class="empty" id="empty"><div><b data-t="emptyTitle">Nothing is painted yet.</b><br><span data-t="emptyText">As volunteers paint frames, the map fills in here, starting from Old Town Square.</span></div></div>
+<div class="empty" id="empty"><div><b data-t="emptyTitle">Nothing is “painted” yet.</b><br><span data-t="emptyText">As volunteers “paint” frames, the map fills in here, starting from Old Town Square.</span></div></div>
 <div class="credit" data-t="credit">3D city model © IPR Praha · Prague's outline © OpenStreetMap</div>
 
 <script>
@@ -104,12 +104,12 @@ function pickLang() {
 const LANG = pickLang();
 const TEXT = {
   en: {
-    title: "Yet Another Tiny Prague map", loading: "Loading the map…", home: "See progress and help paint",
-    zoomIn: "Zoom in", zoomOut: "Zoom out", painted: "Painted area", city: "Whole city",
+    title: "Yet Another Tiny Prague map", loading: "Loading the map…", home: "See progress and help “paint”",
+    zoomIn: "Zoom in", zoomOut: "Zoom out", painted: "“Painted” area", city: "Whole city",
     turnLeft: "Turn the map left", turnRight: "Turn the map right",
-    emptyTitle: "Nothing is painted yet.", emptyText: "As volunteers paint frames, the map fills in here, starting from Old Town Square.",
+    emptyTitle: "Nothing is “painted” yet.", emptyText: "As volunteers “paint” frames, the map fills in here, starting from Old Town Square.",
     credit: "3D city model © IPR Praha · Prague's outline © OpenStreetMap",
-    count: (n) => (n === 1 ? "1 frame" : n.toLocaleString("en-GB") + " frames") + " painted from this side",
+    count: (n) => (n === 1 ? "1 frame" : n.toLocaleString("en-GB") + " frames") + " “painted” from this side",
     failed: "The map couldn't be loaded. Try reloading the page.",
     facing: { h0: "Looking north", h90: "Looking east", h180: "Looking south", h270: "Looking west" },
     north: "The arrow points north",
@@ -118,11 +118,11 @@ const TEXT = {
   },
   cs: {
     title: "Mapa Yet Another Tiny Prague", loading: "Načítám mapu…", home: "Průběh a jak se zapojit",
-    zoomIn: "Přiblížit", zoomOut: "Oddálit", painted: "Namalovaná část", city: "Celé město",
+    zoomIn: "Přiblížit", zoomOut: "Oddálit", painted: "„Namalovaná“ část", city: "Celé město",
     turnLeft: "Otočit mapu doleva", turnRight: "Otočit mapu doprava",
-    emptyTitle: "Zatím není nic namalováno.", emptyText: "Jak budou dobrovolníci malovat, mapa se tu bude zaplňovat, počínaje Staroměstským náměstím.",
+    emptyTitle: "Zatím není nic „namalováno“.", emptyText: "Jak budou dobrovolníci „malovat“, mapa se tu bude zaplňovat, počínaje Staroměstským náměstím.",
     credit: "3D model města © IPR Praha · Hranice Prahy © OpenStreetMap",
-    count: (n) => "Z této strany namalováno " + n.toLocaleString("cs-CZ") + " " + (n === 1 ? "políčko" : n >= 2 && n <= 4 ? "políčka" : "políček"),
+    count: (n) => "Z této strany „namalováno“ " + n.toLocaleString("cs-CZ") + " " + (n === 1 ? "políčko" : n >= 2 && n <= 4 ? "políčka" : "políček"),
     failed: "Mapu se nepodařilo načíst. Zkuste stránku načíst znovu.",
     facing: { h0: "Pohled na sever", h90: "Pohled na východ", h180: "Pohled na jih", h270: "Pohled na západ" },
     north: "Šipka ukazuje na sever",

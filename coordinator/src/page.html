@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Yet Another Tiny Prague</title>
-<meta name="description" content="All of Prague as an illustrated bird's-eye map, painted on volunteers' computers.">
+<meta name="description" content="All of Prague as an illustrated bird's-eye map, “painted” on volunteers' computers.">
 <meta name="theme-color" content="#0f1f10">
 <link rel="preload" href="/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/img/old-town-square-70.webp" as="image">
@@ -357,12 +357,12 @@
 
 <header class="hero" id="top">
   <div class="band">
-    <p class="what" data-t="what">An illustrated bird's-eye map of all of Prague, painted by volunteers on their own computers.</p>
+    <p class="what" data-t="what">An illustrated bird's-eye map of all of Prague, “painted” by volunteers on their own computers.</p>
     <p class="live"><span class="dot" id="livedot"></span><span><span id="liveOf" data-t="loading">Loading…</span><br><span id="liveNow"></span></span></p>
     <p data-t="sides">Seen from four sides, so you can turn the finished map and walk round the city.</p>
     <nav class="links" aria-label="Main">
-      <a class="maplink" href="/map" data-t="navMap">See the painted map</a>
-      <a href="#join" data-t="navJoin">Help paint</a>
+      <a class="maplink" href="/map" data-t="navMap">See the “painted” map</a>
+      <a href="#join" data-t="navJoin">Help “paint”</a>
       <a href="#about" data-t="navAbout">About the project</a>
       <a id="langswitch" href="?lang=cs" lang="cs">Česky</a>
     </nav>
@@ -373,7 +373,7 @@
     <figure class="preview" aria-live="polite" style="margin:0">
       <div class="pic" id="pv"></div>
       <figcaption class="cap" id="pvcap"></figcaption>
-      <a class="btn" href="#join"><span data-t="fGo">Help paint the map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
+      <a class="btn" href="#join"><span data-t="fGo">Help “paint” the map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
     </figure>
   </div>
 
@@ -383,26 +383,26 @@
 <main>
   <section class="progress" id="progress">
     <div class="ptop" data-in>
-      <h2 data-t="progTitle">How far the painting has got</h2>
+      <h2 data-t="progTitle">How far the “painting” has got</h2>
       <p class="lead" data-t="progLead">Each square below is one frame of the map. The built-up city comes first, starting at Old Town Square and spreading outwards on all four sides at once. Forests and fields come last.</p>
     </div>
     <div class="figs" data-in>
       <div class="fig"><b id="pct">–</b><span id="of" data-t="loading">Loading…</span><div class="meter"><i id="bar"></i></div></div>
-      <div class="fig"><b id="t-active">–</b><span data-t="tActive">computers painting right now</span></div>
-      <div class="fig"><b id="t-rate">–</b><span data-t="tRate">frames painted in the last hour</span></div>
+      <div class="fig"><b id="t-active">–</b><span data-t="tActive">computers “painting” right now</span></div>
+      <div class="fig"><b id="t-rate">–</b><span data-t="tRate">frames “painted” in the last hour</span></div>
       <div class="fig"><b id="t-eta">–</b><span data-t="tEta">to finish at this pace</span></div>
       <div class="fig"><b id="t-hours">–</b><span data-t="tHours">hours of computer time given</span></div>
     </div>
     <div class="maphead">
       <div class="views" id="views" role="tablist"></div>
-      <a class="btn maplink" href="/map"><span data-t="mapOpen">Explore the painted map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
+      <a class="btn maplink" href="/map"><span data-t="mapOpen">Explore the “painted” map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
     </div>
     <div class="mapwrap" id="mapwrap"><canvas id="map" aria-label="Every frame of the map, coloured by how far it has got"></canvas></div>
     <div class="legend">
-      <span><i style="background:var(--roof)"></i><span data-t="lgAccepted">Painted (click to see it)</span></span>
-      <span><i style="background:var(--s-claimed)"></i><span data-t="lgClaimed">Being painted</span></span>
-      <span><i style="background:var(--s-submitted)"></i><span data-t="lgSubmitted">Painted, waiting for a check</span></span>
-      <span><i style="background:var(--s-pending)"></i><span data-t="lgPending">Ready to paint</span></span>
+      <span><i style="background:var(--roof)"></i><span data-t="lgAccepted">“Painted” (click to see it)</span></span>
+      <span><i style="background:var(--s-claimed)"></i><span data-t="lgClaimed">Being “painted”</span></span>
+      <span><i style="background:var(--s-submitted)"></i><span data-t="lgSubmitted">“Painted”, waiting for a check</span></span>
+      <span><i style="background:var(--s-pending)"></i><span data-t="lgPending">Ready to “paint”</span></span>
       <span><i style="background:var(--s-wait)"></i><span data-t="lgWait">Not rendered yet</span></span>
     </div>
     <p class="orient" id="orientation"></p>
@@ -416,7 +416,7 @@
 
   <section class="how" aria-labelledby="howTitle">
     <div class="howhead">
-      <h2 id="howTitle" data-t="howTitle">How a frame gets painted</h2>
+      <h2 id="howTitle" data-t="howTitle">How a frame gets “painted”</h2>
       <div class="arrows">
         <button id="prev" data-ta="back" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button>
         <button id="next" data-ta="forward" aria-label="Forward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
@@ -438,9 +438,9 @@
   </section>
 
   <section class="join" id="join">
-    <h2 class="jt" data-t="joinTitle">Help paint the map</h2>
+    <h2 class="jt" data-t="joinTitle">Help “paint” the map</h2>
     <div class="intro" data-in>
-      <p class="lead" data-t="joinLead">There are two ways to help: paint the main map on your own computer for free, or paint a sharper second version with OpenAI's image model, which costs money for every frame.</p>
+      <p class="lead" data-t="joinLead">There are two ways to help: “paint” the main map on your own computer for free, or “paint” a sharper second version with OpenAI's image model, which costs money for every frame.</p>
     </div>
     <div class="ways" role="tablist" aria-label="How to paint" data-in>
       <button role="tab" id="tab-local" aria-controls="way-local" aria-selected="true"><b data-t="wayLocal">On your own computer</b><span data-t="wayLocalSub">Free, with an open image model. Needs a powerful Mac or PC.</span></button>
@@ -466,7 +466,7 @@
           </ol>
         </details>
         <div class="several">
-          <h3 data-t="severalTitle">Painting on several computers?</h3>
+          <h3 data-t="severalTitle">“Painting” on several computers?</h3>
           <p data-t="severalNote">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
           <form id="reg">
             <input id="regname" name="name" maxlength="32" placeholder="Your name (optional)" data-tp="regPlaceholder" autocomplete="nickname" aria-label="Your name">
@@ -480,7 +480,7 @@
     <div class="way" id="way-gpt" role="tabpanel" aria-labelledby="tab-gpt" hidden>
       <div class="side">
         <p class="cost" id="gptCost"></p>
-        <p data-t="gptPlea">Even split between many painters, that's real money. Please paint this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI painting.</p>
+        <p data-t="gptPlea">Even split between many painters, that's real money. Please “paint” this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI “painting”.</p>
       </div>
       <div class="steps">
         <p class="closed" id="gptClosed" hidden></p>
@@ -515,7 +515,7 @@
       <p class="lead" id="gptIntro"></p>
       <p><b id="gptOf"></b> <span id="gptSpent"></span></p>
       <p class="note" id="gptTop"></p>
-      <div><a class="btn" id="gptMap" href="/map?edition=gpt"><span id="gptMapText">Explore the GPT map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a> <a href="#join-gpt" class="gptlink" data-t="gptLink">How to paint it, and what it costs</a></div>
+      <div><a class="btn" id="gptMap" href="/map?edition=gpt"><span id="gptMapText">Explore the GPT map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a> <a href="#join-gpt" class="gptlink" data-t="gptLink">How to “paint” it, and what it costs</a></div>
     </div>
   </section>
 
@@ -542,7 +542,7 @@
       <p><span data-t="fFrame">One frame</span><b data-t="vFrame">1,024 pixels, about 300 m across</b></p>
     </div>
     <div class="aboutp" data-in>
-      <p data-t="about1">Yet Another Tiny Prague turns a real 3D model of Prague into an illustrated bird's-eye map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help paint.</p>
+      <p data-t="about1">Yet Another Tiny Prague turns a real 3D model of Prague into an illustrated bird's-eye map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help “paint”.</p>
       <p data-h="about3"></p>
     </div>
     <h3 class="cword" data-t="creditsWord">Credits</h3>
@@ -570,12 +570,12 @@
   </div>
   <div class="t t-nav">
     <ul>
-      <li><a class="maplink" href="/map" data-t="navMap">See the painted map</a></li>
+      <li><a class="maplink" href="/map" data-t="navMap">See the “painted” map</a></li>
       <li><a href="#progress" data-t="navProgress">How far it has got</a></li>
-      <li><a href="#join" data-t="navJoin">Help paint</a></li>
+      <li><a href="#join" data-t="navJoin">Help “paint”</a></li>
       <li><a href="#about" data-t="navAbout">About the project</a></li>
     </ul>
-    <p class="small muted" data-t="fNav">Painted frame by frame, by anyone who joins in.</p>
+    <p class="small muted" data-t="fNav">“Painted” frame by frame, by anyone who joins in.</p>
   </div>
   <div class="t t-time">
     <p class="small muted" data-t="fTime">In Prague it's</p>
@@ -586,7 +586,7 @@
     <a href="mailto:yatinyprague@j11k.eu">yatinyprague@j11k.eu</a>
   </div>
   <div class="t t-word"><span>Yet Another<br>Tiny Prague</span></div>
-  <a class="t t-go" href="#join"><span data-t="fGo">Help paint the map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10"/></svg></a>
+  <a class="t t-go" href="#join"><span data-t="fGo">Help “paint” the map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 18 18 6M8 6h10v10"/></svg></a>
 </footer>
 
 <dialog id="dlg"><img id="dlgimg" alt=""><div class="cap"><span id="dlgcap"></span><span class="acts"><a id="dlgmap" href="/map" data-t="dlgMap">See it on the map</a> <button id="dlgclose" data-t="close">Close</button></span></div></dialog>
@@ -617,28 +617,28 @@ function plural(n, forms) {
 
 const TEXT = {
   en: {
-    what: "An illustrated bird's-eye map of all of Prague, painted by volunteers on their own computers.",
+    what: "An illustrated bird's-eye map of all of Prague, “painted” by volunteers on their own computers.",
     sides: "Seen from four sides, so you can turn the finished map and walk round the city.",
-    navMap: "See the painted map", navJoin: "Help paint", navAbout: "About the project", navProgress: "How far it has got",
+    navMap: "See the “painted” map", navJoin: "Help “paint”", navAbout: "About the project", navProgress: "How far it has got",
     loading: "Loading…",
-    liveOf: (a, t) => num(a) + " of " + num(t) + " frames painted",
-    liveNow: (n) => n === 0 ? "No computers painting right now" : n === 1 ? "1 computer painting right now" : num(n) + " computers painting right now",
+    liveOf: (a, t) => num(a) + " of " + num(t) + " frames “painted”",
+    liveNow: (n) => n === 0 ? "No computers “painting” right now" : n === 1 ? "1 computer “painting” right now" : num(n) + " computers “painting” right now",
     runs: {
-      oldtown: ["Old Town Square from four sides", "The same square painted from four directions. Each direction is a map of its own."],
+      oldtown: ["Old Town Square from four sides", "The same square “painted” from four directions. Each direction is a map of its own."],
       castle: ["Prague Castle from four sides", "Hradčany and St Vitus Cathedral, turned a quarter at a time."],
       zizkov: ["Žižkov Tower from four sides", "The TV tower and the blocks of Žižkov around it."],
       trial: ["Old Town by the river", "Four neighbouring frames from an early trial, before they were blended together."],
       render: ["The same spot as a 3D render", "What every painter starts from: a frame of IPR Praha's 3D model of the city."],
-      gpt: ["Old Town by OpenAI's image model", "A test frame for the second map, painted by GPT instead of an open model."],
+      gpt: ["Old Town by OpenAI's image model", "A test frame for the second map, “painted” by GPT instead of an open model."],
     },
-    sheetNote: "Sample frames from test runs, painted the same way as the map. Point at one, or tap it, to see it larger.",
-    progTitle: "How far the painting has got",
+    sheetNote: "Sample frames from test runs, “painted” the same way as the map. Point at one, or tap it, to see it larger.",
+    progTitle: "How far the “painting” has got",
     progLead: "Each square below is one frame of the map. The built-up city comes first, starting at Old Town Square and spreading outwards on all four sides at once. Forests and fields come last.",
-    of: (a, t) => num(a) + " of " + num(t) + " frames painted",
-    tActive: "computers painting right now", tRate: "frames painted in the last hour", tEta: "to finish at this pace", tHours: "hours of computer time given",
+    of: (a, t) => num(a) + " of " + num(t) + " frames “painted”",
+    tActive: "computers “painting” right now", tRate: "frames “painted” in the last hour", tEta: "to finish at this pace", tHours: "hours of computer time given",
     done: "done",
-    mapOpen: "Explore the painted map",
-    lgAccepted: "Painted (click to see it)", lgClaimed: "Being painted", lgSubmitted: "Painted, waiting for a check", lgPending: "Ready to paint", lgWait: "Not rendered yet",
+    mapOpen: "Explore the “painted” map",
+    lgAccepted: "“Painted” (click to see it)", lgClaimed: "Being “painted”", lgSubmitted: "“Painted”, waiting for a check", lgPending: "Ready to “paint”", lgWait: "Not rendered yet",
     views: { h0: "Looking north", h90: "Looking east", h180: "Looking south", h270: "Looking west" },
     viewDone: (a, t) => num(a) + " of " + num(t),
     orientation: {
@@ -647,41 +647,41 @@ const TEXT = {
       h180: "The top of the map faces south. From Old Town in the middle, Pankrác lies towards the top, Holešovice towards the bottom, Žižkov to the left and Malá Strana and Prague Castle to the right.",
       h270: "The top of the map faces west. From Old Town in the middle, Malá Strana and Prague Castle lie towards the top, Žižkov towards the bottom, Pankrác to the left and Holešovice to the right.",
     },
-    status: { waiting_input: "not rendered yet", rendered: "3D render being checked", pending: "ready to paint", claimed: "being painted", submitted: "waiting for a check", accepted: "painted" },
+    status: { waiting_input: "not rendered yet", rendered: "3D render being checked", pending: "ready to “paint”", claimed: "being “painted”", submitted: "waiting for a check", accepted: "“painted”" },
     by: (name) => " by " + name,
-    boardTitle: "From 3D model to painting",
+    boardTitle: "From 3D model to “painting”",
     board: [
       "This picture is four frames of the map, blended where they overlap.",
       "Each frame shows about 300 metres of the city from side to side.",
-      "Point at a square, or tap it, to see the 3D render it was painted from.",
+      "Point at a square, or tap it, to see the 3D render it was “painted” from.",
     ],
-    boardRender: "Show the whole 3D render", boardPaint: "Show the whole painting",
+    boardRender: "Show the whole 3D render", boardPaint: "Show the whole “painting”",
     boardCap: "Old Town and the National Theatre, from a trial run. 3D model © IPR Praha.",
-    howTitle: "How a frame gets painted", back: "Back", forward: "Forward",
+    howTitle: "How a frame gets “painted”", back: "Back", forward: "Forward",
     how: [
       ["It starts with a 3D city", "IPR Praha publishes a detailed 3D model of the whole city as open data, down to every roof and tree."],
       ["Then a camera looks down", "Blender renders the model from one fixed camera tilted 30°: a square frame every 226 metres, from four sides."],
-      ["A volunteer's computer paints it", "An open image model, FLUX.2 klein, with a pixel-map style repaints the render in one to three minutes."],
-      ["The painting is checked", "The site compares each painting with its render, so streets and buildings stay where they really are. Some frames are painted twice, to check the painters."],
+      ["A volunteer's computer “paints” it", "An open image model, FLUX.2 klein, with a pixel-map style “repaints” the render in one to three minutes."],
+      ["The “painting” is checked", "The site compares each “painting” with its render, so streets and buildings stay where they really are. Some frames are “painted” twice, to check the painters."],
       ["Neighbours are blended", "Frames overlap by a quarter of their width, and the overlaps are blended so the seams disappear."],
       ["And it's on the map", "Within a minute the frame turns up on the zoomable map, where you can turn the city round."],
     ],
     topTitle: "Top painters", latestTitle: "Latest frames",
     frames: (n) => num(n) + " " + plural(n, ["frame", "frames"]),
-    nobody: "Nobody has finished a frame yet. Be the first!", noFrames: "No frames painted yet.",
-    joinTitle: "Help paint the map",
-    joinLead: "There are two ways to help: paint the main map on your own computer for free, or paint a sharper second version with OpenAI's image model, which costs money for every frame.",
+    nobody: "Nobody has finished a frame yet. Be the first!", noFrames: "No frames “painted” yet.",
+    joinTitle: "Help “paint” the map",
+    joinLead: "There are two ways to help: “paint” the main map on your own computer for free, or “paint” a sharper second version with OpenAI's image model, which costs money for every frame.",
     wayLocal: "On your own computer", wayLocalSub: "Free, with an open image model. Needs a powerful Mac or PC.",
     wayGpt: "With OpenAI's image model", wayGptSub: "Sharper, and no graphics card needed. But every frame costs money.",
     agentTitle: "Let an AI assistant set it up",
     manualSummary: "Rather set it up yourself, the old-school way?",
-    gptLink: "How to paint it, and what it costs",
+    gptLink: "How to “paint” it, and what it costs",
     gptAgentNote: "Paste this into a coding assistant such as Claude Code or Codex. It explains what the painter does and gives you the command to run yourself, so your OpenAI key never passes through the assistant.",
     gptCost: (cents, sum) => "This version costs about " + cents + " US cents a frame. For the whole city, from all four sides, that's roughly $" + sum + ".",
-    gptPlea: "Even split between many painters, that's real money. Please paint this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI painting.",
+    gptPlea: "Even split between many painters, that's real money. Please “paint” this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI “painting”.",
     gptHow: "Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.",
     gptNote: "The painter stops before it spends more than $5 in one run. Change that with --budget, for example --budget 2.",
-    gptClosed: "This version isn't open for painting yet. Until it is, the best way to help is the free one, on your own computer.",
+    gptClosed: "This version isn't open for “painting” yet. Until it is, the best way to help is the free one, on your own computer.",
     gptAgent: (cents) => [
       "Help me paint the GPT version of Yet Another Tiny Prague, a volunteer project that paints an illustrated map of Prague one frame at a time (" + origin + "). This version is painted with OpenAI's image model and paid for from my own OpenAI account, about " + cents + " US cents a frame. Please:",
       "",
@@ -713,7 +713,7 @@ const TEXT = {
       "   Leave out --name for a random name. If this computer only makes renders, add --render only. The first start downloads about 7.5 GB of model files for painting, plus Blender if needed; renders download parts of the city's 3D model, about 1 GB each, and keep at most 20 GB of them.",
       "7. Watch its output until it reports the first painted frame or finished render. Then tell me how long it took, how to stop the painter, and how to start it again later. The same command works again, and it remembers my name.",
     ].join("\n"),
-    severalTitle: "Painting on several computers?",
+    severalTitle: "“Painting” on several computers?",
     severalNote: "Pick a name once and use the same key everywhere, so all your frames count for you.",
     regPlaceholder: "Your name (optional)", regButton: "Get my key",
     regDone: (name) => "You're <b>" + esc(name) + "</b>. Keep this key private; it's shown only once. Use this command on each of your computers:",
@@ -721,15 +721,15 @@ const TEXT = {
     fFrames: "Frames", vFrames: "20,670 in four views",
     fCamera: "Camera", vCamera: "Tilted 30°, 3.4 pixels per metre",
     fFrame: "One frame", vFrame: "1,024 pixels, about 300 m across",
-    about1: "Yet Another Tiny Prague turns a real 3D model of Prague into an illustrated bird's-eye map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help paint.",
-    about3: 'The idea and the painting style come from Marcelo Eduardo\'s <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, an illustrated map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was painted with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Yet Another Tiny Prague uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.',
+    about1: "Yet Another Tiny Prague turns a real 3D model of Prague into an illustrated bird's-eye map in the style of a cosy city-building game. Every building, street and tree stays where it really is. Yes, there are a few tiny Pragues already; this is the one anyone can help “paint”.",
+    about3: 'The idea and the “painting” style come from Marcelo Eduardo\'s <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, an illustrated map of Brasília, and from his <a href="https://marceloeduardo.com/pixel-lora-training.html">experiments training open pixel-art models</a>. MiniDF was “painted” with Codex; his LoRAs bring the same look to open models that run on ordinary computers. Yet Another Tiny Prague uses his pixel-map LoRA as it is. The 3D data, the frame grid and the volunteer setup are its own. It is an independent project, not run by or affiliated with him.',
     creditsWord: "Credits",
     c1: "3D city model, IPR Praha", c2: "FLUX.2 klein 4B, Black Forest Labs", c3: "Pixel-map LoRA, Marcelo Eduardo", c4: "City outline, OpenStreetMap contributors",
     c5: "Renders made with Blender", c6: "Zoomable map, OpenSeadragon", c7: "Typeface, Bricolage Grotesque", c8: "The idea, MiniDF",
     fSay: "A volunteer project, made in Prague.", fNot: "Not run by or affiliated with IPR Praha or Marcelo Eduardo.",
-    fNav: "Painted frame by frame, by anyone who joins in.",
-    fTime: "In Prague it's", fMail: "Questions, ideas, a bug in the map?", fGo: "Help paint the map",
-    dlgCap: (id, who) => "Frame " + id + " · painted by " + (who || "someone"),
+    fNav: "“Painted” frame by frame, by anyone who joins in.",
+    fTime: "In Prague it's", fMail: "Questions, ideas, a bug in the map?", fGo: "Help “paint” the map",
+    dlgCap: (id, who) => "Frame " + id + " · “painted” by " + (who || "someone"),
     dlgMap: "See it on the map", close: "Close",
     newsTitle: "News by email",
     newsNote: "An occasional email when another part of Prague is finished or when the project needs more painters. A few emails a year, nothing else.",
@@ -742,28 +742,28 @@ const TEXT = {
     days: (d) => num(d) + " " + plural(d, ["day", "days"]),
   },
   cs: {
-    what: "Ilustrovaná mapa celé Prahy z ptačí perspektivy, kterou malují dobrovolníci na svých vlastních počítačích.",
+    what: "Ilustrovaná mapa celé Prahy z ptačí perspektivy, kterou „malují“ dobrovolníci na svých vlastních počítačích.",
     sides: "Ze čtyř stran, takže hotovou mapu půjde otáčet a obejít město dokola.",
-    navMap: "Prohlédnout namalovanou mapu", navJoin: "Pomoct s malováním", navAbout: "O projektu", navProgress: "Kam už malování došlo",
+    navMap: "Prohlédnout „namalovanou“ mapu", navJoin: "Pomoct s „malováním“", navAbout: "O projektu", navProgress: "Kam už „malování“ došlo",
     loading: "Načítám…",
-    liveOf: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
-    liveNow: (n) => n === 0 ? "Právě nemaluje žádný počítač" : n === 1 ? "Právě maluje 1 počítač" : n <= 4 ? "Právě malují " + n + " počítače" : "Právě maluje " + num(n) + " počítačů",
+    liveOf: (a, t) => "„Namalováno“ " + num(a) + " z " + num(t) + " políček",
+    liveNow: (n) => n === 0 ? "Právě nemaluje žádný počítač" : n === 1 ? "Právě „maluje“ 1 počítač" : n <= 4 ? "Právě „malují“ " + n + " počítače" : "Právě „maluje“ " + num(n) + " počítačů",
     runs: {
-      oldtown: ["Staroměstské náměstí ze čtyř stran", "Stejné náměstí namalované ze čtyř směrů. Každý směr je samostatná mapa."],
+      oldtown: ["Staroměstské náměstí ze čtyř stran", "Stejné náměstí „namalované“ ze čtyř směrů. Každý směr je samostatná mapa."],
       castle: ["Pražský hrad ze čtyř stran", "Hradčany a katedrála sv. Víta, pokaždé otočené o čtvrt otáčky."],
       zizkov: ["Žižkovská věž ze čtyř stran", "Televizní vysílač a žižkovské bloky kolem něj."],
       trial: ["Staré Město u řeky", "Čtyři sousední políčka z prvního pokusu, ještě než se prolnula."],
       render: ["Totéž místo jako 3D render", "Z toho vychází každý malíř: políčko 3D modelu města od IPR Praha."],
-      gpt: ["Staré Město od modelu OpenAI", "Zkušební políčko druhé mapy, kterou maluje GPT místo otevřeného modelu."],
+      gpt: ["Staré Město od modelu OpenAI", "Zkušební políčko druhé mapy, kterou „maluje“ GPT místo otevřeného modelu."],
     },
-    sheetNote: "Ukázková políčka z testů, namalovaná stejně jako mapa. Najeďte na některé nebo na ně klepněte a uvidíte ho zvětšené.",
-    progTitle: "Kam už malování došlo",
+    sheetNote: "Ukázková políčka z testů, „namalovaná“ stejně jako mapa. Najeďte na některé nebo na ně klepněte a uvidíte ho zvětšené.",
+    progTitle: "Kam už „malování“ došlo",
     progLead: "Každý čtvereček níže je jedno políčko mapy. Nejdřív přijde na řadu zastavěné město, od Staroměstského náměstí dál od centra a na všech čtyřech stranách zároveň. Lesy a pole až nakonec.",
-    of: (a, t) => "namalováno " + num(a) + " z " + num(t) + " políček",
-    tActive: "počítačů právě maluje", tRate: "políček namalováno za poslední hodinu", tEta: "zbývá při současném tempu", tHours: "hodin strojového času od dobrovolníků",
+    of: (a, t) => "„namalováno“ " + num(a) + " z " + num(t) + " políček",
+    tActive: "počítačů právě „maluje“", tRate: "políček „namalováno“ za poslední hodinu", tEta: "zbývá při současném tempu", tHours: "hodin strojového času od dobrovolníků",
     done: "hotovo",
-    mapOpen: "Prohlédnout namalovanou mapu",
-    lgAccepted: "Namalováno (kliknutím zobrazíte)", lgClaimed: "Právě se maluje", lgSubmitted: "Namalováno, čeká na kontrolu", lgPending: "Připraveno k malování", lgWait: "Zatím bez 3D podkladu",
+    mapOpen: "Prohlédnout „namalovanou“ mapu",
+    lgAccepted: "„Namalováno“ (kliknutím zobrazíte)", lgClaimed: "Právě se „maluje“", lgSubmitted: "„Namalováno“, čeká na kontrolu", lgPending: "Připraveno k „malování“", lgWait: "Zatím bez 3D podkladu",
     views: { h0: "Pohled na sever", h90: "Pohled na východ", h180: "Pohled na jih", h270: "Pohled na západ" },
     viewDone: (a, t) => num(a) + " z " + num(t),
     orientation: {
@@ -772,7 +772,7 @@ const TEXT = {
       h180: "Horní okraj mapy míří na jih. Od Starého Města uprostřed leží Pankrác směrem nahoru, Holešovice dolů, Žižkov vlevo a Malá Strana s Pražským hradem vpravo.",
       h270: "Horní okraj mapy míří na západ. Od Starého Města uprostřed leží Malá Strana a Pražský hrad směrem nahoru, Žižkov dolů, Pankrác vlevo a Holešovice vpravo.",
     },
-    status: { waiting_input: "zatím bez 3D podkladu", rendered: "3D podklad se kontroluje", pending: "připraveno k malování", claimed: "právě se maluje", submitted: "čeká na kontrolu", accepted: "namalováno" },
+    status: { waiting_input: "zatím bez 3D podkladu", rendered: "3D podklad se kontroluje", pending: "připraveno k „malování“", claimed: "právě se „maluje“", submitted: "čeká na kontrolu", accepted: "„namalováno“" },
     by: (name) => ", malíř: " + name,
     boardTitle: "Od 3D modelu k obrazu",
     board: [
@@ -782,31 +782,31 @@ const TEXT = {
     ],
     boardRender: "Ukázat celý 3D render", boardPaint: "Ukázat celý obraz",
     boardCap: "Staré Město a Národní divadlo z prvního pokusu. 3D model © IPR Praha.",
-    howTitle: "Jak se políčko maluje", back: "Zpět", forward: "Dál",
+    howTitle: "Jak se políčko „maluje“", back: "Zpět", forward: "Dál",
     how: [
       ["Na začátku je 3D město", "IPR Praha zveřejňuje podrobný 3D model celého města jako otevřená data, až po každou střechu a strom."],
       ["Pak se dívá kamera", "Blender model vyrenderuje jednou pevnou kamerou skloněnou o 30°: čtvercové políčko každých 226 metrů, ze čtyř stran."],
-      ["Maluje počítač dobrovolníka", "Otevřený obrazový model FLUX.2 klein se stylem pixelové mapy render přemaluje za jednu až tři minuty."],
-      ["Obraz se zkontroluje", "Web porovná každý obraz s jeho renderem, aby ulice a budovy zůstaly tam, kde opravdu jsou. Některá políčka se malují dvakrát, pro kontrolu malířů."],
+      ["„Maluje“ počítač dobrovolníka", "Otevřený obrazový model FLUX.2 klein se stylem pixelové mapy render „přemaluje“ za jednu až tři minuty."],
+      ["Obraz se zkontroluje", "Web porovná každý obraz s jeho renderem, aby ulice a budovy zůstaly tam, kde opravdu jsou. Některá políčka se „malují“ dvakrát, pro kontrolu malířů."],
       ["Sousedé se prolnou", "Políčka se překrývají o čtvrtinu šířky a překryvy se prolnou, takže švy zmizí."],
       ["A je na mapě", "Do minuty se políčko objeví na přibližovací mapě, kde jde město otáčet."],
     ],
     topTitle: "Nejpilnější malíři", latestTitle: "Nejnovější políčka",
     frames: (n) => num(n) + " " + plural(n, ["políčko", "políčka", "políček"]),
-    nobody: "Zatím nikdo nedokončil ani jedno políčko. Buďte první!", noFrames: "Zatím není nic namalováno.",
-    joinTitle: "Pomozte mapu namalovat",
-    joinLead: "Pomoct jde dvěma způsoby: malovat hlavní mapu zdarma na vlastním počítači, nebo malovat ostřejší druhou verzi obrazovým modelem od OpenAI, za kterou se platí každé políčko.",
+    nobody: "Zatím nikdo nedokončil ani jedno políčko. Buďte první!", noFrames: "Zatím není nic „namalováno“.",
+    joinTitle: "Pomozte mapu „namalovat“",
+    joinLead: "Pomoct jde dvěma způsoby: „malovat“ hlavní mapu zdarma na vlastním počítači, nebo „malovat“ ostřejší druhou verzi obrazovým modelem od OpenAI, za kterou se platí každé políčko.",
     wayLocal: "Na vlastním počítači", wayLocalSub: "Zdarma, otevřeným obrazovým modelem. Potřebuje výkonný Mac nebo PC.",
     wayGpt: "Obrazovým modelem OpenAI", wayGptSub: "Ostřejší a bez grafické karty. Jenže každé políčko stojí peníze.",
     agentTitle: "Nechte to nastavit AI asistenta",
     manualSummary: "Radši si to nastavíte sami, postaru?",
-    gptLink: "Jak ji malovat a kolik to stojí",
-    gptAgentNote: "Vložte tento text do programovacího asistenta, třeba Claude Code nebo Codex. Vysvětlí, co malování dělá, a dá vám příkaz, který spustíte sami, takže váš klíč od OpenAI asistentem vůbec neprojde.",
+    gptLink: "Jak ji „malovat“ a kolik to stojí",
+    gptAgentNote: "Vložte tento text do programovacího asistenta, třeba Claude Code nebo Codex. Vysvětlí, co „malování“ dělá, a dá vám příkaz, který spustíte sami, takže váš klíč od OpenAI asistentem vůbec neprojde.",
     gptCost: (cents, sum) => "Tato verze stojí asi " + cents + " amerických centů za políčko. Za celé město ze všech čtyř stran je to zhruba " + sum + " $.",
-    gptPlea: "I když se to rozdělí mezi hodně malířů, jsou to skutečné peníze. Malujte prosím tuto verzi jen z kreditu u OpenAI, který už máte a jinak by zůstal nevyužitý. Pokud byste za to měli platit zvlášť, budeme mnohem radši, když ty peníze dáte na charitu, než abyste je utratili za obrázek od AI.",
+    gptPlea: "I když se to rozdělí mezi hodně malířů, jsou to skutečné peníze. „Malujte“ prosím tuto verzi jen z kreditu u OpenAI, který už máte a jinak by zůstal nevyužitý. Pokud byste za to měli platit zvlášť, budeme mnohem radši, když ty peníze dáte na charitu, než abyste je utratili za obrázek od AI.",
     gptHow: "Spusťte tohle v terminálu. Jednou se zeptá na váš API klíč od OpenAI; klíč jde jen do OpenAI, nikdy na tento web.",
-    gptNote: "Malování se zastaví dřív, než za jedno spuštění utratí víc než 5 $. Změníte to přes --budget, třeba --budget 2.",
-    gptClosed: "Tato verze zatím není otevřená pro malování. Do té doby nejvíc pomůžete tou bezplatnou, na vlastním počítači.",
+    gptNote: "„Malování“ se zastaví dřív, než za jedno spuštění utratí víc než 5 $. Změníte to přes --budget, třeba --budget 2.",
+    gptClosed: "Tato verze zatím není otevřená pro „malování“. Do té doby nejvíc pomůžete tou bezplatnou, na vlastním počítači.",
     gptAgent: (cents) => [
       "Pomoz mi malovat verzi GPT projektu Yet Another Tiny Prague, dobrovolnického projektu, který políčko po políčku maluje ilustrovanou mapu Prahy (" + origin + "). Tuto verzi maluje obrazový model od OpenAI a platím ji ze svého účtu u OpenAI, asi " + cents + " amerických centů za políčko. Prosím:",
       "",
@@ -838,7 +838,7 @@ const TEXT = {
       "   Pro náhodné jméno vynech --name. Pokud tento počítač dělá jen rendery, přidej --render only. První spuštění stáhne asi 7,5 GB souborů s modelem pro malování a v případě potřeby i Blender; rendery stahují části 3D modelu města, každou asi 1 GB, a drží jich nejvýš 20 GB.",
       "7. Sleduj výstup, dokud neohlásí první namalované políčko nebo hotový render. Pak mi řekni, jak dlouho to trvalo, jak malování zastavit a jak ho později znovu spustit. Stačí stejný příkaz a jméno si pamatuje.",
     ].join("\n"),
-    severalTitle: "Malujete na více počítačích?",
+    severalTitle: "„Malujete“ na více počítačích?",
     severalNote: "Zvolte si jméno jednou a všude používejte stejný klíč, ať se vám započítají všechna políčka.",
     regPlaceholder: "Vaše jméno (nepovinné)", regButton: "Získat klíč",
     regDone: (name) => "Jste <b>" + esc(name) + "</b>. Klíč si nechte pro sebe, ukáže se jen jednou. Na každém svém počítači použijte tento příkaz:",
@@ -846,14 +846,14 @@ const TEXT = {
     fFrames: "Políčka", vFrames: "20 670 ve čtyřech pohledech",
     fCamera: "Kamera", vCamera: "Sklon 30°, 3,4 pixelu na metr",
     fFrame: "Jedno políčko", vFrame: "1 024 pixelů, asi 300 m na šířku",
-    about1: "Yet Another Tiny Prague převádí skutečný 3D model Prahy do ilustrované mapy z ptačí perspektivy ve stylu poklidných budovatelských her. Každá budova, ulice i strom zůstávají tam, kde ve skutečnosti jsou. Ano, pár malých Prah už existuje; tuhle může pomoct namalovat kdokoli.",
-    about3: 'Nápad i styl malby pocházejí z <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, ilustrované mapy Brasílie od Marcela Eduarda, a z jeho <a href="https://marceloeduardo.com/pixel-lora-training.html">pokusů s trénováním otevřených pixelartových modelů</a>. MiniDF namaloval Codex; jeho LoRA modely přinášejí stejný vzhled otevřeným modelům, které zvládnou běžné počítače. Yet Another Tiny Prague jeho LoRA používá beze změn, vlastní jsou 3D podklad Prahy, mřížka políček a zapojení dobrovolníků. Jde o samostatný projekt, který s ním není nijak spojený.',
+    about1: "Yet Another Tiny Prague převádí skutečný 3D model Prahy do ilustrované mapy z ptačí perspektivy ve stylu poklidných budovatelských her. Každá budova, ulice i strom zůstávají tam, kde ve skutečnosti jsou. Ano, pár malých Prah už existuje; tuhle může pomoct „namalovat“ kdokoli.",
+    about3: 'Nápad i styl „malby“ pocházejí z <a href="https://cadeoflavio.marceloeduardo.com/">MiniDF</a>, ilustrované mapy Brasílie od Marcela Eduarda, a z jeho <a href="https://marceloeduardo.com/pixel-lora-training.html">pokusů s trénováním otevřených pixelartových modelů</a>. MiniDF „namaloval“ Codex; jeho LoRA modely přinášejí stejný vzhled otevřeným modelům, které zvládnou běžné počítače. Yet Another Tiny Prague jeho LoRA používá beze změn, vlastní jsou 3D podklad Prahy, mřížka políček a zapojení dobrovolníků. Jde o samostatný projekt, který s ním není nijak spojený.',
     creditsWord: "Zdroje",
     c1: "3D model města, IPR Praha", c2: "FLUX.2 klein 4B, Black Forest Labs", c3: "Pixelartový LoRA, Marcelo Eduardo", c4: "Hranice města, přispěvatelé OpenStreetMap",
     c5: "Rendery z Blenderu", c6: "Přibližovací mapa, OpenSeadragon", c7: "Písmo Bricolage Grotesque", c8: "Nápad, MiniDF",
     fSay: "Dobrovolnický projekt z Prahy.", fNot: "Nesouvisí s IPR Praha ani s Marcelem Eduardem.",
-    fNav: "Maluje se políčko po políčku, kdokoli se může přidat.",
-    fTime: "V Praze je", fMail: "Dotaz, nápad, chyba v mapě?", fGo: "Pomozte mapu namalovat",
+    fNav: "„Maluje“ se políčko po políčku, kdokoli se může přidat.",
+    fTime: "V Praze je", fMail: "Dotaz, nápad, chyba v mapě?", fGo: "Pomozte mapu „namalovat“",
     dlgCap: (id, who) => "Políčko " + id + " · malíř: " + (who || "neznámý"),
     dlgMap: "Ukázat na mapě", close: "Zavřít",
     newsTitle: "Novinky e-mailem",
@@ -1220,15 +1220,15 @@ tick(); setInterval(tick, 15000);
 const GPT_TEXT = {
   en: {
     title: "The GPT version of the map", open: "Explore the GPT map",
-    intro: "A second map of the same frames, painted with OpenAI's image model instead of an open one. Painters pay for it with their own OpenAI accounts, so the cost is shared between everyone who helps. No graphics card needed.",
-    of: (a, t) => num(a) + " of " + num(t) + " frames painted",
+    intro: "A second map of the same frames, “painted” with OpenAI's image model instead of an open one. Painters pay for it with their own OpenAI accounts, so the cost is shared between everyone who helps. No graphics card needed.",
+    of: (a, t) => num(a) + " of " + num(t) + " frames “painted”",
     spent: (usd, per) => "· painters have paid $" + num(usd, 2) + " so far" + (per ? ", about $" + num(per, 3) + " per frame" : ""),
     top: (list) => "Top painters: " + list,
   },
   cs: {
     title: "Verze mapy od GPT", open: "Prohlédnout mapu od GPT",
-    intro: "Druhá mapa ze stejných políček, kterou maluje obrazový model od OpenAI místo otevřeného modelu. Malíři ji platí ze svých účtů u OpenAI, takže se náklady dělí mezi všechny, kdo pomáhají. Grafická karta není potřeba.",
-    of: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
+    intro: "Druhá mapa ze stejných políček, kterou „maluje“ obrazový model od OpenAI místo otevřeného modelu. Malíři ji platí ze svých účtů u OpenAI, takže se náklady dělí mezi všechny, kdo pomáhají. Grafická karta není potřeba.",
+    of: (a, t) => "„Namalováno“ " + num(a) + " z " + num(t) + " políček",
     spent: (usd, per) => "· malíři zatím zaplatili " + num(usd, 2) + " $" + (per ? ", asi " + num(per, 3) + " $ za políčko" : ""),
     top: (list) => "Nejvíc maluje: " + list,
   },
