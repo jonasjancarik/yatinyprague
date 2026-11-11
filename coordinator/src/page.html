@@ -179,17 +179,12 @@
   .join .intro { grid-column: 1 / span 7; }
   .join .jt { grid-column: 1 / -1; font-size: clamp(2.6rem, 1.4rem + 5vw, 6.5rem); letter-spacing: -0.045em; margin-bottom: clamp(28px, 3vw, 48px); }
   .join .intro .lead { max-width: 40ch; }
-  .ways { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--g); margin: clamp(40px, 5vw, 72px) 0 0; }
-  .ways button { all: unset; box-sizing: border-box; cursor: pointer; padding: 22px 24px 24px; background: var(--white-soft); display: flex; flex-direction: column; gap: 6px; transition: background-color .2s, color .2s, transform .15s var(--ease); }
-  .ways button:hover { background: #dde5d9; }
-  .ways button:active { transform: scale(.99); }
-  .ways button:focus-visible { outline: 3px solid var(--white-ink); outline-offset: 3px; }
-  .ways button b { font-size: var(--step-lead); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
-  .ways button span { font-size: var(--step-small); }
-  .ways button[aria-selected="true"] { background: var(--white-ink); color: var(--white); }
-  .way { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); padding-top: clamp(40px, 5vw, 72px); }
+  .way { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); padding-top: clamp(32px, 4vw, 56px); }
   .way .side { grid-column: 1 / span 5; display: flex; flex-direction: column; gap: 18px; max-width: 42ch; }
-  .way .side .cost { font-size: var(--step-lead); line-height: 1.3; letter-spacing: -0.01em; }
+  .way .side h3 + p { margin-top: -8px; }
+  .way .side h3:not(:first-child) { margin-top: 28px; }
+  .join .gptonly { margin-top: 18px; }
+  .join [hidden] { display: none; }
   .way .steps { grid-column: 7 / span 6; }
   .way .steps .sub { margin-top: 8px; }
   .way .closed { font-size: var(--step-lead); line-height: 1.3; }
@@ -334,8 +329,6 @@
     .people > div, .people > div + div { grid-column: 1 / -1; }
     .people > div + div { margin-top: 64px; }
     .join ol > li { grid-template-columns: 30px 1fr; }
-    .ways { grid-template-columns: 1fr; }
-    .ways button { padding: 18px 18px 20px; }
     .cmd { flex-direction: column; }
     .cmd button { min-height: 44px; }
     .cmd:has(.wrapcode) button { align-self: stretch; }
@@ -445,26 +438,29 @@
     <div class="intro" data-in>
       <p class="lead" data-t="joinLead">There are two ways to help: “paint” the main map on your own computer for free, or “paint” a sharper second version with OpenAI's image model, which costs money for every frame.</p>
     </div>
-    <div class="ways" role="tablist" aria-label="How to paint" data-in>
-      <button role="tab" id="tab-local" aria-controls="way-local" aria-selected="true"><b data-t="wayLocal">On your own computer</b><span data-t="wayLocalSub">Free, with an open image model. Needs a powerful Mac or PC.</span></button>
-      <button role="tab" id="tab-gpt" aria-controls="way-gpt" aria-selected="false"><b data-t="wayGpt">With OpenAI's image model</b><span data-t="wayGptSub">Sharper, and no graphics card needed. But every frame costs money.</span></button>
-    </div>
-
-    <div class="way" id="way-local" role="tabpanel" aria-labelledby="tab-local">
+    <div class="way">
       <div class="side">
+        <h3 data-t="sideFree">Free, on your own computer</h3>
         <p data-t="join1">You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</p>
         <p class="note" data-t="joinNote">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
+        <h3 id="join-gpt" data-t="sideGpt">Or with OpenAI, on your own account</h3>
+        <p id="gptCost" class="gptopen"></p>
+        <p class="gptopen" data-t="gptPlea">Even split between many painters, that's real money. Please “paint” this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI “painting”.</p>
+        <p class="closed" id="gptClosed" hidden></p>
       </div>
       <div class="steps">
         <h3 data-t="agentTitle">Let an AI assistant set it up</h3>
-        <p class="sub" data-t="agentNote">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.</p>
+        <p class="sub" data-t="agentNote">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex.</p>
         <div class="cmd"><code id="agentprompt" class="wrapcode"></code><button data-copy="agentprompt" data-t="copy">Copy</button></div>
         <details class="manual">
           <summary data-t="manualSummary">Rather set it up yourself, the old-school way?</summary>
           <ol>
             <li><div data-h="join2">Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</div></li>
-            <li><div><span data-t="join3">Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.</span>
+            <li><div><span data-t="join3">Run this in a terminal and leave it running.</span>
               <div class="cmd"><code id="cmd"></code><button data-copy="cmd" data-t="copy">Copy</button></div>
+              <p class="note gptopen" data-t="gptNote">The painter stops before it spends more than $5 of OpenAI credit in one run. Change that with --budget, for example --budget 2.</p>
+              <p class="gptonly gptopen"><span data-t="gptOnly">No graphics card? This one “paints” only the GPT version and starts in seconds:</span></p>
+              <div class="cmd gptonly gptopen"><code id="gptcmd"></code><button data-copy="gptcmd" data-t="copy">Copy</button></div>
             </div></li>
           </ol>
         </details>
@@ -476,31 +472,6 @@
             <button class="btn dark" type="submit" data-t="regButton">Get my key</button>
           </form>
           <div class="msg" id="regmsg"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="way" id="way-gpt" role="tabpanel" aria-labelledby="tab-gpt" hidden>
-      <div class="side">
-        <p class="cost" id="gptCost"></p>
-        <p data-t="gptPlea">Even split between many painters, that's real money. Please “paint” this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI “painting”.</p>
-      </div>
-      <div class="steps">
-        <p class="closed" id="gptClosed" hidden></p>
-        <div id="gptJoin">
-          <h3 data-t="agentTitle">Let an AI assistant set it up</h3>
-          <p class="sub" data-t="gptAgentNote">Paste this into a coding assistant such as Claude Code or Codex. It explains what the painter does and gives you the command to run yourself, so your OpenAI key never passes through the assistant.</p>
-          <div class="cmd"><code id="gptprompt" class="wrapcode"></code><button data-copy="gptprompt" data-t="copy">Copy</button></div>
-          <details class="manual">
-            <summary data-t="manualSummary">Rather set it up yourself, the old-school way?</summary>
-            <ol>
-              <li><div data-h="join2">Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</div></li>
-              <li><div><span data-t="gptHow">Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.</span>
-                <div class="cmd"><code id="gptcmd"></code><button data-copy="gptcmd" data-t="copy">Copy</button></div>
-                <p class="note" data-t="gptNote">The painter stops before it spends more than $5 in one run. Change that with --budget, for example --budget 2.</p>
-              </div></li>
-            </ol>
-          </details>
         </div>
       </div>
     </div>
@@ -613,6 +584,10 @@ const LANG = pickLang();
 const locale = LANG === "cs" ? "cs-CZ" : "en-GB";
 const num = (n, d = 0) => Number(n).toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
 // Czech has three plural forms: 1 políčko, 2–4 políčka, 5+ políček
+// an assistant prompt: the introduction, then the steps that apply, numbered
+function numbered(intro, steps) {
+  return [intro, "", ...steps.filter(Boolean).map((t, k) => k + 1 + ". " + t)].join("\n");
+}
 function plural(n, forms) {
   if (LANG !== "cs") return n === 1 ? forms[0] : forms[1];
   return n === 1 ? forms[0] : n >= 2 && n <= 4 ? forms[1] : forms[2];
@@ -664,7 +639,7 @@ const TEXT = {
     how: [
       ["It starts with a 3D city", "IPR Praha publishes a detailed 3D model of the whole city as open data, down to every roof and tree."],
       ["Then a camera looks down", "Blender renders the model from one fixed camera tilted 30°: a square frame every 226 metres, from four sides."],
-      ["A volunteer's computer “paints” it", "An open image model, FLUX.2 klein, with a pixel-map style “repaints” the render in one to three minutes."],
+      ["A volunteer's computer “paints” it", "An open image model, FLUX.2 klein, with a pixel-map style “repaints” the render in one to three minutes. For the second version of the map, OpenAI's paid image model does it instead, on the volunteer's own account."],
       ["The “painting” is checked", "The site compares each “painting” with its render, so streets and buildings stay where they really are. Some frames are “painted” twice, to check the painters."],
       ["Neighbours are blended", "Frames overlap by a quarter of their width, and the overlaps are blended so the seams disappear."],
       ["And it's on the map", "Within a minute the frame turns up on the zoomable map, where you can turn the city round."],
@@ -673,49 +648,43 @@ const TEXT = {
     frames: (n) => num(n) + " " + plural(n, ["frame", "frames"]),
     nobody: "Nobody has finished a frame yet. Be the first!", noFrames: "No frames “painted” yet.",
     joinTitle: "Help “paint” the map",
-    joinLead: "There are two ways to help: “paint” the main map on your own computer for free, or “paint” a sharper second version with OpenAI's image model, which costs money for every frame.",
-    wayLocal: "On your own computer", wayLocalSub: "Free, with an open image model. Needs a powerful Mac or PC.",
-    wayGpt: "With OpenAI's image model", wayGptSub: "Sharper, and no graphics card needed. But every frame costs money.",
+    joinLead: "Your computer can “paint” the main map for free with an open image model, or a sharper second version with OpenAI's image model, paid frame by frame from your own OpenAI account. Or both at once.",
+    sideFree: "Free, on your own computer", sideGpt: "Or with OpenAI, on your own account",
     agentTitle: "Let an AI assistant set it up",
     manualSummary: "Rather set it up yourself, the old-school way?",
     gptLink: "How to “paint” it, and what it costs",
-    gptAgentNote: "Paste this into a coding assistant such as Claude Code or Codex. It explains what the painter does and gives you the command to run yourself, so your OpenAI key never passes through the assistant.",
-    gptCost: (cents, sum) => "This version costs about " + cents + " US cents a frame. For the whole city, from all four sides, that's roughly $" + sum + ".",
+    gptCost: (cents, sum) => "The GPT version costs about " + cents + " US cents a frame. For the whole city, from all four sides, that's roughly $" + sum + ".",
     gptPlea: "Even split between many painters, that's real money. Please “paint” this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI “painting”.",
-    gptHow: "Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.",
-    gptNote: "The painter stops before it spends more than $5 in one run. Change that with --budget, for example --budget 2.",
+    gptNote: "For the GPT version, the painter stops before it spends more than $5 of OpenAI credit in one run. Change that with --budget, for example --budget 2.",
+    gptOnly: "No graphics card? This one “paints” only the GPT version and starts in seconds:",
     gptClosed: "This version isn't open for “painting” yet. Until it is, the best way to help is the free one, on your own computer.",
-    gptAgent: (cents) => [
-      "Help me paint the GPT version of Yet Another Tiny Prague, a volunteer project that paints an illustrated map of Prague one frame at a time (" + origin + "). This version is painted with OpenAI's image model and paid for from my own OpenAI account, about " + cents + " US cents a frame. Please:",
-      "",
-      "1. Read the painting script at " + origin + "/paint_gpt.py and tell me in a few sentences what it does.",
-      "2. Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
-      "3. Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one, and the most I want to spend in one run. The painter stops before it goes over; without --budget the limit is $5.",
-      "4. Don't ask for my OpenAI API key and don't handle it yourself. Give me the command to run in my own terminal instead:",
-      "   uv run " + origin + '/paint_gpt.py --name "<my name>" --budget <amount>',
-      "   Leave out --name for a random name. The painter asks for my key once, keeps it on this computer and sends it only to OpenAI.",
-      "5. Tell me how to stop the painter (Ctrl+C) and how to start it again later.",
-    ].join("\n"),
     join1: "You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.",
     join2: 'Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.',
-    join3: "Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.",
+    join3: "Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard (press Enter for a random one) and which map to help with: the main map, the GPT version or both. For the GPT version it also asks for your OpenAI API key, which goes only to OpenAI, never to this site.",
     copy: "Copy", copied: "Copied",
     joinNote: "The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.",
-    agentNote: "Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.",
-    agent: (news) => [
-      "Help me lend this computer to Yet Another Tiny Prague, a volunteer project that paints an illustrated map of Prague, one frame at a time (" + origin + "). Please:",
-      "",
-      "1. Check that this computer can paint: an Apple Silicon Mac with at least 32 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. If it can't, tell me why. It can still help by making the 3D renders that frames are painted from, which needs only about 20 GB of free disk space. Ask me whether to do that instead, and stop if I say no.",
-      "2. Read the painting script at " + clientUrl + " and tell me in a few sentences what it does.",
-      "3. Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
-      "4. The painter also makes 3D renders with Blender whenever there's nothing to paint; the project often runs short of renders, so this helps a lot. Check whether Blender 4.2 or newer is installed (blender --version; on a Mac also /Applications/Blender.app/Contents/MacOS/Blender --version). If it isn't, tell me that the painter will download its own copy of Blender from blender.org (about 400 MB, kept in ~/.cache/yatinyprague) and ask whether that's OK. If I say no, add --render never to the command below, unless this computer is only making renders.",
-      "5. Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one." +
-        (news ? " Also ask whether I'd like occasional email updates about the map; if I give you an address, add --newsletter \"<my email>\" to the command below." : ""),
-      "6. Start the painter as a background process, because it keeps running until it's stopped:",
-      "   uv run " + clientUrl + ' --name "<my name>"',
-      "   Leave out --name for a random name. If this computer only makes renders, add --render only. The first start downloads about 7.5 GB of model files for painting, plus Blender if needed; renders download parts of the city's 3D model, about 1 GB each, and keep at most 20 GB of them.",
-      "7. Watch its output until it reports the first painted frame or finished render. Then tell me how long it took, how to stop the painter, and how to start it again later. The same command works again, and it remembers my name.",
-    ].join("\n"),
+    agentNote: "Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer, asks which map you'd like to help with and what name to use, and asks before installing anything. Your OpenAI key never passes through it.",
+    agent: (news, cents) => numbered(
+      "Help me lend this computer to Yet Another Tiny Prague, a volunteer project that paints an illustrated map of Prague, one frame at a time (" + origin + ")." +
+        (cents ? " There are two maps: the main one, painted on volunteers' own computers with a free open image model, and a GPT version, painted with OpenAI's image model and paid from the volunteer's own OpenAI account, about " + cents + " US cents a frame." : "") + " Please:",
+      [
+        cents
+          ? "Check whether this computer can paint the main map: an Apple Silicon Mac with at least 32 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. Tell me what you found."
+          : "Check that this computer can paint: an Apple Silicon Mac with at least 32 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. If it can't, tell me why. It can still help by making the 3D renders that frames are painted from, which needs only about 20 GB of free disk space. Ask me whether to do that instead, and stop if I say no.",
+        cents && "Ask me which map I'd like to help with: the main map (free, if this computer can paint it), the GPT version (about " + cents + " US cents a frame from my own OpenAI account; the project asks people to use only credit they'd otherwise leave unused), or both at once. If this computer can't paint the main map and I don't want the GPT version, offer to make the 3D renders that frames are painted from instead, which needs only about 20 GB of free disk space, and stop if I say no.",
+        "Read the painting script at " + clientUrl + " and tell me in a few sentences what it does.",
+        "Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
+        "The painter also makes 3D renders with Blender whenever there's nothing to paint; the project often runs short of renders, so this helps a lot. Check whether Blender 4.2 or newer is installed (blender --version; on a Mac also /Applications/Blender.app/Contents/MacOS/Blender --version). If it isn't, tell me that the painter will download its own copy of Blender from blender.org (about 400 MB, kept in ~/.cache/yatinyprague) and ask whether that's OK. If I say no, add --render never to the commands below, unless this computer is only making renders.",
+        "Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one." +
+          (news ? " Also ask whether I'd like occasional email updates about the map; if I give you an address, add --newsletter \"<my email>\" to the command below." : ""),
+        (cents ? "If I chose the main map or only renders, start" : "Start") + " the painter as a background process, because it keeps running until it's stopped:\n" +
+          "   uv run " + clientUrl + (cents ? " --edition flux" : "") + ' --name "<my name>"\n' +
+          "   Leave out --name for a random name. If this computer only makes renders, add --render only. The first start downloads about 7.5 GB of model files for painting, plus Blender if needed; renders download parts of the city's 3D model, about 1 GB each, and keep at most 20 GB of them. Watch its output until it reports the first painted frame or finished render. Then tell me how long it took, how to stop the painter, and how to start it again later. The same command works again, and it remembers my name.",
+        cents && "If I chose the GPT version or both, don't ask for my OpenAI API key and don't handle it yourself. Ask me the most I want to spend in one run (the painter stops before it goes over; without --budget the limit is $5), then give me the command to run in my own terminal instead of starting it yourself:\n" +
+          "   both maps: uv run " + clientUrl + ' --edition both --name "<my name>" --budget <amount>\n' +
+          "   only the GPT version: uv run " + origin + '/paint_gpt.py --name "<my name>" --budget <amount>\n' +
+          "   The GPT-only command starts in seconds and needs no graphics card. Leave out --name for a random name. The painter asks for my key once, keeps it on this computer and sends it only to OpenAI. Tell me how to stop it (Ctrl+C) and that the same command starts it again later.",
+      ]),
     severalTitle: "“Painting” on several computers?",
     severalNote: "Pick a name once and use the same key everywhere, so all your frames count for you.",
     regPlaceholder: "Your name (optional)", regButton: "Get my key",
@@ -789,7 +758,7 @@ const TEXT = {
     how: [
       ["Na začátku je 3D město", "IPR Praha zveřejňuje podrobný 3D model celého města jako otevřená data, až po každou střechu a strom."],
       ["Pak se dívá kamera", "Blender model vyrenderuje jednou pevnou kamerou skloněnou o 30°: čtvercové políčko každých 226 metrů, ze čtyř stran."],
-      ["„Maluje“ počítač dobrovolníka", "Otevřený obrazový model FLUX.2 klein se stylem pixelové mapy render „přemaluje“ za jednu až tři minuty."],
+      ["„Maluje“ počítač dobrovolníka", "Otevřený obrazový model FLUX.2 klein se stylem pixelové mapy render „přemaluje“ za jednu až tři minuty. Druhou verzi mapy místo něj „maluje“ placený obrazový model od OpenAI, na účet dobrovolníka."],
       ["Obraz se zkontroluje", "Web porovná každý obraz s jeho renderem, aby ulice a budovy zůstaly tam, kde opravdu jsou. Některá políčka se „malují“ dvakrát, pro kontrolu malířů."],
       ["Sousedé se prolnou", "Políčka se překrývají o čtvrtinu šířky a překryvy se prolnou, takže švy zmizí."],
       ["A je na mapě", "Do minuty se políčko objeví na přibližovací mapě, kde jde město otáčet."],
@@ -798,49 +767,43 @@ const TEXT = {
     frames: (n) => num(n) + " " + plural(n, ["políčko", "políčka", "políček"]),
     nobody: "Zatím nikdo nedokončil ani jedno políčko. Buďte první!", noFrames: "Zatím není nic „namalováno“.",
     joinTitle: "Pomozte mapu „namalovat“",
-    joinLead: "Pomoct jde dvěma způsoby: „malovat“ hlavní mapu zdarma na vlastním počítači, nebo „malovat“ ostřejší druhou verzi obrazovým modelem od OpenAI, za kterou se platí každé políčko.",
-    wayLocal: "Na vlastním počítači", wayLocalSub: "Zdarma, otevřeným obrazovým modelem. Potřebuje výkonný Mac nebo PC.",
-    wayGpt: "Obrazovým modelem OpenAI", wayGptSub: "Ostřejší a bez grafické karty. Jenže každé políčko stojí peníze.",
+    joinLead: "Váš počítač může „malovat“ hlavní mapu zdarma otevřeným obrazovým modelem, nebo ostřejší druhou verzi obrazovým modelem od OpenAI, kterou platíte políčko po políčku ze svého účtu u OpenAI. Nebo obojí najednou.",
+    sideFree: "Zdarma, na vlastním počítači", sideGpt: "Nebo s OpenAI, na vlastní účet",
     agentTitle: "Nechte to nastavit AI asistenta",
     manualSummary: "Radši si to nastavíte sami, postaru?",
     gptLink: "Jak ji „malovat“ a kolik to stojí",
-    gptAgentNote: "Vložte tento text do programovacího asistenta, třeba Claude Code nebo Codex. Vysvětlí, co „malování“ dělá, a dá vám příkaz, který spustíte sami, takže váš klíč od OpenAI asistentem vůbec neprojde.",
-    gptCost: (cents, sum) => "Tato verze stojí asi " + cents + " amerických centů za políčko. Za celé město ze všech čtyř stran je to zhruba " + sum + " $.",
+    gptCost: (cents, sum) => "Verze GPT stojí asi " + cents + " amerických centů za políčko. Za celé město ze všech čtyř stran je to zhruba " + sum + " $.",
     gptPlea: "I když se to rozdělí mezi hodně malířů, jsou to skutečné peníze. „Malujte“ prosím tuto verzi jen z kreditu u OpenAI, který už máte a jinak by zůstal nevyužitý. Pokud byste za to měli platit zvlášť, budeme mnohem radši, když ty peníze dáte na charitu, než abyste je utratili za obrázek od AI.",
-    gptHow: "Spusťte tohle v terminálu. Jednou se zeptá na váš API klíč od OpenAI; klíč jde jen do OpenAI, nikdy na tento web.",
-    gptNote: "„Malování“ se zastaví dřív, než za jedno spuštění utratí víc než 5 $. Změníte to přes --budget, třeba --budget 2.",
+    gptNote: "U verze GPT se „malování“ zastaví dřív, než za jedno spuštění utratí víc než 5 $ z kreditu u OpenAI. Změníte to přes --budget, třeba --budget 2.",
+    gptOnly: "Nemáte grafickou kartu? Tenhle příkaz „maluje“ jen verzi GPT a spustí se za pár vteřin:",
     gptClosed: "Tato verze zatím není otevřená pro „malování“. Do té doby nejvíc pomůžete tou bezplatnou, na vlastním počítači.",
-    gptAgent: (cents) => [
-      "Pomoz mi malovat verzi GPT projektu Yet Another Tiny Prague, dobrovolnického projektu, který políčko po políčku maluje ilustrovanou mapu Prahy (" + origin + "). Tuto verzi maluje obrazový model od OpenAI a platím ji ze svého účtu u OpenAI, asi " + cents + " amerických centů za políčko. Prosím:",
-      "",
-      "1. Přečti si malovací skript na " + origin + "/paint_gpt.py a v několika větách mi popiš, co dělá.",
-      "2. Zjisti, jestli je nainstalované uv (uv --version). Pokud není, ukaž mi oficiální instalační příkaz z https://docs.astral.sh/uv/getting-started/installation/ a spusť ho až po mém souhlasu.",
-      "3. Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno, a kolik nejvýš chci za jedno spuštění utratit. Malování se zastaví dřív, než limit překročí; bez --budget je limit 5 $.",
-      "4. Neptej se mě na API klíč od OpenAI a nepracuj s ním. Místo toho mi dej příkaz, který spustím ve svém terminálu sám:",
-      "   uv run " + origin + '/paint_gpt.py --name "<moje jméno>" --budget <částka>',
-      "   Pro náhodné jméno vynech --name. Malování se na klíč jednou zeptá, uloží si ho na tomto počítači a posílá ho jen do OpenAI.",
-      "5. Řekni mi, jak malování zastavit (Ctrl+C) a jak ho později znovu spustit.",
-    ].join("\n"),
     join1: "Potřebujete Mac s čipem Apple Silicon a 32 GB paměti, nebo PC s grafickou kartou NVIDIA s alespoň 12 GB paměti, a k tomu asi 10 GB volného místa na disku.",
     join2: 'Nainstalujte <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, malý nástroj pro Python. Všechno ostatní už připraví sám.',
-    join3: "Spusťte tento příkaz v terminálu a nechte ho běžet. Při prvním spuštění se zeptá, pod jakým jménem vás má uvádět v žebříčku; když jen stisknete Enter, dostanete náhodné jméno.",
+    join3: "Spusťte tento příkaz v terminálu a nechte ho běžet. Při prvním spuštění se zeptá, pod jakým jménem vás má uvádět v žebříčku (Enter dá náhodné jméno), a kterou mapu chcete „malovat“: hlavní, verzi GPT, nebo obě. U verze GPT se zeptá i na váš API klíč od OpenAI, který jde jen do OpenAI, nikdy na tento web.",
     copy: "Kopírovat", copied: "Zkopírováno",
     joinNote: "První spuštění stáhne asi 7,5 GB souborů s modelem. Potom zabere každé políčko jednu až tři minuty. Skončit můžete kdykoli klávesami Ctrl+C; počítač si vás zapamatuje.",
-    agentNote: "Vložte tento text do programovacího asistenta, který umí spouštět příkazy na vašem počítači, třeba Claude Code nebo Codex. Nejdřív zkontroluje váš počítač, zeptá se na jméno a před každou instalací se zeptá na souhlas.",
-    agent: (news) => [
-      "Pomoz mi zapojit tento počítač do Yet Another Tiny Prague, dobrovolnického projektu, který políčko po políčku maluje ilustrovanou mapu Prahy (" + origin + "). Prosím:",
-      "",
-      "1. Ověř, že tento počítač zvládne malovat: Mac s čipem Apple Silicon a alespoň 32 GB paměti, nebo grafická karta NVIDIA s alespoň 12 GB videopaměti, a k tomu alespoň 10 GB volného místa na disku. Pokud ne, řekni mi proč. I tak může pomoct s 3D rendery, ze kterých se políčka malují; na to stačí asi 20 GB volného místa. Zeptej se mě, jestli to mám udělat místo malování, a pokud ne, skonči.",
-      "2. Přečti si malovací skript na " + clientUrl + " a v několika větách mi popiš, co dělá.",
-      "3. Zjisti, jestli je nainstalované uv (uv --version). Pokud není, ukaž mi oficiální instalační příkaz z https://docs.astral.sh/uv/getting-started/installation/ a spusť ho až po mém souhlasu.",
-      "4. Kdykoli zrovna není co malovat, dělá malování v Blenderu 3D rendery; těch projektu často chybí, takže to hodně pomůže. Zjisti, jestli je nainstalovaný Blender 4.2 nebo novější (blender --version; na Macu taky /Applications/Blender.app/Contents/MacOS/Blender --version). Pokud není, řekni mi, že si malování stáhne vlastní Blender z blender.org (asi 400 MB, uloží ho do ~/.cache/yatinyprague), a zeptej se, jestli to tak můžu nechat. Když řeknu, že ne, přidej k příkazu níže --render never, pokud tento počítač nedělá jen rendery.",
-      "5. Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno." +
-        (news ? " Zeptej se mě taky, jestli chci občas dostávat novinky o mapě e-mailem; pokud ti adresu dám, přidej k příkazu níže --newsletter \"<můj e-mail>\"." : ""),
-      "6. Spusť malování jako proces na pozadí, protože běží, dokud ho někdo nezastaví:",
-      "   uv run " + clientUrl + ' --name "<moje jméno>"',
-      "   Pro náhodné jméno vynech --name. Pokud tento počítač dělá jen rendery, přidej --render only. První spuštění stáhne asi 7,5 GB souborů s modelem pro malování a v případě potřeby i Blender; rendery stahují části 3D modelu města, každou asi 1 GB, a drží jich nejvýš 20 GB.",
-      "7. Sleduj výstup, dokud neohlásí první namalované políčko nebo hotový render. Pak mi řekni, jak dlouho to trvalo, jak malování zastavit a jak ho později znovu spustit. Stačí stejný příkaz a jméno si pamatuje.",
-    ].join("\n"),
+    agentNote: "Vložte tento text do programovacího asistenta, který umí spouštět příkazy na vašem počítači, třeba Claude Code nebo Codex. Zkontroluje váš počítač, zeptá se, kterou mapu chcete „malovat“ a pod jakým jménem, a před každou instalací se zeptá na souhlas. Váš klíč od OpenAI jím vůbec neprojde.",
+    agent: (news, cents) => numbered(
+      "Pomoz mi zapojit tento počítač do Yet Another Tiny Prague, dobrovolnického projektu, který políčko po políčku maluje ilustrovanou mapu Prahy (" + origin + ")." +
+        (cents ? " Mapy jsou dvě: hlavní, kterou dobrovolníci malují na svých počítačích bezplatným otevřeným obrazovým modelem, a verze GPT, kterou maluje obrazový model od OpenAI a dobrovolník ji platí ze svého účtu u OpenAI, asi " + cents + " amerických centů za políčko." : "") + " Prosím:",
+      [
+        cents
+          ? "Ověř, jestli tento počítač zvládne malovat hlavní mapu: Mac s čipem Apple Silicon a alespoň 32 GB paměti, nebo grafická karta NVIDIA s alespoň 12 GB videopaměti, a k tomu alespoň 10 GB volného místa na disku. Řekni mi výsledek."
+          : "Ověř, že tento počítač zvládne malovat: Mac s čipem Apple Silicon a alespoň 32 GB paměti, nebo grafická karta NVIDIA s alespoň 12 GB videopaměti, a k tomu alespoň 10 GB volného místa na disku. Pokud ne, řekni mi proč. I tak může pomoct s 3D rendery, ze kterých se políčka malují; na to stačí asi 20 GB volného místa. Zeptej se mě, jestli to mám udělat místo malování, a pokud ne, skonči.",
+        cents && "Zeptej se mě, kterou mapu chci malovat: hlavní (zdarma, pokud ji tento počítač zvládne), verzi GPT (asi " + cents + " amerických centů za políčko z mého účtu u OpenAI; projekt prosí, ať na ni lidé dávají jen kredit, který by jinak zůstal nevyužitý), nebo obě najednou. Pokud tento počítač hlavní mapu nezvládne a verzi GPT nechci, nabídni mi, že místo toho bude dělat 3D rendery, ze kterých se políčka malují; na to stačí asi 20 GB volného místa. Pokud řeknu, že ne, skonči.",
+        "Přečti si malovací skript na " + clientUrl + " a v několika větách mi popiš, co dělá.",
+        "Zjisti, jestli je nainstalované uv (uv --version). Pokud není, ukaž mi oficiální instalační příkaz z https://docs.astral.sh/uv/getting-started/installation/ a spusť ho až po mém souhlasu.",
+        "Kdykoli zrovna není co malovat, dělá malování v Blenderu 3D rendery; těch projektu často chybí, takže to hodně pomůže. Zjisti, jestli je nainstalovaný Blender 4.2 nebo novější (blender --version; na Macu taky /Applications/Blender.app/Contents/MacOS/Blender --version). Pokud není, řekni mi, že si malování stáhne vlastní Blender z blender.org (asi 400 MB, uloží ho do ~/.cache/yatinyprague), a zeptej se, jestli to tak můžu nechat. Když řeknu, že ne, přidej k příkazům níže --render never, pokud tento počítač nedělá jen rendery.",
+        "Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno." +
+          (news ? " Zeptej se mě taky, jestli chci občas dostávat novinky o mapě e-mailem; pokud ti adresu dám, přidej k příkazu níže --newsletter \"<můj e-mail>\"." : ""),
+        (cents ? "Pokud chci hlavní mapu nebo jen rendery, spusť" : "Spusť") + " malování jako proces na pozadí, protože běží, dokud ho někdo nezastaví:\n" +
+          "   uv run " + clientUrl + (cents ? " --edition flux" : "") + ' --name "<moje jméno>"\n' +
+          "   Pro náhodné jméno vynech --name. Pokud tento počítač dělá jen rendery, přidej --render only. První spuštění stáhne asi 7,5 GB souborů s modelem pro malování a v případě potřeby i Blender; rendery stahují části 3D modelu města, každou asi 1 GB, a drží jich nejvýš 20 GB. Sleduj výstup, dokud neohlásí první namalované políčko nebo hotový render. Pak mi řekni, jak dlouho to trvalo, jak malování zastavit a jak ho později znovu spustit. Stačí stejný příkaz a jméno si pamatuje.",
+        cents && "Pokud chci verzi GPT nebo obě mapy, neptej se mě na API klíč od OpenAI a nepracuj s ním. Zeptej se mě, kolik nejvýš chci za jedno spuštění utratit (malování se zastaví dřív, než limit překročí; bez --budget je limit 5 $), a pak mi dej příkaz, který spustím ve svém terminálu sám:\n" +
+          "   obě mapy: uv run " + clientUrl + ' --edition both --name "<moje jméno>" --budget <částka>\n' +
+          "   jen verze GPT: uv run " + origin + '/paint_gpt.py --name "<moje jméno>" --budget <částka>\n' +
+          "   Příkaz jen pro verzi GPT se spustí za pár vteřin a nepotřebuje grafickou kartu. Pro náhodné jméno vynech --name. Malování se na klíč jednou zeptá, uloží si ho na tomto počítači a posílá ho jen do OpenAI. Řekni mi, jak ho zastavit (Ctrl+C) a že ho stejný příkaz později znovu spustí.",
+      ]),
     severalTitle: "„Malujete“ na více počítačích?",
     severalNote: "Zvolte si jméno jednou a všude používejte stejný klíč, ať se vám započítají všechna políčka.",
     regPlaceholder: "Vaše jméno (nepovinné)", regButton: "Získat klíč",
@@ -984,26 +947,15 @@ const stepBy = (d) => row.scrollBy({ left: d * (row.querySelector(".moment").off
 $("prev").onclick = () => stepBy(-1);
 $("next").onclick = () => stepBy(1);
 
-// ---- the two ways to paint
-function pickWay(way, focus) {
-  ["local", "gpt"].forEach((w) => {
-    $("tab-" + w).setAttribute("aria-selected", String(w === way));
-    $("tab-" + w).tabIndex = w === way ? 0 : -1;
-    $("way-" + w).hidden = w !== way;
-  });
-  if (focus) $("tab-" + way).focus();
-}
-document.querySelector(".ways").addEventListener("click", (e) => { const b = e.target.closest("[role=tab]"); if (b) pickWay(b.id.slice(4)); });
-document.querySelector(".ways").addEventListener("keydown", (e) => {
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")
-    { e.preventDefault(); pickWay($("tab-local").getAttribute("aria-selected") === "true" ? "gpt" : "local", true); }
-});
-pickWay(location.hash === "#join-gpt" ? "gpt" : "local");
-addEventListener("hashchange", () => { if (location.hash === "#join-gpt") { pickWay("gpt"); $("join").scrollIntoView(); } });
-
 // ---- command and registration
 $("cmd").textContent = "uv run " + clientUrl;
-$("agentprompt").textContent = T.agent();
+// the assistant's prompt offers the GPT version too, once the server says it's open
+const agentAsk = { news: false, cents: null };
+function setAgent(change) {
+  Object.assign(agentAsk, change);
+  $("agentprompt").textContent = T.agent(agentAsk.news, agentAsk.cents);
+}
+setAgent({});
 document.addEventListener("click", (e) => {
   const id = e.target.dataset && e.target.dataset.copy;
   if (!id) return;
@@ -1048,7 +1000,7 @@ fetch("/api/newsletter").then((r) => r.json()).then((c) => {
   if (!c.enabled || !c.turnstile_sitekey) return;
   $("news").hidden = false;
   watch($("news"));
-  $("agentprompt").textContent = T.agent(true);
+  setAgent({ news: true });
   $("newsemail").addEventListener("focus", () => loadTurnstile(c.turnstile_sitekey).catch(() => {}), { once: true });
   $("newsform").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1247,14 +1199,15 @@ function gptCost(o) {
   const per = o.accepted >= 20 && o.usd_per_frame ? o.usd_per_frame : 0.12;
   const cents = num(Math.round(per * 100)), total = o.total || 20670;
   $("gptCost").textContent = T.gptCost(cents, num(Math.round((per * total) / 100) * 100));
-  $("gptprompt").textContent = T.gptAgent(cents);
+  return cents;
 }
 gptCost({});
 async function refreshGpt() {
   const o = await fetch("/api/overview?edition=gpt").then((r) => r.json());
-  gptCost(o);
-  $("gptJoin").hidden = !o.open;
+  const cents = gptCost(o);
+  document.querySelectorAll(".join .gptopen").forEach((e) => (e.hidden = !o.open));
   $("gptClosed").hidden = !!o.open;
+  setAgent({ cents: o.open ? cents : null });
   const was = $("gpt").hidden;
   $("gpt").hidden = !(o.open || o.accepted);
   if (was && !$("gpt").hidden) watch($("gpt"));

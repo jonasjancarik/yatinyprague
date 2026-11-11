@@ -61,12 +61,14 @@ export_map.py   stitch accepted frames
   client itself only speaks English. Its first screen is a sheet of sample frames from test runs
   (`coordinator/public/img`, made from `out/angles`, `out/gpt`, `out/prague_fast` and
   `renders/a`), and a board further down lets visitors flip a painted stretch of Old Town back to
-  its 3D render. "Help paint the map" offers the two ways to paint as tabs, the free main map on
-  your own computer and the GPT version, and each leads with a prompt for an AI coding assistant,
-  with the manual steps folded underneath. The GPT tab gives the cost of the whole map (12 cents a
-  frame until 20 GPT frames are accepted, then the measured average) and asks people to use only
+  its 3D render. "Help paint the map" describes both maps side by side, the free main map on your
+  own computer and the GPT version on your own OpenAI account, then gives one prompt for an AI
+  coding assistant, with the manual steps folded underneath. The assistant asks which map to help
+  with (or both), and for the GPT version gives the volunteer the command to run themselves, so
+  their OpenAI key never passes through it. The GPT part gives the cost of the whole map (12 cents
+  a frame until 20 GPT frames are accepted, then the measured average) and asks people to use only
   OpenAI credit they'd otherwise leave unused, and to give to a charity rather than buy credit for
-  it; `#join-gpt` opens that tab. The typeface, Bricolage Grotesque (OFL), is served from `coordinator/public/fonts`,
+  it; `#join-gpt` points to it. The prompt mentions the GPT version only while it's open. The typeface, Bricolage Grotesque (OFL), is served from `coordinator/public/fonts`,
   so no page loads anything from Google. Wrangler uploads `public/` as static assets with the
   Worker; every other path goes to the Worker.
 - **The painted map** at `/map` is the stitched result so far, which you can pan, zoom and turn
@@ -313,14 +315,19 @@ uneven. It shares frames, 3D renders, painters and the reviewer with the main ma
 own frame state, map tiles (`/map?edition=gpt`, with one more zoom level), leaderboard and
 spending total.
 
-**Painting it (volunteers).** No GPU is needed:
+**Painting it (volunteers).** The usual client asks the first time, in a terminal, which map to
+help with: the main map, the GPT version or both at once, and remembers the answer
+(`--edition flux|gpt|both` sets or changes it; without a terminal it paints the main map). With
+`both`, the GPT version paints in the background while the GPU paints the main map; it mostly
+waits for OpenAI, so the two hardly slow each other down, and it starts while the free model is
+still downloading. Without a GPU:
 
 ```bash
 uv run https://yatinyprague.j11k.eu/paint_gpt.py
 ```
 
-`/paint_gpt.py` is the same client with `--edition gpt` as its default and without the local
-model's packages, so it starts in seconds. It asks for the OpenAI key once (or reads
+`/paint_gpt.py` is the same client that paints only the GPT version, without the local model's
+packages, so it starts in seconds. It asks for the OpenAI key once (or reads
 `OPENAI_API_KEY`) and can keep it in `~/.config/yatinyprague/openai_key`. The key goes only to
 OpenAI, never to the coordinator. The client stops before a run spends more than `--budget`
 dollars (default 5), working that out from the token counts OpenAI reports, and tells the
@@ -366,7 +373,7 @@ Then update the reviewer, which now publishes both maps. `admin.py tiles --editi
 The painting model paints what the render looks like, so a fountain's slim stone spire in a park
 can come out as a tree, and the layout check doesn't notice. Visitors report such mistakes on the
 map ("Report a mistake"). On the review page, `/review`, you write a hint for the painting model
-("Landmarks, not trees: a small neo-Gothic stone fountain monument, left"). A volunteer's client
+("Landmarks, not trees or other objects: a small neo-Gothic stone fountain monument, left"). A volunteer's client
 then encodes the hint and "paints" a trial of the frame, and you compare the trial with the painting
 on the map and keep the better one. Clients make corrections by default, downloading the text model
 they need (about 7.5 GB) only when corrections are waiting. The same steps work from the terminal or
