@@ -17,7 +17,12 @@ CREATE TABLE IF NOT EXISTS frames (
   accepted_result INTEGER,
   updated INTEGER,
   render_job TEXT,
-  render_until INTEGER
+  render_until INTEGER,
+  -- landmarks the painting model should get right in this frame, added to its prompt
+  -- ("Landmarks, not trees: ..."), and the prompt embeddings made from that prompt for the main
+  -- map's painters (an asset name); both NULL for the plain prompt (admin.py hint)
+  hint TEXT,
+  embeds TEXT
 );
 CREATE INDEX IF NOT EXISTS frames_status ON frames(status, priority, j, i);
 CREATE INDEX IF NOT EXISTS frames_view ON frames(view, status);

@@ -23,7 +23,7 @@
     480.0
   ],
   "paint": {
-    "pipeline": "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8",
+    "pipeline": "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8+hints",
     "steps": 4,
     "guidance": 1.0,
     "seed": 0

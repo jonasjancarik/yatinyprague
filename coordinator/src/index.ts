@@ -7,6 +7,7 @@ import { adminVerdict, pendingPublications, acknowledgePublications } from "./re
 import { cleanName, isRandomName, lang, MESSAGES, randomName, type Lang } from "./names";
 import { renameVolunteer } from "./rename";
 import { claimGpt, editionFrames, GPT_PX, gptMe, gptOverview, gptParams, isEdition, type Edition, type GptEnv } from "./gpt";
+import { adminHint, frameHint, type Hint } from "./hints";
 import {
   adminRenderVerdict, adminSheets, claimRenderJob, mirrorStep, pendingRenders, renderDone, renderHeartbeat,
   serveRender, serveSheet, uploadRender, type RenderEnv,
@@ -60,8 +61,13 @@ function isAdmin(req: Request, env: Env): boolean {
   return !!env.ADMIN_TOKEN && !!token && token === env.ADMIN_TOKEN;
 }
 
-function paintParams(env: Env) {
-  return { pipeline: env.PIPELINE, steps: +env.STEPS, guidance: +env.GUIDANCE, seed: +env.SEED };
+/** What the main map's painters must paint with. A frame with a landmark hint has its own prompt
+ * embeddings; every other frame uses the plain prompt's, which the client keeps. */
+function paintParams(env: Env, h: Hint) {
+  return {
+    pipeline: env.PIPELINE, steps: +env.STEPS, guidance: +env.GUIDANCE, seed: +env.SEED,
+    hint: h.hint, embeds_url: h.embeds ? `/api/asset/${h.embeds}` : null,
+  };
 }
 
 // ---------------------------------------------------------------- volunteers
@@ -79,7 +85,8 @@ async function claim(req: Request, env: Env, v: Volunteer): Promise<Response> {
     if (!f) return new Response(null, { status: 204 });
     await env.DB.prepare("INSERT INTO leases (id, frame_id, volunteer_id, kind, created, expires, edition) VALUES (?, ?, ?, 'paint', ?, ?, 'gpt')")
       .bind(leaseId, f.id, v.id, t, until).run();
-    return json({ lease_id: leaseId, frame_id: f.id, lease_until: until, input_url: `/api/input/${f.id}`, params: await gptParams(env) });
+    return json({ lease_id: leaseId, frame_id: f.id, lease_until: until, input_url: `/api/input/${f.id}`,
+                  params: await gptParams(env, (await frameHint(env, f.id)).hint) });
   }
   if (body.pipeline !== env.PIPELINE)
     return err(409, `This server paints with "${env.PIPELINE}". Please update your client.`);
@@ -87,14 +94,14 @@ async function claim(req: Request, env: Env, v: Volunteer): Promise<Response> {
   // Now and then, repaint a frame someone else already finished, to check both.
   if (Math.random() < +env.CHECK_RATE) {
     const f = await env.DB.prepare(
-      `SELECT f.id, f.i, f.j FROM frames f JOIN results r ON r.id = f.accepted_result
+      `SELECT f.id, f.i, f.j, f.hint, f.embeds FROM frames f JOIN results r ON r.id = f.accepted_result
        WHERE f.status = 'accepted' AND r.volunteer_id != ?1
          AND NOT EXISTS (SELECT 1 FROM results c WHERE c.frame_id = f.id AND c.kind = 'check')
-       ORDER BY RANDOM() LIMIT 1`).bind(v.id).first<{ id: string; i: number; j: number }>();
+       ORDER BY RANDOM() LIMIT 1`).bind(v.id).first<{ id: string; i: number; j: number } & Hint>();
     if (f) {
       await env.DB.prepare("INSERT INTO leases (id, frame_id, volunteer_id, kind, created, expires) VALUES (?, ?, ?, 'check', ?, ?)")
         .bind(leaseId, f.id, v.id, t, until).run();
-      return json({ lease_id: leaseId, frame_id: f.id, lease_until: until, input_url: `/api/input/${f.id}`, params: paintParams(env) });
+      return json({ lease_id: leaseId, frame_id: f.id, lease_until: until, input_url: `/api/input/${f.id}`, params: paintParams(env, f) });
     }
   }
 
@@ -103,11 +110,11 @@ async function claim(req: Request, env: Env, v: Volunteer): Promise<Response> {
      WHERE id = (SELECT id FROM frames
                  WHERE status = 'pending' OR (status = 'claimed' AND lease_until < ?3)
                  ORDER BY priority DESC, j, i LIMIT 1)
-     RETURNING id, i, j`).bind(leaseId, until, t).first<{ id: string; i: number; j: number }>();
+     RETURNING id, i, j, hint, embeds`).bind(leaseId, until, t).first<{ id: string; i: number; j: number } & Hint>();
   if (!f) return new Response(null, { status: 204 });
   await env.DB.prepare("INSERT INTO leases (id, frame_id, volunteer_id, kind, created, expires) VALUES (?, ?, ?, 'paint', ?, ?)")
     .bind(leaseId, f.id, v.id, t, until).run();
-  return json({ lease_id: leaseId, frame_id: f.id, lease_until: until, input_url: `/api/input/${f.id}`, params: paintParams(env) });
+  return json({ lease_id: leaseId, frame_id: f.id, lease_until: until, input_url: `/api/input/${f.id}`, params: paintParams(env, f) });
 }
 
 async function heartbeat(env: Env, v: Volunteer, leaseId: string): Promise<Response> {
@@ -449,6 +456,7 @@ export default {
         return json({ ok: true });
       }
       if ((mm = p.match(/^\/admin\/verdict\/(\d+)$/)) && m === "POST") return adminVerdict(req, env, +mm[1]);
+      if ((mm = p.match(/^\/admin\/hint\/([\w-]+)$/)) && m === "PUT") return adminHint(req, env, mm[1]);
       if ((mm = p.match(/^\/admin\/input\/([\w-]+)$/)) && m === "GET") return serveObject(env, `inputs/${mm[1]}.jpg`, "no-store");
       return err(404, "Not found");
     }

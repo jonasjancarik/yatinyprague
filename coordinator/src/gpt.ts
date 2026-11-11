@@ -26,12 +26,13 @@ export const GPT_BLOCK_AFTER = 10;
 // its map has one more zoom level (TILE_SCALE in index.ts, pipeline/tiles.py)
 export const GPT_PX = 2048;
 
-/** What every painter's client must send to OpenAI, so all frames of the edition look alike. */
-export async function gptParams(env: GptEnv) {
+/** What every painter's client must send to OpenAI, so all frames of the edition look alike. A frame
+ * with a landmark hint (admin.py hint) has it added to the prompt. */
+export async function gptParams(env: GptEnv, hint: string | null = null) {
   const style = await env.BUCKET.head(`assets/${STYLE_ASSET}`);
   return {
     edition: "gpt", api: "images/edits", model: env.GPT_MODEL, options: { size: `${GPT_PX}x${GPT_PX}`, ...JSON.parse(env.GPT_OPTIONS) },
-    prompt: env.GPT_PROMPT, style_url: style ? `/api/asset/${STYLE_ASSET}?v=${style.etag}` : null,
+    prompt: hint ? `${env.GPT_PROMPT} ${hint}` : env.GPT_PROMPT, style_url: style ? `/api/asset/${STYLE_ASSET}?v=${style.etag}` : null,
     prices: JSON.parse(env.GPT_PRICES),
   };
 }

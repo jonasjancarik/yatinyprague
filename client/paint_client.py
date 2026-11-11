@@ -71,7 +71,9 @@ from rich.panel import Panel  # noqa: E402
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn  # noqa: E402
 
 # Everyone must paint with exactly this setup, or neighbouring frames won't match.
-PIPELINE = "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8"
+# "+hints": some frames come with their own prompt embeddings, made from the prompt plus a few words
+# about a landmark in them (for example a fountain's stone spire the model would otherwise paint as a tree)
+PIPELINE = "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8+hints"
 MODEL = ("black-forest-labs/FLUX.2-klein-4B", "e7b7dc27f91deacad38e78976d1f2b499d76a294")
 LORA = ("handful/mndf-pixel-flux2-klein-4b", "4d7e3b8f52f2d3ec59b36d0d8d8ba402354a2702")
 TEXT_MODEL = ("black-forest-labs/FLUX.2-klein-base-4B", "a3b4f4849157f664bdbc776fd7453c2783562f4d")
@@ -346,19 +348,56 @@ def load_pipeline(device: str):
         return load()
 
 
-def export_prompt_embeds(out: str) -> None:
-    """Admin only: encode the prompt once so clients never need the 8 GB text encoder."""
+def prompt_with(hint: str | None) -> str:
+    """The prompt for a frame: the plain one, or with a landmark hint added (admin.py hint)."""
+    return f"{PROMPT}. {hint}" if hint else PROMPT
+
+
+def encode_prompts(prompts: list[str], device: str):
+    """Admin only: prompt embeddings, made with the 8 GB text encoder clients never need."""
+    import gc
+
     import torch
     from diffusers import Flux2KleinPipeline
-    from safetensors.torch import save_file
-    device, _ = pick_device()
     enc = Flux2KleinPipeline.from_pretrained(TEXT_MODEL[0], revision=TEXT_MODEL[1], transformer=None, vae=None,
                                              dtype=torch.bfloat16)
     enc.text_encoder.to(device)
     with torch.no_grad():
-        pe, _ = enc.encode_prompt(PROMPT, device=device)
-    save_file({"prompt_embeds": pe.cpu().contiguous()}, out, metadata={"prompt": PROMPT, "pipeline": PIPELINE})
+        out = [enc.encode_prompt(p, device=device)[0].cpu().contiguous() for p in prompts]
+    del enc
+    gc.collect()
+    if device == "mps":
+        torch.mps.empty_cache()
+    return out
+
+
+def export_prompt_embeds(out: str, hint: str | None = None) -> None:
+    """Admin only: encode the prompt (with a landmark hint, if given) once, for the clients to download."""
+    from safetensors.torch import save_file
+    device, _ = pick_device()
+    prompt = prompt_with(hint)
+    pe = encode_prompts([prompt], device)[0]
+    save_file({"prompt_embeds": pe}, out, metadata={"prompt": prompt, "pipeline": PIPELINE})
     print(f"wrote {out} {tuple(pe.shape)}")
+
+
+def preview_hint(render_path: str, out: str, hint: str) -> None:
+    """Admin only: paint one frame here with the plain prompt and with a landmark hint, side by side, to
+    see what the hint does before any painter gets it. A hint for a landmark the render doesn't show
+    makes the model invent one, often much too large."""
+    import torch
+    from PIL import Image
+    device, _ = pick_device()
+    plain, hinted = encode_prompts([PROMPT, prompt_with(hint)], device)
+    pipe = load_pipeline(device)
+    render = Image.open(render_path).convert("RGB").resize((FRAME_PX, FRAME_PX), Image.LANCZOS)
+    pics = [pipe(image=render, prompt_embeds=pe.to(device), width=FRAME_PX, height=FRAME_PX, num_inference_steps=4,
+                 guidance_scale=1.0, generator=torch.Generator("cpu").manual_seed(0)).images[0] for pe in (plain, hinted)]
+    sheet = Image.new("RGB", (FRAME_PX * 3, FRAME_PX))
+    for k, im in enumerate([render, *pics]):
+        sheet.paste(im, (k * FRAME_PX, 0))
+    sheet.save(out, quality=90)
+    print(f"wrote {out}: the render, the plain painting, the painting with the hint")
 
 
 # ------------------------------------------------------------------ 3D renders
@@ -957,10 +996,14 @@ def main() -> None:
                     help="with --edition gpt: stop before your OpenAI key has paid more than this many US dollars "
                          "in this run (default %(default)s)")
     ap.add_argument("--export-prompt-embeds", metavar="FILE", help=argparse.SUPPRESS)
+    ap.add_argument("--preview-hint", nargs=2, metavar=("RENDER", "OUT"), help=argparse.SUPPRESS)
+    ap.add_argument("--hint", help=argparse.SUPPRESS)
     a = ap.parse_args()
 
     if a.export_prompt_embeds:
-        return export_prompt_embeds(a.export_prompt_embeds)
+        return export_prompt_embeds(a.export_prompt_embeds, a.hint)
+    if a.preview_hint:
+        return preview_hint(*a.preview_hint, a.hint or sys.exit("--preview-hint needs --hint"))
     if a.clean:
         import shutil
         n = folder_bytes(a.cache_dir)
@@ -1360,6 +1403,12 @@ class Session:
 
         render = Image.open(io.BytesIO(srv.request("GET", job["input_url"]).content)).convert("RGB")
         render = render.resize((FRAME_PX, FRAME_PX), Image.LANCZOS)
+        embeds = prompt_embeds
+        if p.get("embeds_url"):  # this frame's own prompt, with a landmark hint
+            from safetensors.torch import load
+            r = srv.request("GET", p["embeds_url"])
+            r.raise_for_status()
+            embeds = load(r.content)["prompt_embeds"].to(prompt_embeds.device)
         self.progress.update(task, advance=1, stage=f"step 1 of {p['steps']}")
 
         stop = threading.Event()
@@ -1376,7 +1425,7 @@ class Session:
         threading.Thread(target=keep_claim, daemon=True).start()
         t = time.time()
         try:
-            out = pipe(image=render, prompt_embeds=prompt_embeds, width=FRAME_PX, height=FRAME_PX,
+            out = pipe(image=render, prompt_embeds=embeds, width=FRAME_PX, height=FRAME_PX,
                        num_inference_steps=p["steps"], guidance_scale=p["guidance"],
                        generator=torch.Generator("cpu").manual_seed(p["seed"]),
                        callback_on_step_end=step_done).images[0]
