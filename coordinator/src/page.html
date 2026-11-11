@@ -319,7 +319,7 @@
     .sheet { grid-template-columns: 1fr; margin-top: 32px; }
     .figs { grid-template-columns: 1fr 1fr; }
     .fig b { font-size: 2.25rem; }
-    .board { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .board { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row dense; gap: 6px; }
     .board .tile:not(.t-head):not(.t-act) { grid-column: span 2; aspect-ratio: auto; }
     .board .tile p { font-size: 1rem; }
     .board .tile.t-head h2 { font-size: 1.375rem; }
