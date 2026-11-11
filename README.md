@@ -61,7 +61,12 @@ export_map.py   stitch accepted frames
   client itself only speaks English. Its first screen is a sheet of sample frames from test runs
   (`coordinator/public/img`, made from `out/angles`, `out/gpt`, `out/prague_fast` and
   `renders/a`), and a board further down lets visitors flip a painted stretch of Old Town back to
-  its 3D render. The typeface, Bricolage Grotesque (OFL), is served from `coordinator/public/fonts`,
+  its 3D render. "Help paint the map" offers the two ways to paint as tabs, the free main map on
+  your own computer and the GPT version, and each leads with a prompt for an AI coding assistant,
+  with the manual steps folded underneath. The GPT tab gives the cost of the whole map (12 cents a
+  frame until 20 GPT frames are accepted, then the measured average) and asks people to use only
+  OpenAI credit they'd otherwise leave unused, and to give to a charity rather than buy credit for
+  it; `#join-gpt` opens that tab. The typeface, Bricolage Grotesque (OFL), is served from `coordinator/public/fonts`,
   so no page loads anything from Google. Wrangler uploads `public/` as static assets with the
   Worker; every other path goes to the Worker.
 - **The painted map** at `/map` is the stitched result so far, which you can pan, zoom and turn

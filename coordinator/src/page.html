@@ -176,28 +176,39 @@
   /* ---------- join: the white field ---------- */
   .join { margin-top: var(--sec); background: var(--white); color: var(--white-ink); padding: clamp(72px, 9vw, 140px) var(--m); display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); }
   .join a { color: inherit; }
-  .join .intro { grid-column: 1 / span 5; }
-  .join .jt { grid-column: 1 / -1; font-size: clamp(2.6rem, 1.4rem + 5vw, 6.5rem); letter-spacing: -0.045em; margin-bottom: clamp(32px, 4vw, 64px); }
-  .join .intro .lead { max-width: 24ch; }
-  .join .need { margin-top: 28px; max-width: 40ch; }
-  .join .steps { grid-column: 7 / span 6; }
-  .join ol { margin: 0; padding: 0; list-style: none; counter-reset: s; }
-  .join ol > li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; padding-bottom: 28px; }
+  .join .intro { grid-column: 1 / span 7; }
+  .join .jt { grid-column: 1 / -1; font-size: clamp(2.6rem, 1.4rem + 5vw, 6.5rem); letter-spacing: -0.045em; margin-bottom: clamp(28px, 3vw, 48px); }
+  .join .intro .lead { max-width: 40ch; }
+  .ways { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--g); margin: clamp(40px, 5vw, 72px) 0 0; }
+  .ways button { all: unset; box-sizing: border-box; cursor: pointer; padding: 22px 24px 24px; background: var(--white-soft); display: flex; flex-direction: column; gap: 6px; transition: background-color .2s, color .2s, transform .15s var(--ease); }
+  .ways button:hover { background: #dde5d9; }
+  .ways button:active { transform: scale(.99); }
+  .ways button:focus-visible { outline: 3px solid var(--white-ink); outline-offset: 3px; }
+  .ways button b { font-size: var(--step-lead); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+  .ways button span { font-size: var(--step-small); }
+  .ways button[aria-selected="true"] { background: var(--white-ink); color: var(--white); }
+  .way { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); padding-top: clamp(40px, 5vw, 72px); }
+  .way .side { grid-column: 1 / span 5; display: flex; flex-direction: column; gap: 18px; max-width: 42ch; }
+  .way .side .cost { font-size: var(--step-lead); line-height: 1.3; letter-spacing: -0.01em; }
+  .way .steps { grid-column: 7 / span 6; }
+  .way .steps .sub { margin-top: 8px; }
+  .way .closed { font-size: var(--step-lead); line-height: 1.3; }
+  .join ol { margin: 0; padding: 4px 18px 0; list-style: none; counter-reset: s; }
+  .join ol > li { counter-increment: s; display: grid; grid-template-columns: 40px 1fr; padding-bottom: 22px; }
   .join ol > li::before { content: counter(s); font-weight: 600; font-size: var(--step-lead); line-height: 1.1; }
   .cmd { display: flex; align-items: stretch; margin: 14px 0 0; background: var(--white-soft); }
   .cmd code { flex: 1; font: 14px/1.5 var(--mono); padding: 14px 16px; overflow-x: auto; white-space: pre; color: var(--white-ink); }
-  .cmd code.wrapcode { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-height: 340px; overflow-y: auto; }
+  .cmd code.wrapcode { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-height: 300px; overflow-y: auto; }
   .cmd button { flex: none; border: 0; border-radius: 0; background: var(--white-ink); color: var(--white); font: 600 var(--step-small)/1 inherit; font-family: inherit; padding: 0 18px; cursor: pointer; min-height: 48px; align-self: stretch; transition: background-color .18s; }
   .cmd button:hover { background: #24402a; }
+  .cmd:has(.wrapcode) button { align-self: flex-start; }
   .join .note { margin-top: 12px; color: var(--white-muted); font-size: var(--step-small); }
-  details.agent { margin-top: 8px; background: var(--white-soft); }
-  details.agent summary { cursor: pointer; padding: 16px 18px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
-  details.agent summary::-webkit-details-marker { display: none; }
-  details.agent summary::after { content: "+"; font-size: 1.4em; line-height: .8; transition: transform .25s var(--ease); }
-  details.agent[open] summary::after { transform: rotate(45deg); }
-  details.agent .body { padding: 0 18px 18px; }
-  details.agent .body > p { color: var(--white-muted); font-size: var(--step-small); }
-  details.agent .cmd { background: var(--white); }
+  details.manual { margin-top: 12px; background: var(--white-soft); }
+  details.manual summary { cursor: pointer; padding: 16px 18px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  details.manual summary::-webkit-details-marker { display: none; }
+  details.manual summary::after { content: "+"; font-size: 1.4em; line-height: .8; transition: transform .25s var(--ease); }
+  details.manual[open] summary::after { transform: rotate(45deg); }
+  details.manual .cmd { background: var(--white); }
   .several { margin-top: 40px; }
   .several h3 { margin-bottom: 8px; }
   form { display: flex; gap: var(--g); flex-wrap: wrap; margin-top: 16px; }
@@ -212,10 +223,8 @@
   .gpt .pics { grid-column: 1 / span 6; display: grid; grid-template-columns: 1fr 1fr; gap: var(--g); }
   .gpt .pics img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
   .gpt .txt { grid-column: 8 / span 5; display: flex; flex-direction: column; gap: 20px; }
-  .gpt .cmd { background: var(--surface); }
-  .gpt .cmd code { color: var(--ink); }
-  .gpt .cmd button { background: var(--accent); color: var(--accent-ink); }
   .gpt .note { color: var(--muted); font-size: var(--step-small); }
+  .gpt .gptlink { display: inline-block; margin: 16px 0 0 18px; font-weight: 500; }
 
   /* ---------- news by email ---------- */
   .news { padding: var(--sec) var(--m) 0; display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); }
@@ -288,8 +297,9 @@
     .ptop h2 { grid-column: 1 / -1; }
     .ptop .lead { grid-column: 1 / span 10; margin-top: 24px; }
     .board { grid-template-columns: repeat(4, 1fr); }
-    .join .intro, .join .steps { grid-column: 1 / -1; }
-    .join .steps { margin-top: 56px; }
+    .join .intro, .way .side, .way .steps { grid-column: 1 / -1; }
+    .way .side { max-width: none; }
+    .way .steps { margin-top: 40px; }
     .gpt .pics, .gpt .txt { grid-column: 1 / -1; }
     .gpt .txt { margin-top: 32px; }
     .news > * { grid-column: 1 / span 10; }
@@ -321,7 +331,9 @@
     .row { gap: 16px; }
     .people > div, .people > div + div { grid-column: 1 / -1; }
     .people > div + div { margin-top: 64px; }
-    .join ol > li { grid-template-columns: 32px 1fr; }
+    .join ol > li { grid-template-columns: 30px 1fr; }
+    .ways { grid-template-columns: 1fr; }
+    .ways button { padding: 18px 18px 20px; }
     .cmd { flex-direction: column; }
     .cmd button { min-height: 44px; }
     .news > * { grid-column: 1 / -1; }
@@ -428,32 +440,65 @@
   <section class="join" id="join">
     <h2 class="jt" data-t="joinTitle">Help paint the map</h2>
     <div class="intro" data-in>
-      <p class="lead" data-t="joinLead">Lend your computer to the map. It paints frame after frame while you get on with your day.</p>
-      <p class="need" data-t="join1">You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</p>
+      <p class="lead" data-t="joinLead">There are two ways to help: paint the main map on your own computer for free, or paint a sharper second version with OpenAI's image model, which costs money for every frame.</p>
     </div>
-    <div class="steps" data-in>
-      <ol>
-        <li><div data-h="join2">Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</div></li>
-        <li><div><span data-t="join3">Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.</span>
-          <div class="cmd"><code id="cmd"></code><button data-copy="cmd" data-t="copy">Copy</button></div>
-          <p class="note" data-t="joinNote">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
-        </div></li>
-      </ol>
-      <details class="agent">
-        <summary data-t="agentSummary">Prefer to let an AI assistant set it up?</summary>
-        <div class="body">
-          <p data-t="agentNote">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.</p>
-          <div class="cmd"><code id="agentprompt" class="wrapcode"></code><button data-copy="agentprompt" data-t="copy">Copy</button></div>
+    <div class="ways" role="tablist" aria-label="How to paint" data-in>
+      <button role="tab" id="tab-local" aria-controls="way-local" aria-selected="true"><b data-t="wayLocal">On your own computer</b><span data-t="wayLocalSub">Free, with an open image model. Needs a powerful Mac or PC.</span></button>
+      <button role="tab" id="tab-gpt" aria-controls="way-gpt" aria-selected="false"><b data-t="wayGpt">With OpenAI's image model</b><span data-t="wayGptSub">Sharper, and no graphics card needed. But every frame costs money.</span></button>
+    </div>
+
+    <div class="way" id="way-local" role="tabpanel" aria-labelledby="tab-local">
+      <div class="side">
+        <p data-t="join1">You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</p>
+        <p class="note" data-t="joinNote">The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.</p>
+      </div>
+      <div class="steps">
+        <h3 data-t="agentTitle">Let an AI assistant set it up</h3>
+        <p class="sub" data-t="agentNote">Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.</p>
+        <div class="cmd"><code id="agentprompt" class="wrapcode"></code><button data-copy="agentprompt" data-t="copy">Copy</button></div>
+        <details class="manual">
+          <summary data-t="manualSummary">Rather set it up yourself, the old-school way?</summary>
+          <ol>
+            <li><div data-h="join2">Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</div></li>
+            <li><div><span data-t="join3">Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.</span>
+              <div class="cmd"><code id="cmd"></code><button data-copy="cmd" data-t="copy">Copy</button></div>
+            </div></li>
+          </ol>
+        </details>
+        <div class="several">
+          <h3 data-t="severalTitle">Painting on several computers?</h3>
+          <p data-t="severalNote">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
+          <form id="reg">
+            <input id="regname" name="name" maxlength="32" placeholder="Your name (optional)" data-tp="regPlaceholder" autocomplete="nickname" aria-label="Your name">
+            <button class="btn dark" type="submit" data-t="regButton">Get my key</button>
+          </form>
+          <div class="msg" id="regmsg"></div>
         </div>
-      </details>
-      <div class="several">
-        <h3 data-t="severalTitle">Painting on several computers?</h3>
-        <p data-t="severalNote">Pick a name once and use the same key everywhere, so all your frames count for you.</p>
-        <form id="reg">
-          <input id="regname" name="name" maxlength="32" placeholder="Your name (optional)" data-tp="regPlaceholder" autocomplete="nickname" aria-label="Your name">
-          <button class="btn dark" type="submit" data-t="regButton">Get my key</button>
-        </form>
-        <div class="msg" id="regmsg"></div>
+      </div>
+    </div>
+
+    <div class="way" id="way-gpt" role="tabpanel" aria-labelledby="tab-gpt" hidden>
+      <div class="side">
+        <p class="cost" id="gptCost"></p>
+        <p data-t="gptPlea">Even split between many painters, that's real money. Please paint this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI painting.</p>
+      </div>
+      <div class="steps">
+        <p class="closed" id="gptClosed" hidden></p>
+        <div id="gptJoin">
+          <h3 data-t="agentTitle">Let an AI assistant set it up</h3>
+          <p class="sub" data-t="gptAgentNote">Paste this into a coding assistant such as Claude Code or Codex. It explains what the painter does and gives you the command to run yourself, so your OpenAI key never passes through the assistant.</p>
+          <div class="cmd"><code id="gptprompt" class="wrapcode"></code><button data-copy="gptprompt" data-t="copy">Copy</button></div>
+          <details class="manual">
+            <summary data-t="manualSummary">Rather set it up yourself, the old-school way?</summary>
+            <ol>
+              <li><div data-h="join2">Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.</div></li>
+              <li><div><span data-t="gptHow">Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.</span>
+                <div class="cmd"><code id="gptcmd"></code><button data-copy="gptcmd" data-t="copy">Copy</button></div>
+                <p class="note" data-t="gptNote">The painter stops before it spends more than $5 in one run. Change that with --budget, for example --budget 2.</p>
+              </div></li>
+            </ol>
+          </details>
+        </div>
       </div>
     </div>
   </section>
@@ -470,13 +515,7 @@
       <p class="lead" id="gptIntro"></p>
       <p><b id="gptOf"></b> <span id="gptSpent"></span></p>
       <p class="note" id="gptTop"></p>
-      <div id="gptJoin">
-        <p id="gptHow"></p>
-        <div class="cmd"><code id="gptcmd"></code><button data-copy="gptcmd" data-t="copy">Copy</button></div>
-        <p class="note" id="gptNote" style="margin-top:12px"></p>
-      </div>
-      <p class="note" id="gptClosed" hidden></p>
-      <div><a class="btn" id="gptMap" href="/map?edition=gpt"><span id="gptMapText">Explore the GPT map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a></div>
+      <div><a class="btn" id="gptMap" href="/map?edition=gpt"><span id="gptMapText">Explore the GPT map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a> <a href="#join-gpt" class="gptlink" data-t="gptLink">How to paint it, and what it costs</a></div>
     </div>
   </section>
 
@@ -631,13 +670,34 @@ const TEXT = {
     frames: (n) => num(n) + " " + plural(n, ["frame", "frames"]),
     nobody: "Nobody has finished a frame yet. Be the first!", noFrames: "No frames painted yet.",
     joinTitle: "Help paint the map",
-    joinLead: "Lend your computer to the map. It paints frame after frame while you get on with your day.",
+    joinLead: "There are two ways to help: paint the main map on your own computer for free, or paint a sharper second version with OpenAI's image model, which costs money for every frame.",
+    wayLocal: "On your own computer", wayLocalSub: "Free, with an open image model. Needs a powerful Mac or PC.",
+    wayGpt: "With OpenAI's image model", wayGptSub: "Sharper, and no graphics card needed. But every frame costs money.",
+    agentTitle: "Let an AI assistant set it up",
+    manualSummary: "Rather set it up yourself, the old-school way?",
+    gptLink: "How to paint it, and what it costs",
+    gptAgentNote: "Paste this into a coding assistant such as Claude Code or Codex. It explains what the painter does and gives you the command to run yourself, so your OpenAI key never passes through the assistant.",
+    gptCost: (cents, sum) => "This version costs about " + cents + " US cents a frame. For the whole city, from all four sides, that's roughly $" + sum + ".",
+    gptPlea: "Even split between many painters, that's real money. Please paint this version only with OpenAI credit you already have and would otherwise leave unused. If you'd have to pay for it specially, we'd much rather you gave the money to a charity than spent it on an AI painting.",
+    gptHow: "Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.",
+    gptNote: "The painter stops before it spends more than $5 in one run. Change that with --budget, for example --budget 2.",
+    gptClosed: "This version isn't open for painting yet. Until it is, the best way to help is the free one, on your own computer.",
+    gptAgent: (cents) => [
+      "Help me paint the GPT version of Yet Another Tiny Prague, a volunteer project that paints an illustrated map of Prague one frame at a time (" + origin + "). This version is painted with OpenAI's image model and paid for from my own OpenAI account, about " + cents + " US cents a frame. Please:",
+      "",
+      "1. Read the painting script at " + origin + "/paint_gpt.py and tell me in a few sentences what it does.",
+      "2. Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
+      "3. Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one, and the most I want to spend in one run. The painter stops before it goes over; without --budget the limit is $5.",
+      "4. Don't ask for my OpenAI API key and don't handle it yourself. Give me the command to run in my own terminal instead:",
+      "   uv run " + origin + '/paint_gpt.py --name "<my name>" --budget <amount>',
+      "   Leave out --name for a random name. The painter asks for my key once, keeps it on this computer and sends it only to OpenAI.",
+      "5. Tell me how to stop the painter (Ctrl+C) and how to start it again later.",
+    ].join("\n"),
     join1: "You need an Apple Silicon Mac with 32 GB of memory, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.",
     join2: 'Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.',
     join3: "Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard; press Enter to get a random one.",
     copy: "Copy", copied: "Copied",
     joinNote: "The first start downloads about 7.5 GB of model files. After that, each frame takes one to three minutes. Stop any time with Ctrl+C; your computer remembers who you are.",
-    agentSummary: "Prefer to let an AI assistant set it up?",
     agentNote: "Paste this into a coding assistant that can run commands on your computer, such as Claude Code or Codex. It checks your computer first, asks you for a name, and asks before installing anything.",
     agent: (news) => [
       "Help me lend this computer to Yet Another Tiny Prague, a volunteer project that paints an illustrated map of Prague, one frame at a time (" + origin + "). Please:",
@@ -735,13 +795,34 @@ const TEXT = {
     frames: (n) => num(n) + " " + plural(n, ["políčko", "políčka", "políček"]),
     nobody: "Zatím nikdo nedokončil ani jedno políčko. Buďte první!", noFrames: "Zatím není nic namalováno.",
     joinTitle: "Pomozte mapu namalovat",
-    joinLead: "Půjčte mapě svůj počítač. Maluje políčko za políčkem, zatímco vy děláte něco jiného.",
+    joinLead: "Pomoct jde dvěma způsoby: malovat hlavní mapu zdarma na vlastním počítači, nebo malovat ostřejší druhou verzi obrazovým modelem od OpenAI, za kterou se platí každé políčko.",
+    wayLocal: "Na vlastním počítači", wayLocalSub: "Zdarma, otevřeným obrazovým modelem. Potřebuje výkonný Mac nebo PC.",
+    wayGpt: "Obrazovým modelem OpenAI", wayGptSub: "Ostřejší a bez grafické karty. Jenže každé políčko stojí peníze.",
+    agentTitle: "Nechte to nastavit AI asistenta",
+    manualSummary: "Radši si to nastavíte sami, postaru?",
+    gptLink: "Jak ji malovat a kolik to stojí",
+    gptAgentNote: "Vložte tento text do programovacího asistenta, třeba Claude Code nebo Codex. Vysvětlí, co malování dělá, a dá vám příkaz, který spustíte sami, takže váš klíč od OpenAI asistentem vůbec neprojde.",
+    gptCost: (cents, sum) => "Tato verze stojí asi " + cents + " amerických centů za políčko. Za celé město ze všech čtyř stran je to zhruba " + sum + " $.",
+    gptPlea: "I když se to rozdělí mezi hodně malířů, jsou to skutečné peníze. Malujte prosím tuto verzi jen z kreditu u OpenAI, který už máte a jinak by zůstal nevyužitý. Pokud byste za to měli platit zvlášť, budeme mnohem radši, když ty peníze dáte na charitu, než abyste je utratili za obrázek od AI.",
+    gptHow: "Spusťte tohle v terminálu. Jednou se zeptá na váš API klíč od OpenAI; klíč jde jen do OpenAI, nikdy na tento web.",
+    gptNote: "Malování se zastaví dřív, než za jedno spuštění utratí víc než 5 $. Změníte to přes --budget, třeba --budget 2.",
+    gptClosed: "Tato verze zatím není otevřená pro malování. Do té doby nejvíc pomůžete tou bezplatnou, na vlastním počítači.",
+    gptAgent: (cents) => [
+      "Pomoz mi malovat verzi GPT projektu Yet Another Tiny Prague, dobrovolnického projektu, který políčko po políčku maluje ilustrovanou mapu Prahy (" + origin + "). Tuto verzi maluje obrazový model od OpenAI a platím ji ze svého účtu u OpenAI, asi " + cents + " amerických centů za políčko. Prosím:",
+      "",
+      "1. Přečti si malovací skript na " + origin + "/paint_gpt.py a v několika větách mi popiš, co dělá.",
+      "2. Zjisti, jestli je nainstalované uv (uv --version). Pokud není, ukaž mi oficiální instalační příkaz z https://docs.astral.sh/uv/getting-started/installation/ a spusť ho až po mém souhlasu.",
+      "3. Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno, a kolik nejvýš chci za jedno spuštění utratit. Malování se zastaví dřív, než limit překročí; bez --budget je limit 5 $.",
+      "4. Neptej se mě na API klíč od OpenAI a nepracuj s ním. Místo toho mi dej příkaz, který spustím ve svém terminálu sám:",
+      "   uv run " + origin + '/paint_gpt.py --name "<moje jméno>" --budget <částka>',
+      "   Pro náhodné jméno vynech --name. Malování se na klíč jednou zeptá, uloží si ho na tomto počítači a posílá ho jen do OpenAI.",
+      "5. Řekni mi, jak malování zastavit (Ctrl+C) a jak ho později znovu spustit.",
+    ].join("\n"),
     join1: "Potřebujete Mac s čipem Apple Silicon a 32 GB paměti, nebo PC s grafickou kartou NVIDIA s alespoň 12 GB paměti, a k tomu asi 10 GB volného místa na disku.",
     join2: 'Nainstalujte <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, malý nástroj pro Python. Všechno ostatní už připraví sám.',
     join3: "Spusťte tento příkaz v terminálu a nechte ho běžet. Při prvním spuštění se zeptá, pod jakým jménem vás má uvádět v žebříčku; když jen stisknete Enter, dostanete náhodné jméno.",
     copy: "Kopírovat", copied: "Zkopírováno",
     joinNote: "První spuštění stáhne asi 7,5 GB souborů s modelem. Potom zabere každé políčko jednu až tři minuty. Skončit můžete kdykoli klávesami Ctrl+C; počítač si vás zapamatuje.",
-    agentSummary: "Chcete, aby to za vás nastavil AI asistent?",
     agentNote: "Vložte tento text do programovacího asistenta, který umí spouštět příkazy na vašem počítači, třeba Claude Code nebo Codex. Nejdřív zkontroluje váš počítač, zeptá se na jméno a před každou instalací se zeptá na souhlas.",
     agent: (news) => [
       "Pomoz mi zapojit tento počítač do Yet Another Tiny Prague, dobrovolnického projektu, který políčko po políčku maluje ilustrovanou mapu Prahy (" + origin + "). Prosím:",
@@ -899,6 +980,23 @@ howBar();
 const stepBy = (d) => row.scrollBy({ left: d * (row.querySelector(".moment").offsetWidth + 32), behavior: "smooth" });
 $("prev").onclick = () => stepBy(-1);
 $("next").onclick = () => stepBy(1);
+
+// ---- the two ways to paint
+function pickWay(way, focus) {
+  ["local", "gpt"].forEach((w) => {
+    $("tab-" + w).setAttribute("aria-selected", String(w === way));
+    $("tab-" + w).tabIndex = w === way ? 0 : -1;
+    $("way-" + w).hidden = w !== way;
+  });
+  if (focus) $("tab-" + way).focus();
+}
+document.querySelector(".ways").addEventListener("click", (e) => { const b = e.target.closest("[role=tab]"); if (b) pickWay(b.id.slice(4)); });
+document.querySelector(".ways").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown")
+    { e.preventDefault(); pickWay($("tab-local").getAttribute("aria-selected") === "true" ? "gpt" : "local", true); }
+});
+pickWay(location.hash === "#join-gpt" ? "gpt" : "local");
+addEventListener("hashchange", () => { if (location.hash === "#join-gpt") { pickWay("gpt"); $("join").scrollIntoView(); } });
 
 // ---- command and registration
 $("cmd").textContent = "uv run " + clientUrl;
@@ -1126,9 +1224,6 @@ const GPT_TEXT = {
     of: (a, t) => num(a) + " of " + num(t) + " frames painted",
     spent: (usd, per) => "· painters have paid $" + num(usd, 2) + " so far" + (per ? ", about $" + num(per, 3) + " per frame" : ""),
     top: (list) => "Top painters: " + list,
-    how: "Run this in a terminal. It asks for your OpenAI API key once; the key goes only to OpenAI, never to this site.",
-    note: "A frame costs around 5 to 10 US cents. The painter stops before it spends more than $5 in one run; change that with --budget 20, for example.",
-    closed: "This version isn't open for painting yet.",
   },
   cs: {
     title: "Verze mapy od GPT", open: "Prohlédnout mapu od GPT",
@@ -1136,21 +1231,27 @@ const GPT_TEXT = {
     of: (a, t) => "Namalováno " + num(a) + " z " + num(t) + " políček",
     spent: (usd, per) => "· malíři zatím zaplatili " + num(usd, 2) + " $" + (per ? ", asi " + num(per, 3) + " $ za políčko" : ""),
     top: (list) => "Nejvíc maluje: " + list,
-    how: "Spusťte tohle v terminálu. Jednou se zeptá na váš API klíč od OpenAI; klíč jde jen do OpenAI, nikdy na tento web.",
-    note: "Políčko stojí zhruba 5 až 10 amerických centů. Malování se zastaví dřív, než za jedno spuštění utratí víc než 5 $; změníte to třeba přes --budget 20.",
-    closed: "Tato verze zatím není otevřená pro malování.",
   },
 }[LANG];
 $("gptTitle").textContent = GPT_TEXT.title;
 $("gptMapText").textContent = GPT_TEXT.open;
 $("gptMap").href = "/map?edition=gpt&lang=" + LANG;
 $("gptIntro").textContent = GPT_TEXT.intro;
-$("gptHow").textContent = GPT_TEXT.how;
-$("gptNote").textContent = GPT_TEXT.note;
-$("gptClosed").textContent = GPT_TEXT.closed;
+$("gptClosed").textContent = T.gptClosed;
 $("gptcmd").textContent = "uv run " + origin + "/paint_gpt.py";
+// what the whole GPT map costs: measured from painters' frames once there are enough, 12 cents before
+function gptCost(o) {
+  const per = o.accepted >= 20 && o.usd_per_frame ? o.usd_per_frame : 0.12;
+  const cents = num(Math.round(per * 100)), total = o.total || 20670;
+  $("gptCost").textContent = T.gptCost(cents, num(Math.round((per * total) / 100) * 100));
+  $("gptprompt").textContent = T.gptAgent(cents);
+}
+gptCost({});
 async function refreshGpt() {
   const o = await fetch("/api/overview?edition=gpt").then((r) => r.json());
+  gptCost(o);
+  $("gptJoin").hidden = !o.open;
+  $("gptClosed").hidden = !!o.open;
   const was = $("gpt").hidden;
   $("gpt").hidden = !(o.open || o.accepted);
   if (was && !$("gpt").hidden) watch($("gpt"));
@@ -1159,8 +1260,6 @@ async function refreshGpt() {
   $("gptSpent").textContent = o.attempts ? GPT_TEXT.spent(o.spent_usd, o.usd_per_frame) : "";
   $("gptTop").textContent = o.painters.length
     ? GPT_TEXT.top(o.painters.slice(0, 5).map((p) => p.name + " (" + num(p.frames) + ")").join(", ")) : "";
-  $("gptJoin").hidden = !o.open;
-  $("gptClosed").hidden = o.open;
 }
 const tryRefreshGpt = () => refreshGpt().catch(() => {});
 tryRefreshGpt();
