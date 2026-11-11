@@ -9,12 +9,17 @@ import { renameVolunteer } from "./rename";
 import { claimGpt, editionFrames, GPT_PX, gptMe, gptOverview, gptParams, isEdition, type Edition, type GptEnv } from "./gpt";
 import { adminHint, frameHint, type Hint } from "./hints";
 import {
+  adminLandmarks, adminReportAction, adminReports, claimCorrection, correctionHeartbeat, correctionOf, correctionsWaiting,
+  frameLandmarks, reportConfig, submitReport, uploadCorrectionEmbeds,
+} from "./reports";
+import REVIEW_PAGE from "./review.html";
+import {
   adminRenderVerdict, adminSheets, claimRenderJob, mirrorStep, pendingRenders, renderDone, renderHeartbeat,
   serveRender, serveSheet, uploadRender, type RenderEnv,
 } from "./render";
 import {
   newsletterCleanup, newsletterConfig, newsletterConfirm, newsletterPage, newsletterSignup, newsletterUnsubscribe,
-  privacyPage, type NewsEnv,
+  privacyPage, checkTurnstile, type NewsEnv,
 } from "./newsletter";
 
 export interface Env extends NewsEnv, RenderEnv, GptEnv {
@@ -73,7 +78,7 @@ function paintParams(env: Env, h: Hint) {
 // ---------------------------------------------------------------- volunteers
 
 async function claim(req: Request, env: Env, v: Volunteer): Promise<Response> {
-  const body = (await req.json().catch(() => ({}))) as { pipeline?: string; edition?: string };
+  const body = (await req.json().catch(() => ({}))) as { pipeline?: string; edition?: string; corrections?: boolean };
   const t = now();
   const leaseId = crypto.randomUUID();
   const until = t + +env.LEASE_SECONDS;
@@ -90,6 +95,25 @@ async function claim(req: Request, env: Env, v: Volunteer): Promise<Response> {
   }
   if (body.pipeline !== env.PIPELINE)
     return err(409, `This server paints with "${env.PIPELINE}". Please update your client.`);
+  const r = await claimFlux(env, v, leaseId, until, t, !!body.corrections);
+  // how many corrections wait for a client with the text encoder (src/reports.ts)
+  r.headers.set("x-corrections-waiting", String(await correctionsWaiting(env, t)));
+  return r;
+}
+
+async function claimFlux(env: Env, v: Volunteer, leaseId: string, until: number, t: number, corrections: boolean): Promise<Response> {
+  const job = (f: { id: string }, kind: string, params: object) =>
+    json({ lease_id: leaseId, frame_id: f.id, kind, lease_until: until, input_url: `/api/input/${f.id}`, params });
+
+  // A correction someone is waiting for comes first, for clients that can encode its hint.
+  if (corrections) {
+    const c = await claimCorrection(env, leaseId, until, t);
+    if (c) {
+      await env.DB.prepare("INSERT INTO leases (id, frame_id, volunteer_id, kind, created, expires) VALUES (?, ?, ?, 'correction', ?, ?)")
+        .bind(leaseId, c.frame_id, v.id, t, until).run();
+      return job({ id: c.frame_id }, "correction", { ...paintParams(env, { hint: c.hint, embeds: null }), report_id: c.id });
+    }
+  }
 
   // Now and then, repaint a frame someone else already finished, to check both.
   if (Math.random() < +env.CHECK_RATE) {
@@ -101,7 +125,7 @@ async function claim(req: Request, env: Env, v: Volunteer): Promise<Response> {
     if (f) {
       await env.DB.prepare("INSERT INTO leases (id, frame_id, volunteer_id, kind, created, expires) VALUES (?, ?, ?, 'check', ?, ?)")
         .bind(leaseId, f.id, v.id, t, until).run();
-      return json({ lease_id: leaseId, frame_id: f.id, lease_until: until, input_url: `/api/input/${f.id}`, params: paintParams(env, f) });
+      return job(f, "check", paintParams(env, f));
     }
   }
 
@@ -114,7 +138,7 @@ async function claim(req: Request, env: Env, v: Volunteer): Promise<Response> {
   if (!f) return new Response(null, { status: 204 });
   await env.DB.prepare("INSERT INTO leases (id, frame_id, volunteer_id, kind, created, expires) VALUES (?, ?, ?, 'paint', ?, ?)")
     .bind(leaseId, f.id, v.id, t, until).run();
-  return json({ lease_id: leaseId, frame_id: f.id, lease_until: until, input_url: `/api/input/${f.id}`, params: paintParams(env, f) });
+  return job(f, "paint", paintParams(env, f));
 }
 
 async function heartbeat(env: Env, v: Volunteer, leaseId: string): Promise<Response> {
@@ -130,6 +154,8 @@ async function heartbeat(env: Env, v: Volunteer, leaseId: string): Promise<Respo
                         RETURNING frame_id`).bind(until, lease.edition, lease.frame_id, leaseId)).first();
     if (!ok) return err(409, "This frame was handed to someone else after your claim ran out");
   }
+  if (lease.kind === "correction" && !(await correctionHeartbeat(env, leaseId, until)))
+    return err(409, "This correction was handed to someone else after your claim ran out");
   return json({ lease_until: until });
 }
 
@@ -145,6 +171,11 @@ async function submit(req: Request, env: Env, v: Volunteer, leaseId: string): Pr
     ).first<{ status: string; lease_id: string }>();
     if (!f || f.status !== "claimed" || f.lease_id !== leaseId)
       return err(409, "This frame was handed to someone else after your claim ran out");
+  }
+  if (lease.kind === "correction") {
+    const c = await correctionOf(env, leaseId);
+    if (!c) return err(409, "This correction was handed to someone else after your claim ran out");
+    if (!c.embeds) return err(409, "Upload the prompt embeddings for this correction first");
   }
   const bytes = new Uint8Array(await req.arrayBuffer());
   const isWebp = bytes.length > 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
@@ -167,6 +198,10 @@ async function submit(req: Request, env: Env, v: Volunteer, leaseId: string): Pr
         ? env.DB.prepare("UPDATE frames SET status = 'submitted', updated = ? WHERE id = ?").bind(t, lease.frame_id)
         : env.DB.prepare("UPDATE edition_frames SET status = 'submitted', updated = ? WHERE edition = ? AND frame_id = ?")
           .bind(t, lease.edition, lease.frame_id)]
+      : []),
+    // a correction's trial now waits for the automatic check (review.ts)
+    ...(lease.kind === "correction"
+      ? [env.DB.prepare("UPDATE reports SET status = 'checking', updated = ? WHERE lease_id = ? AND status = 'trying'").bind(t, leaseId)]
       : []),
   ]);
   return json({ ok: true });
@@ -382,6 +417,11 @@ export default {
       const edition = url.searchParams.get("edition") || "flux";
       return isEdition(edition) ? mapInfo(env, url.searchParams.get("view") || "h0", edition) : err(400, "Unknown edition");
     }
+    if (m === "GET" && p === "/review") return new Response(REVIEW_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
+    if (m === "GET" && (mm0 = p.match(/^\/api\/frame-landmarks\/(h\d+_f-?\d+_-?\d+)$/))) return frameLandmarks(env, mm0[1]);
+    if (m === "GET" && p === "/api/report") return reportConfig(env);
+    if (m === "POST" && p === "/api/report")
+      return submitReport(req, env, (token, action) => checkTurnstile(env, token, req, url, action));
     if (m === "GET" && p === "/api/views") return serveObject(env, "map/views.json", "public, max-age=300");
     if (m === "GET" && (mm0 = p.match(/^\/api\/tile\/(?:(gpt)\/)?(h\d+)\/(\d+)\/(\d+)\/(\d+)$/)))
       return serveTile(env, mm0[1], mm0[2], mm0[3], mm0[4], mm0[5]);
@@ -457,6 +497,10 @@ export default {
       }
       if ((mm = p.match(/^\/admin\/verdict\/(\d+)$/)) && m === "POST") return adminVerdict(req, env, +mm[1]);
       if ((mm = p.match(/^\/admin\/hint\/([\w-]+)$/)) && m === "PUT") return adminHint(req, env, mm[1]);
+      if (m === "GET" && p === "/admin/reports")
+        return adminReports(env, url.searchParams.get("status")?.split(",").filter(Boolean) ?? null);
+      if ((mm = p.match(/^\/admin\/report\/(\d+)$/)) && m === "POST") return adminReportAction(req, env, +mm[1]);
+      if (m === "POST" && p === "/admin/landmarks") return adminLandmarks(req, env);
       if ((mm = p.match(/^\/admin\/input\/([\w-]+)$/)) && m === "GET") return serveObject(env, `inputs/${mm[1]}.jpg`, "no-store");
       return err(404, "Not found");
     }
@@ -471,6 +515,11 @@ export default {
       if ((mm = p.match(/^\/api\/result\/([\w-]+)$/)) && m === "PUT") return submit(req, env, v, mm[1]);
       if ((mm = p.match(/^\/api\/input\/([\w-]+)$/)) && m === "GET") return serveObject(env, `inputs/${mm[1]}.jpg`);
       if ((mm = p.match(/^\/api\/asset\/([\w.-]+)$/)) && m === "GET") return serveObject(env, `assets/${mm[1]}`);
+      if ((mm = p.match(/^\/api\/correction\/([\w-]+)\/embeds$/)) && m === "PUT") {
+        const lease = await env.DB.prepare("SELECT 1 FROM leases WHERE id = ? AND volunteer_id = ? AND kind = 'correction' AND done = 0")
+          .bind(mm[1], v.id).first();
+        return lease ? uploadCorrectionEmbeds(req, env, mm[1]) : err(404, "Unknown or finished lease");
+      }
       if (m === "GET" && p === "/api/me") return me(env, v);
       if (m === "POST" && p === "/api/render/claim") return claimRenderJob(req, env, v.id);
       if ((mm = p.match(/^\/api\/render\/([\w-]+)\/heartbeat$/)) && m === "POST") return renderHeartbeat(env, v.id, mm[1]);
@@ -494,6 +543,8 @@ export default {
       return;
     }
     await env.DB.prepare("DELETE FROM registrations WHERE created < ?").bind(now() - 86400).run();
+    // reports keep a hashed IP address only for a day, for the rate limit
+    await env.DB.prepare("UPDATE reports SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND created < ?").bind(now() - 86400).run();
     await newsletterCleanup(env);
   },
 } satisfies ExportedHandler<Env>;

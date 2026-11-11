@@ -188,3 +188,45 @@ INSERT INTO map_publications (frame_id, result_id, created)
 SELECT id, accepted_result, COALESCE(updated, 0) FROM frames
 WHERE status = 'accepted' AND accepted_result IS NOT NULL
 ON CONFLICT(frame_id) DO NOTHING;
+
+-- Mistakes visitors report on the map (src/reports.ts), and the correction that fixes each:
+-- open (new) -> waiting (the organiser wrote a hint; a volunteer's client takes it) -> trying (a
+-- volunteer is encoding the hint and painting a trial) -> checking (the trial waits for the automatic
+-- check) -> review (the organiser compares it with the old painting) -> done (the trial replaced it)
+-- or dismissed. x, y: where on the frame the visitor tapped, 0-1 from its left and top edges.
+-- ip_hash: a hashed IP address, for the rate limit only, cleared after a day.
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  frame_id TEXT NOT NULL,
+  x REAL NOT NULL,
+  y REAL NOT NULL,
+  landmark TEXT,
+  note TEXT NOT NULL DEFAULT '',
+  painting INTEGER,
+  lang TEXT,
+  ip_hash TEXT,
+  created INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  hint TEXT,
+  lease_id TEXT,
+  lease_until INTEGER,
+  embeds TEXT,
+  trial_result INTEGER,
+  updated INTEGER
+);
+CREATE INDEX IF NOT EXISTS reports_status ON reports(status, id);
+CREATE INDEX IF NOT EXISTS reports_ip ON reports(ip_hash, created);
+
+-- The landmarks OpenStreetMap has in each frame (pipeline/landmarks.py, admin.py landmarks), so the
+-- report form can offer them: where each is in the frame (px, py: 0-1 from the left and top), what it
+-- is in words for the prompt (descr), and the same place in words.
+CREATE TABLE IF NOT EXISTS frame_landmarks (
+  frame_id TEXT NOT NULL,
+  osm_id TEXT NOT NULL,
+  name TEXT,
+  descr TEXT NOT NULL,
+  px REAL NOT NULL,
+  py REAL NOT NULL,
+  place TEXT NOT NULL,
+  PRIMARY KEY (frame_id, osm_id)
+);

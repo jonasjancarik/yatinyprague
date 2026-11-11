@@ -9,7 +9,7 @@ export async function adminVerdict(req: Request, env: Env, resultId: number): Pr
     .bind(resultId).first<{ frame_id: string; volunteer_id: number; kind: string; verdict: string | null; edition: string }>();
   if (!r) return json({ error: "Unknown result" }, 404);
   if (r.edition !== "flux") return editionVerdict(env, resultId, r, verdict, scores);
-  const allowed = r.kind === "paint" ? ["accepted", "rejected"] : ["match", "mismatch"];
+  const allowed = r.kind === "paint" || r.kind === "correction" ? ["accepted", "rejected"] : ["match", "mismatch"];
   if (!allowed.includes(verdict)) return json({ error: `Verdict must be one of ${allowed.join(", ")}` }, 400);
   if (r.verdict !== null)
     return r.verdict === verdict ? json({ ok: true }) : json({ error: "This result already has a different verdict" }, 409);
@@ -20,7 +20,8 @@ export async function adminVerdict(req: Request, env: Env, resultId: number): Pr
   // result; write its verdict last so concurrent requests and lost-response retries
   // cannot count a volunteer twice or repeat a frame transition.
   const unreviewed = "EXISTS (SELECT 1 FROM results WHERE id = ? AND verdict IS NULL)";
-  const stmts = [env.DB.prepare(
+  // a correction's trial that passes isn't on the map yet (the organiser decides), so it doesn't count
+  const stmts = r.kind === "correction" && good ? [] : [env.DB.prepare(
     `UPDATE volunteers SET ${good ? "accepted = accepted + 1" : "rejected = rejected + 1"} WHERE id = ? AND ${unreviewed}`,
   ).bind(r.volunteer_id, resultId)];
   if (r.kind === "paint") {
@@ -34,6 +35,18 @@ export async function adminVerdict(req: Request, env: Env, resultId: number): Pr
        SELECT ?, ?, ? WHERE ${unreviewed}
        ON CONFLICT(frame_id) DO UPDATE SET result_id = excluded.result_id, created = excluded.created`,
     ).bind(r.frame_id, resultId, t, resultId));
+  }
+  if (r.kind === "correction") {
+    // A correction's trial painting (src/reports.ts): once it passes, the organiser compares it with the
+    // old painting; if it fails, the correction goes back to wait for another volunteer, who encodes
+    // the hint afresh.
+    stmts.push(verdict === "accepted"
+      ? env.DB.prepare(`UPDATE reports SET status = 'review', trial_result = ?, lease_id = NULL, lease_until = NULL, updated = ?
+                        WHERE lease_id = (SELECT lease_id FROM results WHERE id = ?) AND status = 'checking' AND ${unreviewed}`)
+        .bind(resultId, t, resultId, resultId)
+      : env.DB.prepare(`UPDATE reports SET status = 'waiting', embeds = NULL, lease_id = NULL, lease_until = NULL, updated = ?
+                        WHERE lease_id = (SELECT lease_id FROM results WHERE id = ?) AND status = 'checking' AND ${unreviewed}`)
+        .bind(t, resultId, resultId));
   }
   stmts.push(
     env.DB.prepare(`UPDATE volunteers SET blocked = 1 WHERE id = ? AND rejected >= 3 AND rejected > accepted / 5 AND ${unreviewed}`)

@@ -192,9 +192,10 @@ async function hashIp(req: Request): Promise<string> {
 }
 
 // https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
-async function checkTurnstile(env: NewsEnv, token: unknown, req: Request, url: URL): Promise<boolean> {
+export async function checkTurnstile(env: { TURNSTILE_SECRET?: string }, token: unknown, req: Request, url: URL,
+                                     action = "newsletter"): Promise<boolean> {
   if (!env.TURNSTILE_SECRET) {
-    console.error("TURNSTILE_SECRET is missing; website sign-up refused");
+    console.error(`TURNSTILE_SECRET is missing; ${action} refused`);
     return false;
   }
   if (typeof token !== "string" || !token || token.length > 2048) return false;
@@ -209,7 +210,7 @@ async function checkTurnstile(env: NewsEnv, token: unknown, req: Request, url: U
     if (!r.success) console.log("Turnstile refused", r["error-codes"]);
     // Cloudflare's test secrets (1x000…AA etc.) answer with hostname example.com and no action.
     if (/^[123]x0{30,}A{2}$/.test(env.TURNSTILE_SECRET)) return r.success === true;
-    return r.success === true && r.hostname === url.hostname && r.action === "newsletter";
+    return r.success === true && r.hostname === url.hostname && r.action === action;
   } catch (e) {
     console.error("Turnstile check failed", e);
     return false;
@@ -331,6 +332,8 @@ export function privacyPage(req: Request, env: NewsEnv, url: URL): Response {
 <p>We keep your address until you unsubscribe. Every email has an unsubscribe link, and pressing it deletes your address straight away. If you don't confirm a sign-up within ${UNCONFIRMED_DAYS} days, we delete the address ourselves.</p>
 <h2>“Painting” frames</h2>
 <p>If you lend your computer to “paint” frames, we store the name you chose (shown publicly on the leaderboard), a scrambled form of your key, which frames you “painted” and when, how long each took, and the type of computer the client reports (for example "arm64 Mac"). Your “paintings” become part of the public map. To limit sign-ups, a scrambled form of your IP address is kept with each new painter sign-up for a day. We use this only to run the project you chose to take part in (Art. 6(1)(f) GDPR). To have your name removed, write to the contact address above.</p>
+<h2>Reporting a mistake on the map</h2>
+<p>If you report a mistake on the map, we store where on the map you tapped, the landmark you picked or the words you wrote, the language of the page, and when you sent it. We use them only to fix the map. To limit how many reports come from one place, a scrambled (hashed) form of your IP address is kept with the report for a day and then removed. If the site uses Cloudflare Turnstile for the form, it briefly looks at your IP address and browser details to tell people from robots; we don't store them.</p>
 <h2>Who processes the data for us</h2>
 <p>Cloudflare, Inc. hosts the website and stores the databases, “paintings” and map, and sends our emails, as our processor. The database of email addresses is restricted to the European Union. Cloudflare is a US company; where data reaches the US, this is covered by the EU–US Data Privacy Framework, which Cloudflare has joined.</p>
 <h2>Your rights</h2>
@@ -349,6 +352,8 @@ export function privacyPage(req: Request, env: NewsEnv, url: URL): Response {
 <p>Adresu držíme, dokud se neodhlásíte. Odkaz na odhlášení je v každém našem e-mailu a po jeho potvrzení adresu hned smažeme. Když přihlášení do ${UNCONFIRMED_DAYS} dnů nepotvrdíte, adresu smažeme sami.</p>
 <h2>„Malování“ políček</h2>
 <p>Když zapůjčíte svůj počítač k „malování“, uložíme jméno, které jste si zvolili (je veřejně vidět v žebříčku), zašifrovanou podobu vašeho klíče, která políčka jste „namalovali“ a kdy, jak dlouho každé trvalo a typ počítače, který program nahlásí (například „arm64 Mac“). Vaše obrázky se stanou součástí veřejné mapy. Abychom omezili počet nových přihlášení, uchováme u každého nového malíře na jeden den zašifrovanou podobu IP adresy. Tyto údaje používáme jen k provozu projektu, do kterého jste se rozhodli zapojit (čl. 6 odst. 1 písm. f GDPR). Pokud chcete své jméno odstranit, napište na kontaktní adresu výše.</p>
+<h2>Nahlášení chyby v mapě</h2>
+<p>Když v mapě nahlásíte chybu, uložíme, kam jste v mapě klepli, památku, kterou jste vybrali, nebo slova, která jste napsali, jazyk stránky a čas odeslání. Použijeme je jen k opravě mapy. Abychom omezili počet hlášení z jednoho místa, uchováme u hlášení na jeden den zašifrovanou (hashovanou) podobu vaší IP adresy a pak ji smažeme. Pokud web u formuláře používá Cloudflare Turnstile, ten krátce posoudí vaši IP adresu a údaje o prohlížeči, aby poznal, že formulář neposílá robot; tyto údaje u sebe neukládáme.</p>
 <h2>Kdo s údaji pracuje za nás</h2>
 <p>Web, databáze, obrázky a mapu i odesílání e-mailů zajišťuje společnost Cloudflare, Inc. jako náš zpracovatel. Databáze e-mailových adres je uložená v Evropské unii. Cloudflare je americká firma, a pokud se některé údaje dostanou do USA, děje se to na základě rámce EU–US Data Privacy Framework, ke kterému se Cloudflare připojil.</p>
 <h2>Vaše práva</h2>

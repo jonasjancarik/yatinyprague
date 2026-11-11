@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Corrections · Yet Another Tiny Prague</title>
+<style>
+  @font-face {
+    font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 700; font-display: swap;
+    src: url(/fonts/bricolage-latin-ext.woff2) format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  }
+  @font-face {
+    font-family: "Bricolage Grotesque"; font-style: normal; font-weight: 400 700; font-display: swap;
+    src: url(/fonts/bricolage-latin.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  :root { --bg: #0f1f10; --surface: #162a17; --raise: #1d331e; --ink: #ffffff; --muted: #a3ada3; --accent: #c6f19d; --accent-ink: #0f1f10; --warn: #ffb3a8; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.5 "Bricolage Grotesque", system-ui, sans-serif; }
+  a { color: inherit; text-underline-offset: .18em; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+  [hidden] { display: none !important; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: baseline; justify-content: space-between; margin-bottom: 24px; }
+  h1 { margin: 0; font-size: clamp(32px, 5vw, 52px); font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
+  .lead { color: var(--muted); max-width: 62ch; margin: 8px 0 0; }
+  .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 500; font-size: 15px; border: 0; border-radius: 0; min-height: 40px; padding: 0 16px; background: var(--raise); color: var(--ink); cursor: pointer; transition: background-color .18s, transform .15s; }
+  button:hover { background: #2a472b; }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .45; cursor: default; transform: none; }
+  .primary { background: var(--accent); color: var(--accent-ink); }
+  .primary:hover { background: #d6f7b6; }
+  label.check { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 15px; }
+  .signin { background: var(--surface); padding: 24px; max-width: 520px; display: flex; flex-direction: column; gap: 12px; }
+  input[type=password], textarea { font: inherit; color: var(--ink); background: var(--bg); border: 0; border-radius: 0; padding: 10px 12px; width: 100%; }
+  textarea { min-height: 68px; resize: vertical; }
+  .card { background: var(--surface); padding: 20px; margin-bottom: 16px; display: grid; gap: 16px; }
+  .head { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+  .head b { font-size: 20px; letter-spacing: -0.02em; }
+  .state { color: var(--accent); font-weight: 500; }
+  .state.closed { color: var(--muted); }
+  .muted { color: var(--muted); }
+  .said { font-size: 17px; }
+  .pics { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  figcaption { font-size: 14px; color: var(--muted); }
+  .shot { position: relative; aspect-ratio: 1; overflow: hidden; background: #0b170c; cursor: zoom-in; }
+  .shot.whole { cursor: zoom-out; }
+  .shot img { position: absolute; image-rendering: auto; }
+  .ring { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 3px solid #ff4d3d; pointer-events: none; }
+  .ring.lm { border-color: #5aa0ff; }
+  .hint { display: grid; gap: 8px; }
+  .hint small { color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .msg { color: var(--warn); }
+  .empty { background: var(--surface); padding: 32px 24px; }
+  .empty b { display: block; font-size: 24px; letter-spacing: -0.02em; margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Corrections</h1>
+      <p class="lead">Mistakes visitors reported on the map. Write a hint, have a volunteer “paint” a trial with it, then compare the trial with the current “painting” and keep the better one.</p>
+    </div>
+    <div class="tools" id="tools" hidden>
+      <label class="check"><input type="checkbox" id="closed"> Show closed reports</label>
+      <button id="refresh">Refresh</button>
+      <button id="signout">Sign out</button>
+    </div>
+  </header>
+
+  <form class="signin" id="signin" hidden>
+    <label for="token"><b>Admin token</b></label>
+    <input type="password" id="token" autocomplete="current-password">
+    <p class="muted">The <code>ADMIN_TOKEN</code> secret of this site. It stays in this browser.</p>
+    <p class="msg" id="signmsg"></p>
+    <div><button class="primary">Sign in</button></div>
+  </form>
+  <div id="list"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const STATE = {
+  open: "New: needs a hint",
+  waiting: "Waiting for a volunteer’s client to make the trial",
+  trying: "A volunteer is making the trial",
+  checking: "The trial is waiting for the automatic check",
+  review: "Ready: compare the trial with the current “painting”",
+  done: "Done: the trial is on the map",
+  dismissed: "Closed: the map was left as it was",
+};
+let token = null, renders = new Map();
+try { token = localStorage.getItem("admin_token"); } catch (e) {}
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), authorization: "Bearer " + token } });
+  if (r.status === 401) { signOut(); throw new Error("signed out"); }
+  return r;
+}
+function signOut() {
+  token = null;
+  try { localStorage.removeItem("admin_token"); } catch (e) {}
+  $("tools").hidden = true; $("list").textContent = ""; $("signin").hidden = false;
+}
+$("signin").onsubmit = async (e) => {
+  e.preventDefault();
+  token = $("token").value.trim();
+  const r = await fetch("/admin/reports", { headers: { authorization: "Bearer " + token } });
+  if (!r.ok) { $("signmsg").textContent = "That token wasn't accepted."; return; }
+  try { localStorage.setItem("admin_token", token); } catch (e) {}
+  start();
+};
+$("signout").onclick = signOut;
+$("refresh").onclick = () => show();
+$("closed").onchange = () => show();
+
+// The 3D render needs the admin token, so it is fetched and shown from memory.
+async function renderUrl(frame) {
+  if (!renders.has(frame)) renders.set(frame, api("/admin/input/" + frame).then((r) => r.blob()).then((b) => URL.createObjectURL(b)));
+  return renders.get(frame);
+}
+const ago = (t) => {
+  const s = Date.now() / 1000 - t;
+  return s < 3600 ? Math.max(1, Math.round(s / 60)) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
+};
+
+// A square picture of a frame, zoomed in on the reported spot; click for the whole frame.
+function shot(src, r, label) {
+  const fig = document.createElement("figure");
+  fig.innerHTML = `<div class="shot"><img alt="${esc(label)}"></div><figcaption>${esc(label)}</figcaption>`;
+  const box = fig.firstElementChild, img = box.firstElementChild;
+  const rings = [[r.x, r.y, ""]].concat(r.px != null ? [[r.px, r.py, "lm"]] : []).map(([x, y, cls]) => {
+    const el = document.createElement("span"); el.className = "ring " + cls; box.appendChild(el); return [el, x, y];
+  });
+  const lay = () => {
+    const z = box.classList.contains("whole") ? 1 : 2.5;
+    const left = Math.min(0, Math.max(1 - z, 0.5 - r.x * z)), top = Math.min(0, Math.max(1 - z, 0.5 - r.y * z));
+    Object.assign(img.style, { width: z * 100 + "%", height: z * 100 + "%", left: left * 100 + "%", top: top * 100 + "%" });
+    for (const [el, x, y] of rings) Object.assign(el.style, { left: (left + x * z) * 100 + "%", top: (top + y * z) * 100 + "%" });
+  };
+  box.onclick = () => { box.classList.toggle("whole"); lay(); };
+  lay();
+  Promise.resolve(src).then((u) => (img.src = u)).catch(() => {});
+  return fig;
+}
+
+function card(r) {
+  const el = document.createElement("article");
+  el.className = "card";
+  const closed = r.status === "done" || r.status === "dismissed";
+  const said = [
+    r.descr ? `Picked <b>${esc(r.landmark_name || r.descr)}</b> <span class="muted">(${esc(r.descr)}, ${esc(r.place)}; OpenStreetMap ${esc(r.landmark)})</span>` : "",
+    r.note ? `Wrote: “${esc(r.note)}”` : "",
+  ].filter(Boolean).join("<br>");
+  el.innerHTML = `
+    <div class="head"><b>#${r.id}</b><a href="/map?f=${esc(r.frame_id)}" target="_blank" rel="noopener">${esc(r.frame_id)} on the map</a>
+      <span class="state ${closed ? "closed" : ""}">${esc(STATE[r.status] || r.status)}</span><span class="muted">${ago(r.created)}${r.lang === "cs" ? " · in Czech" : ""}</span></div>
+    <div class="said">${said}</div>
+    <div class="pics"></div>
+    <div class="hint" ${closed ? "hidden" : ""}>
+      <label for="h${r.id}"><b>Hint for the painting model</b></label>
+      <textarea id="h${r.id}" maxlength="400">${esc(r.hint || r.suggested_hint)}</textarea>
+      <small>Describe only what the 3D render shows, in plain words, and say “small” so the model keeps its size. A hint about something the render doesn’t show makes the model invent it.</small>
+    </div>
+    <div class="actions"></div>
+    <p class="msg" role="status"></p>`;
+  const pics = el.querySelector(".pics");
+  pics.append(shot(renderUrl(r.frame_id), r, "3D render · red: where the visitor tapped" + (r.px != null ? ", blue: the landmark they picked" : "")));
+  pics.append(shot("/api/painting/" + r.current_painting, r, "On the map now"));
+  if (r.trial_result) pics.append(shot("/api/painting/" + r.trial_result, r, "Trial with the hint"));
+  const actions = el.querySelector(".actions"), msg = el.querySelector(".msg");
+  const act = async (action, btn) => {
+    btn.disabled = true; msg.textContent = "";
+    const hint = el.querySelector("textarea").value;
+    const res = await api("/admin/report/" + r.id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, hint }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { msg.textContent = d.error || "That didn't work."; btn.disabled = false; return; }
+    show();
+  };
+  const button = (text, action, primary) => {
+    const b = document.createElement("button");
+    b.textContent = text; if (primary) b.className = "primary";
+    b.onclick = () => act(action, b);
+    actions.append(b);
+  };
+  if (r.status === "open") { button("Have a volunteer try it", "try", true); button("Dismiss", "dismiss"); }
+  if (r.status === "waiting") { button("Change the hint", "try"); button("Dismiss", "dismiss"); }
+  if (r.status === "review") { button("Use the trial on the map", "use", true); button("Keep the current one", "keep"); button("Try again with this hint", "try"); }
+  if (r.status === "done" || r.status === "dismissed") { el.querySelector(".hint").hidden = false; button("Try again with this hint", "try"); }
+  return el;
+}
+
+async function show() {
+  const status = $("closed").checked ? "?status=open,waiting,trying,checking,review,done,dismissed" : "";
+  const rows = await (await api("/admin/reports" + status)).json();
+  const list = $("list");
+  if (document.activeElement && document.activeElement.tagName === "TEXTAREA" && list.contains(document.activeElement)) return;
+  list.textContent = "";
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty"><b>Nothing to look at</b><span class="muted">New reports from the map show up here.</span></div>`;
+    return;
+  }
+  // the ones waiting for you first
+  const order = { review: 0, open: 1, checking: 2, trying: 3, waiting: 4, done: 5, dismissed: 6 };
+  rows.sort((a, b) => order[a.status] - order[b.status] || b.id - a.id).forEach((r) => list.append(card(r)));
+}
+
+function start() {
+  $("signin").hidden = true; $("tools").hidden = false;
+  show().catch(() => {});
+  setInterval(() => show().catch(() => {}), 30000);
+}
+if (token) start(); else $("signin").hidden = false;
+</script>
+</body>
+</html>
