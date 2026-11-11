@@ -434,7 +434,10 @@ async function load() {
   // ?f=h90_f3_-2 opens that frame; ?f=f3_-2 opens it in the first view
   const want = q.get("f"), m = want && want.match(/^(?:(h\d+)_)?f(-?\d+)_(-?\d+)$/);
   view = (m && m[1]) || q.get("view") || ids[0];
-  if (!ids.includes(view)) view = ids[0];
+  if (!ids.includes(view)) {  // a view that no longer exists (an old link): show the first one and say so in the address
+    view = ids[0];
+    if (q.has("view")) { q.set("view", view); history.replaceState(null, "", "?" + q.toString()); }
+  }
   info = await (await fetch("/api/map?view=" + view + ED)).json();
   describe();
   otherLink();
