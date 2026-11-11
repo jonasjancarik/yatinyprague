@@ -19,6 +19,13 @@ uv run pipeline/admin.py hint FRAME                         list the landmarks i
 uv run pipeline/admin.py hint FRAME --pick 1,3 [--preview]  add those landmarks to the frame's prompt, so the model
 uv run pipeline/admin.py hint FRAME --text "..." [--preview] paints them right (a fountain, not a tree); --preview
 uv run pipeline/admin.py hint FRAME --clear                  paints it here with and without the hint instead
+uv run pipeline/admin.py landmarks                          upload every frame's OpenStreetMap landmarks, for the map's
+                                                            "report a mistake" form
+uv run pipeline/admin.py reports [--all] [--json]           mistakes visitors reported, and their corrections
+uv run pipeline/admin.py report ID [--json]                 one report, with its pictures saved in out/reports/
+uv run pipeline/admin.py report ID try --hint "..."         have a volunteer "paint" a trial with this hint
+uv run pipeline/admin.py report ID use|keep|dismiss         put the checked trial on the map, or close the report
+                                                            (the same as the review page, /review; docs/corrections.md)
 
 Everything works on the main map unless --edition gpt names the GPT version (painted with OpenAI's
 image model on painters' own API keys).
@@ -212,7 +219,7 @@ def review_once() -> int:
     n_renders = review_renders()
     pending = call("GET", "/admin/submitted").json()
     for r in pending:
-        if r["kind"] == "paint":
+        if r["kind"] in ("paint", "correction"):  # a correction's trial is checked like any painting
             painting = image(f"/api/painting/{r['id']}")
             ok, s, why = judge(image(f"/admin/input/{r['frame_id']}"), painting)
             verdict = "accepted" if ok else "rejected"
@@ -222,6 +229,8 @@ def review_once() -> int:
         call("POST", f"/admin/verdict/{r['id']}", json={"verdict": verdict, "scores": s})
         kind = r["kind"] if r.get("edition", "flux") == "flux" else r["edition"]
         print(f"{r['frame_id']:>16} {kind:5} by {r['name']:<16} {verdict:9} {s} {'' if ok else why}", flush=True)
+        if r["kind"] == "correction" and ok:
+            print(f"           a correction waits for you on {URL}/review", flush=True)
         if verdict == "mismatch":
             print(f"           look at /api/painting/{r['accepted_result']} and /api/painting/{r['id']} by eye")
     publish_pending()
@@ -348,6 +357,81 @@ def cmd_hint(a):
     }.get(r["status"], ""))
 
 
+def cmd_landmarks(a):
+    from landmarks import every_frame
+    rows = every_frame(json.loads(Path(a.plan).read_text())["frames"])
+    for k in range(0, len(rows), 500):
+        call("POST", "/admin/landmarks", json={"rows": rows[k:k + 500], "replace": k == 0})
+    print(f"uploaded {len(rows)} landmarks in {len({r['frame_id'] for r in rows})} frames")
+
+
+REPORT_STATUS = {
+    "open": "new, needs a hint", "waiting": "waiting for a volunteer's client", "trying": "a volunteer is making the trial",
+    "checking": "the trial waits for the automatic check", "review": "the trial is ready for you to compare",
+    "done": "the trial is on the map", "dismissed": "closed",
+}
+
+
+def cmd_reports(a):
+    rows = call("GET", "/admin/reports", params={"status": "open,waiting,trying,checking,review,done,dismissed"} if a.all else None).json()
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+        return
+    for r in rows:
+        what = r["descr"] and f"{r['descr']} ({r['landmark_name']})" or f"“{r['note']}”"
+        print(f"{r['id']:>4}  {r['frame_id']:<14} {r['status']:<9} {what}")
+    print(f"{len(rows)} reports" + ("" if a.all else " that need something; --all for closed ones too")
+          + f". Details: uv run pipeline/admin.py report ID, or {URL}/review")
+
+
+def report_pictures(r: dict) -> dict:
+    """The report's pictures, saved for a person or an AI assistant to look at."""
+    from PIL import ImageDraw
+    out = ROOT / "out" / "reports" / SERVER
+    out.mkdir(parents=True, exist_ok=True)
+    pics = {}
+    render = image(f"/admin/input/{r['frame_id']}").convert("RGB")
+    w, h = render.size
+    d = ImageDraw.Draw(render)
+    for x, y, colour in [(r["x"], r["y"], (255, 40, 40))] + ([(r["px"], r["py"], (60, 140, 255))] if r.get("px") is not None else []):
+        rad = w // 50
+        d.ellipse((x * w - rad, y * h - rad, x * w + rad, y * h + rad), outline=colour, width=max(3, w // 300))
+    pics["render"] = out / f"{r['id']}-render.jpg"
+    render.save(pics["render"], quality=90)
+    for key, rid in (("painting", r["current_painting"]), ("trial", r.get("trial_result"))):
+        if rid:
+            pics[key] = out / f"{r['id']}-{key}.jpg"
+            image(f"/api/painting/{rid}").convert("RGB").save(pics[key], quality=90)
+    return {k: str(v) for k, v in pics.items()}
+
+
+def cmd_report(a):
+    rows = {r["id"]: r for r in call("GET", "/admin/reports", params={"status": "open,waiting,trying,checking,review,done,dismissed"}).json()}
+    r = rows.get(a.id) or sys.exit(f"No report {a.id}")
+    if a.action == "show":
+        r["pictures"] = report_pictures(r)
+        if a.json:
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return
+        print(f"Report {r['id']} on {r['frame_id']}: {REPORT_STATUS.get(r['status'], r['status'])}")
+        if r["descr"]:
+            print(f"  the visitor picked: {r['descr']}, {r['place']} ({r['landmark_name']}, osm {r['landmark']})")
+        if r["note"]:
+            print(f"  the visitor wrote: “{r['note']}”")
+        print(f"  hint: {r['hint'] or '(none yet)'}\n  suggested: {r['suggested_hint']}")
+        print("  pictures: " + ", ".join(f"{k} {v}" for k, v in r["pictures"].items()))
+        print("  the render shows where the visitor tapped (red) and the landmark they picked (blue)")
+        return
+    body = {"action": a.action}
+    if a.action == "try":
+        body["hint"] = a.hint or r["hint"] or r["suggested_hint"]
+    res = call("POST", f"/admin/report/{a.id}", json=body).json()
+    if a.json:
+        print(json.dumps(res))
+    else:
+        print(f"Report {a.id}: {REPORT_STATUS.get(res['status'], res['status'])}" + (f" (hint: {body['hint']})" if a.action == "try" else ""))
+
+
 def cmd_review(a):
     if a.watch:
         print(f"watching {URL} for new paintings", flush=True)
@@ -380,6 +464,12 @@ if __name__ == "__main__":
     p = sub.add_parser("gpt-test"); p.add_argument("frames", nargs="+"); p.add_argument("--out", default=str(ROOT / "out" / "gpt"))
     p.add_argument("--params", help="a JSON file of claim params to try instead of the server's (model, options, prompt, ...)")
     p.set_defaults(fn=cmd_gpt_test)
+    p = sub.add_parser("landmarks"); p.add_argument("--plan", default=str(ROOT / "plan/frames.json")); p.set_defaults(fn=cmd_landmarks)
+    p = sub.add_parser("reports"); p.add_argument("--all", action="store_true"); p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_reports)
+    p = sub.add_parser("report"); p.add_argument("id", type=int)
+    p.add_argument("action", nargs="?", default="show", choices=["show", "try", "use", "keep", "dismiss"])
+    p.add_argument("--hint"); p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_report)
     p = sub.add_parser("hint"); p.add_argument("frame"); p.add_argument("--pick"); p.add_argument("--text")
     p.add_argument("--preview", action="store_true"); p.add_argument("--clear", action="store_true"); p.set_defaults(fn=cmd_hint)
     a = ap.parse_args()

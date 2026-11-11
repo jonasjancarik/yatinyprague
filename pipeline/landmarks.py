@@ -24,7 +24,7 @@ import requests
 from pyproj import Transformer
 
 from builtup import OSM, _download, EXTRACT_URL
-from camera import Camera, parse_frame_id
+from camera import Camera, frame_id, parse_frame_id
 
 CACHE = OSM / "landmarks.json"
 HEIGHTS = OSM / "landmark_heights.json"
@@ -160,6 +160,34 @@ def in_frame(frame_id: str) -> list[dict]:
         if EDGE < px < 1 - EDGE and EDGE < py < 1 - EDGE:
             out.append(dict(m, z=zs[m["id"]], px=round(px, 3), py=round(py, 3), place=where(px, py)))
     return sorted(out, key=lambda m: math.hypot(m["px"] - 0.5, m["py"] - 0.5))
+
+
+def every_frame(frames: list[dict]) -> list[dict]:
+    """The landmarks of every planned frame (plan/frames.json rows), for the map's report form: one row per
+    landmark and frame, with its place in that frame."""
+    marks = landmarks()
+    zs = heights(marks)
+    marks = [m for m in marks if m["id"] in zs]
+    xyz = np.array([[m["x"], m["y"], zs[m["id"]]] for m in marks])
+    planned: dict[str, set[tuple[int, int]]] = {}
+    for f in frames:
+        planned.setdefault(f["view"], set()).add((f["i"], f["j"]))
+    rows = []
+    for view, have in planned.items():
+        cam = Camera.load(view)
+        uv = cam.to_screen(xyz)
+        half, step = cam.frame_m / 2, cam.step_m
+        for m, (u, v) in zip(marks, uv):
+            # frame (i, j) spans u in i*step ± half and v in -j*step ± half
+            for i in range(math.ceil((u - half) / step), math.floor((u + half) / step) + 1):
+                for j in range(math.ceil((-v - half) / step), math.floor((-v + half) / step) + 1):
+                    if (i, j) not in have:
+                        continue
+                    px, py = (u - (i * step - half)) / (2 * half), ((-j * step + half) - v) / (2 * half)
+                    if EDGE < px < 1 - EDGE and EDGE < py < 1 - EDGE:
+                        rows.append(dict(frame_id=frame_id(view, i, j), osm_id=m["id"], name=m["name"][:120],
+                                         descr=m["desc"], px=round(px, 3), py=round(py, 3), place=where(px, py)))
+    return rows
 
 
 def hint_text(marks: list[dict]) -> str:
