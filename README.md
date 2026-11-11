@@ -361,15 +361,18 @@ uv run pipeline/admin.py asset client/paint_client.py
 Then update the reviewer, which now publishes both maps. `admin.py tiles --edition gpt` and
 `thumbs --edition gpt` rebuild the GPT map.
 
-## Landmark hints
+## Corrections
 
 The painting model paints what the render looks like, so a fountain's slim stone spire in a park
-can come out as a tree. A few words in that frame's prompt fix it ("Landmarks, not trees: a small
-neo-Gothic stone fountain monument, left"). `admin.py hint FRAME` lists the statues, fountains and
-monuments OpenStreetMap has in a frame and marks them on its render. You pick the ones you can see,
-check them with `--preview`, and the frame is painted again with the hint. A hint for a landmark the
-render doesn't show makes the model invent one, so they are never added automatically. Details,
-test results and the database update: [docs/landmark-hints.md](docs/landmark-hints.md).
+can come out as a tree, and the layout check doesn't notice. Visitors report such mistakes on the
+map ("Report a mistake"). On the review page, `/review`, you write a hint for the painting model
+("Landmarks, not trees: a small neo-Gothic stone fountain monument, left"). A volunteer's client
+then encodes the hint and "paints" a trial of the frame, and you compare the trial with the painting
+on the map and keep the better one. Clients make corrections by default, downloading the text model
+they need (about 7.5 GB) only when corrections are waiting. The same steps work from the terminal or
+for an AI assistant with `admin.py reports` and `admin.py report`. Details and setup:
+[docs/corrections.md](docs/corrections.md); the tests behind the hints:
+[docs/landmark-hints.md](docs/landmark-hints.md).
 
 ## Reviewer recovery
 
@@ -438,7 +441,7 @@ uv run python -m unittest discover -s tests
 - **The automatic checks catch lazy or broken uploads**, not a determined cheater who paints with
   a different model. The spot checks and a look at the progress page cover the rest.
 - **Landmarks can come out wrong**, a statue or fountain painted as a tree, and the layout check
-  doesn't notice. Landmark hints fix a frame once someone spots it; nothing finds them yet.
+  doesn't notice. Corrections fix a frame once a visitor reports it; nothing finds them by itself.
 - **Licence of the LoRA.** It is Apache 2.0, but its model card calls it a research experiment,
   trained on paintings of Google 3D-tile renders. Ask its author before running this publicly, or
   switch to his FastCello LoRA once it's published and its terms are clear. `pipeline/check_fastcello.sh` says whether it's out yet.

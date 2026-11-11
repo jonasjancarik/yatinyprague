@@ -1,5 +1,5 @@
 ---
-read_when: a landmark comes out wrong in a painting (a statue or fountain painted as a tree), or when changing the prompt, the prompt embeddings, or what a claim hands out
+read_when: changing the prompt, the prompt embeddings, or what a claim hands out, or writing a hint by hand; for reported mistakes see corrections.md
 ---
 
 # Landmark hints
@@ -33,6 +33,9 @@ All on the Kranner's Fountain frame, FLUX.2 klein 4B with the pixel-map LoRA, se
   overlap blend hides.
 
 ## How to add one
+
+Usually through a visitor's report and the review page: see [corrections.md](corrections.md). To set
+a hint on a frame directly, from your own computer:
 
 ```bash
 uv run pipeline/admin.py hint h180_f2_-1                    # lists the landmarks, marks them on the render
