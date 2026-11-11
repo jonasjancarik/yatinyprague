@@ -36,7 +36,7 @@
     // share of claims that repaint an already accepted frame, to check volunteers
     "CHECK_RATE": "0.05",
     // the client must run exactly this painting setup
-    "PIPELINE": "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8+hints",
+    "PIPELINE": "flux2-klein-4b-distilled+fastcello-flux2-klein-4b@4e747aa+hints",
     "STEPS": "4",
     "GUIDANCE": "1.0",
     "SEED": "0",

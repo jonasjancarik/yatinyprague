@@ -77,11 +77,11 @@ from rich.text import Text  # noqa: E402
 # Everyone must paint with exactly this setup, or neighbouring frames won't match.
 # "+hints": some frames come with their own prompt embeddings, made from the prompt plus a few words
 # about a landmark in them (for example a fountain's stone spire the model would otherwise paint as a tree)
-PIPELINE = "flux2-klein-4b-distilled+mndf-pixel-flux2-klein-4b@4d7e3b8+hints"
+PIPELINE = "flux2-klein-4b-distilled+fastcello-flux2-klein-4b@4e747aa+hints"
 MODEL = ("black-forest-labs/FLUX.2-klein-4B", "e7b7dc27f91deacad38e78976d1f2b499d76a294")
-LORA = ("handful/mndf-pixel-flux2-klein-4b", "4d7e3b8f52f2d3ec59b36d0d8d8ba402354a2702")
+LORA = ("handful/fastcello-flux2-klein-4b", "4e747aa0b3b0ed7e26eb45d966441050bc9e89db")
 TEXT_MODEL = ("black-forest-labs/FLUX.2-klein-base-4B", "a3b4f4849157f664bdbc776fd7453c2783562f4d")
-PROMPT = ("Repaint this 3D map render as mndfstyle isometric pixel-art map, "
+PROMPT = ("Repaint this 3D map render as mgwarm warm pixel-art map, "
           "keeping every road, building and tree in place")
 EMBEDS = "prompt_embeds.safetensors"
 DEFAULT_SERVER = None  # filled in by the coordinator when it serves this script

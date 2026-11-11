@@ -438,8 +438,11 @@ uv run python -m unittest discover -s tests
   a little more; if honest renders fail, raise `RENDER_MAX_DIFF` in `checks.py`.
 - **Frames near very tall things** (Žižkov TV tower, Petřín hill) need extra neighbouring sheets.
   The planner allows for heights up to 480 m, which is why most frames list 2–4 sheets.
-- **The painting is not bit-identical across machines.** Macs and NVIDIA cards give slightly
-  different colours for the same seed, and the overlap blend hides most of it.
+- **Paintings from Macs and NVIDIA cards haven't been compared.** The same seed runs through
+  different GPU code on each, so the pixels won't be identical, but nobody has measured whether
+  the colours differ enough to see. Each painting records the device it was painted on, so once
+  NVIDIA volunteers join, spot checks that repaint a Mac frame on NVIDIA (or the other way round)
+  will show it.
 - **Light differs between views.** The mesh's colours come from aerial photos, so the shaded sides
   of buildings (most of what the views looking east and south see) render darker and the sunlit ones (looking west and
   north) brighter. The painting evens most of it out. For the automatic check, honest paintings
@@ -449,13 +452,13 @@ uv run python -m unittest discover -s tests
   a different model. The spot checks and a look at the progress page cover the rest.
 - **Landmarks can come out wrong**, a statue or fountain painted as a tree, and the layout check
   doesn't notice. Corrections fix a frame once a visitor reports it; nothing finds them by itself.
-- **Licence of the LoRA.** It is Apache 2.0, but its model card calls it a research experiment,
-  trained on paintings of Google 3D-tile renders. Ask its author before running this publicly, or
-  switch to his FastCello LoRA once it's published and its terms are clear. `pipeline/check_fastcello.sh` says whether it's out yet.
+- **Licence of the LoRA.** FastCello is Apache 2.0, but its model card says it was trained on renders
+  of Google Photorealistic 3D Tiles, whose terms don't allow model training, and calls it
+  experimental, for personal use. Ask its author before running this publicly.
 
 ## Credits
 
 3D city model © IPR Praha (open data, CC BY 4.0). Image model FLUX.2 klein 4B by Black Forest Labs
-(Apache 2.0). Pixel-map LoRA `handful/mndf-pixel-flux2-klein-4b` and the overall method by
+(Apache 2.0). FastCello LoRA `handful/fastcello-flux2-klein-4b` and the overall method by
 Marcelo Eduardo. Buildings and landmarks © OpenStreetMap contributors (ODbL); ground heights for
 landmark hints from the EU-DEM (Copernicus).
