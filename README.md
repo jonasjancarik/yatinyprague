@@ -78,7 +78,9 @@ export_map.py   stitch accepted frames
   the first view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
   (the block that frame owns, blended with its neighbours like `export_map.py`: each painting stays
   whole up to the middle of their 256 px overlap and crosses over within `seam_fade_px` there, 64 px; the GPT version's
-  2048 px paintings give 2 × 2 tiles per frame and one more level), then levels at half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
+  2048 px paintings give 2 × 2 tiles per frame and one more level), then levels at half scale each, up to the whole city in one tile.
+  The full-detail tiles are lossless WebP (up to about 1 MB each) and the smaller levels lossy, quality 88; the map zooms in
+  to at most twice the painting's own size, since beyond that there's no more detail. Only tiles near newly accepted frames are
   rebuilt; the page picks them up within a minute. Before blending, each painting's water is
   evened out to one colour for whoever painted it (`pipeline/water.py`, colours in `project.json`
   under `"water"`), so the river doesn't change shade where frames meet. Ripples, bridges and boats

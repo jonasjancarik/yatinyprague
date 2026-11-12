@@ -449,7 +449,7 @@ async function load() {
     drawer: "canvas",
     imageSmoothingEnabled: false,   // keep the pixel art crisp when zoomed in
     showNavigationControl: false,
-    maxZoomPixelRatio: 4,
+    maxZoomPixelRatio: 2,           // at most twice the painting's own size: beyond that there's no more detail, only bigger pixels
     visibilityRatio: 0.3,
     blendTime: 0,
     animationTime: 0.6,

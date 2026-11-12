@@ -30,6 +30,7 @@ def build(scale: int, fade: int | None = None):
                      Path(tmp.name), "h0", scale=scale, fade=fade)
     tiles.update()
     tmp.cleanup()
+    tiles.uploaded = uploaded  # the WebP files as uploaded
     return tiles, {k: Image.open(io.BytesIO(v)) for k, v in uploaded.items()}
 
 
@@ -38,7 +39,7 @@ def pixel(im, x=None, y=None):
     return a[im.height // 2 if y is None else y, im.width // 2 if x is None else x]
 
 
-def near(test, rgb, colour):  # tiles are lossy WebP
+def near(test, rgb, colour):  # the smaller levels are lossy WebP
     test.assertLessEqual(int(np.abs(rgb - np.array(colour)).max()), 4, (rgb, colour))
 
 
@@ -63,6 +64,15 @@ class TileTests(unittest.TestCase):
         # the level above has one tile per frame again, the whole map in one at level 0
         self.assertEqual(sorted(k[1:] for k in up if k[0] == 1), [(0, 0), (0, 1), (1, 0), (1, 1)])
         self.assertEqual(up[(0, 0, 0)].size, (768, 768))
+
+    def test_only_the_most_detailed_level_is_lossless(self):
+        # zooming all the way in should show the painting, not its compression; the smaller levels
+        # are scaled down and stay lossy to keep them small
+        for scale in (1, 2):
+            tiles, _ = build(scale)
+            for (level, *_), data in tiles.uploaded.items():
+                lossless = data[12:16] == b"VP8L"  # the WebP chunk a lossless image starts with
+                self.assertEqual(lossless, level == tiles.top, (scale, level))
 
     def test_short_fade_keeps_each_painting_whole_until_the_middle_of_the_overlap(self):
         # 40 px before the edge of frame (0, 0)'s block, the whole-overlap ramp already mixes in

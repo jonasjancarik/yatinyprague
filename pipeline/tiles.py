@@ -6,7 +6,8 @@ overlap exactly like export_map.py. On the main map a block is 768 px and the mo
 are the smallest frame indices the coordinator knows. The GPT version's paintings are twice as
 large (scale 2), so its blocks are 1536 px, cut into 2 x 2 tiles of 768 px, and its map has one
 more level. Each level above halves the scale, so level 0 is the whole city in one tile. Edge tiles at smaller levels are cut to the map's size (not padded), which
-is what OpenSeadragon expects.
+is what OpenSeadragon expects. Tiles at the most detailed level are lossless WebP (about 0.9 MB each);
+the smaller levels are lossy, quality 88.
 
 Before blending, each painting's water is evened out to one colour for its painter (water.py), so
 the river doesn't change shade where frames meet; the evened paintings are cached next to the originals.
@@ -162,7 +163,10 @@ class MapTiles:
 
     def save(self, level: int, x: int, y: int, im: Image.Image) -> None:
         buf = io.BytesIO()
-        im.save(buf, "WEBP", quality=88, method=5)
+        if level == self.top:  # full detail: lossless, so zooming in shows the painting itself, not its compression
+            im.save(buf, "WEBP", lossless=True, method=4)
+        else:  # the smaller levels are scaled down, where lossy compression doesn't show
+            im.save(buf, "WEBP", quality=88, method=5)
         p = self.path(level, x, y)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(buf.getvalue())
