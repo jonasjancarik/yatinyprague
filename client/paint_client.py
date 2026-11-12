@@ -1157,6 +1157,76 @@ def paint_alongside(session: "Session", max_frames: int, exit_when_done: bool) -
     return t
 
 
+class DemoServer:
+    """Stands in for the server in --demo: reads the public views and overview from the real one (so places and
+    city numbers are real) and pretends the rest, so nothing is claimed, downloaded or uploaded."""
+
+    class Response:
+        def __init__(self, status: int = 200, data=None, content: bytes = b""):
+            self.status_code, self._data, self.content, self.headers = status, data, content, {}
+
+        def json(self):
+            return self._data
+
+    def __init__(self, url: str, me: dict):
+        self.real, self.me, self.frames = Server(url, ""), me, []
+        self.render = io.BytesIO()
+        from PIL import Image
+        Image.new("RGB", (64, 64), (128, 128, 128)).save(self.render, "JPEG")
+
+    def request(self, method: str, path: str, tries: int = 6, **kw):
+        if method == "GET" and path.split("?")[0] in ("/api/views", "/api/overview"):
+            try:
+                return self.real.s.request(method, self.real.url + path, timeout=10)
+            except requests.RequestException:
+                return self.Response(404)
+        if path == "/api/me":
+            if len(self.frames) == 2:  # an earlier painting passes the check, as it would during a real run
+                self.me = {**self.me, "accepted": self.me["accepted"] + 1}
+            return self.Response(data=self.me)
+        if path == "/api/claim":
+            views = Places(self).info or {}
+            ids = [v["id"] for v in views.get("views", [])] or ["h0"]
+            n = len(self.frames)
+            frame = f"{ids[n * 7 % len(ids)]}_f{3 * n - 2}_{1 - n}"
+            self.frames.append(frame)
+            return self.Response(data={"frame_id": frame, "lease_id": f"demo{n}", "input_url": "/demo.jpg", "kind": "paint",
+                                       "params": {"pipeline": PIPELINE, "steps": 4, "guidance": 1.0, "seed": 0}})
+        if path == "/demo.jpg":
+            return self.Response(content=self.render.getvalue())
+        return self.Response(data={"ok": True})
+
+
+def demo(a) -> None:
+    """--demo: what painting looks like, without a server account, the model or a GPU."""
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    def pipe(image, num_inference_steps, callback_on_step_end, **_):
+        for step in range(num_inference_steps):
+            time.sleep(a.demo_step)
+            callback_on_step_end(None, step, None, {})
+        return SimpleNamespace(images=[image])
+
+    no = SimpleNamespace(is_available=lambda: False)
+    torch = SimpleNamespace(backends=SimpleNamespace(mps=no), cuda=no, OutOfMemoryError=MemoryError,
+                            Generator=lambda _d: SimpleNamespace(manual_seed=lambda _s: None))
+    me = {"name": "Demo painter", "accepted": 41, "rank": 3, "painters": 12, "rendered": 0}
+    srv = DemoServer(a.server, me)
+    log("[dim]Demo: nothing is downloaded, painted or uploaded. Place names and the city's numbers are real.[/]"
+        if CONSOLE.is_terminal else "demo: nothing is downloaded, painted or uploaded")
+    session = Session(srv, a.server, me, "a pretend GPU", Places(srv))
+    session.header()
+    log("[green]✓[/] Painting model ready on a pretend GPU (0 s)" if CONSOLE.is_terminal else "ready on a pretend GPU")
+    try:
+        session.run(pipe, None, a.max_frames or 3, True, torch, Image)
+    except KeyboardInterrupt:
+        session.stopped()
+    else:
+        session.summary(final=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Paint frames for the Yet Another Tiny Prague map.")
     ap.add_argument("--server", default=os.environ.get("YATINYPRAGUE_URL") or DEFAULT_SERVER)
@@ -1193,8 +1263,13 @@ def main() -> None:
     ap.add_argument("--export-prompt-embeds", metavar="FILE", help=argparse.SUPPRESS)
     ap.add_argument("--preview-hint", nargs=2, metavar=("RENDER", "OUT"), help=argparse.SUPPRESS)
     ap.add_argument("--hint", help=argparse.SUPPRESS)
+    ap.add_argument("--demo", action="store_true", help="show what painting looks like, without signing up, "
+                    "downloading the model or using the GPU (3 pretend frames; --max-frames for more)")
+    ap.add_argument("--demo-step", type=float, default=2.5, help=argparse.SUPPRESS)
     a = ap.parse_args()
 
+    if a.demo:
+        return demo(a)
     if a.export_prompt_embeds:
         return export_prompt_embeds(a.export_prompt_embeds, a.hint)
     if a.preview_hint:

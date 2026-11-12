@@ -148,6 +148,8 @@ whether they passed. Every 10 frames, and when you stop, it sums up the session,
 place on the leaderboard, and the city's progress. Ctrl+C is answered at once: it stops after the
 current painting step (a step already running on the GPU can't be cut short), and a second Ctrl+C
 quits right away. With its output going to a file instead, it writes one plain line per event.
+`--demo` shows what this looks like without signing up, downloading the model or using the GPU:
+it paints three pretend frames at real places, using the server's public numbers.
 
 The first start downloads about 7.5 GB of model weights. After that, each frame takes about
 40–90 s on an M5 MacBook with nothing else heavy running (up to about 2 minutes when it's busy),
