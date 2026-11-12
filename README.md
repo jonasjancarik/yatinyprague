@@ -89,6 +89,7 @@ export_map.py   stitch accepted frames
   only the tiles; stored paintings and the checks stay as painted. Each build starts from the
   original painting, so after changing the numbers `admin.py tiles` remakes every tile without
   adjusting anything twice.
+  How the seam fade and river colour were chosen, with the measurements: `docs/seams-and-water.md`.
 - **Email updates** are optional: a sign-up form on the website, a one-time question in the
   painting client (Enter skips; `--newsletter you@example.com` for scripts), and a line in the
   AI-assistant prompt. They follow the same pattern as the Mayrovka site: addresses sit in their own
