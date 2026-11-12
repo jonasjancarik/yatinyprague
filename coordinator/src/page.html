@@ -769,11 +769,11 @@ const TEXT = {
         "Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno." +
           (news ? " Zeptej se mě taky, jestli chci občas dostávat novinky o mapě e-mailem; pokud ti adresu dám, přidej k příkazu níže --newsletter \"<můj e-mail>\"." : ""),
         (cents ? "Pokud chci hlavní mapu nebo jen rendery, spusť" : "Spusť") + " malování jako proces na pozadí, protože běží, dokud ho někdo nezastaví:\n" +
-          "   uv run " + clientUrl + (cents ? " --edition flux" : "") + ' --name "<moje jméno>"\n' +
+          "   uv run " + clientUrl + " --lang cs" + (cents ? " --edition flux" : "") + ' --name "<moje jméno>"\n' +
           "   Pro náhodné jméno vynech --name. Pokud tento počítač dělá jen rendery, přidej --render only. První spuštění stáhne asi 7,5 GB souborů s modelem pro malování a v případě potřeby i Blender; rendery stahují části 3D modelu města, každou asi 1 GB, a drží jich nejvýš 20 GB. Sleduj výstup, dokud neohlásí první namalované políčko nebo hotový render. Pak mi řekni, jak dlouho to trvalo, jak malování zastavit a jak ho později znovu spustit. Stačí stejný příkaz a jméno si pamatuje.",
         cents && "Pokud chci verzi GPT nebo obě mapy, neptej se mě na API klíč od OpenAI a nepracuj s ním. Zeptej se mě, kolik nejvýš chci za jedno spuštění utratit (malování se zastaví dřív, než limit překročí; bez --budget je limit 5 $), a pak mi dej příkaz, který spustím ve svém terminálu sám:\n" +
-          "   obě mapy: uv run " + clientUrl + ' --edition both --name "<moje jméno>" --budget <částka>\n' +
-          "   jen verze GPT: uv run " + origin + '/paint_gpt.py --name "<moje jméno>" --budget <částka>\n' +
+          "   obě mapy: uv run " + clientUrl + ' --lang cs --edition both --name "<moje jméno>" --budget <částka>\n' +
+          "   jen verze GPT: uv run " + origin + '/paint_gpt.py --lang cs --name "<moje jméno>" --budget <částka>\n' +
           "   Příkaz jen pro verzi GPT se spustí za pár vteřin a nepotřebuje grafickou kartu. Pro náhodné jméno vynech --name. Malování se na klíč jednou zeptá, uloží si ho na tomto počítači a posílá ho jen do OpenAI. Řekni mi, jak ho zastavit (Ctrl+C) a že ho stejný příkaz později znovu spustí.",
       ]),
     severalTitle: "„Malujete“ na více počítačích?",
@@ -812,6 +812,7 @@ const TEXT = {
   },
 };
 const T = TEXT[LANG];
+const langArg = LANG === "cs" ? " --lang cs" : "";  // the Czech page starts the painter in Czech too
 
 document.documentElement.lang = LANG;
 document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = T[el.dataset.t]));
@@ -890,7 +891,7 @@ $("prev").onclick = () => stepBy(-1);
 $("next").onclick = () => stepBy(1);
 
 // ---- command and registration
-$("cmd").textContent = "uv run " + clientUrl;
+$("cmd").textContent = "uv run " + clientUrl + langArg;
 // the assistant's prompt offers the GPT version too, once the server says it's open
 const agentAsk = { news: false, cents: null };
 function setAgent(change) {
@@ -912,7 +913,7 @@ $("reg").addEventListener("submit", async (e) => {
   if (!r.ok) { msg.className = "msg bad"; msg.textContent = d.error; return; }
   msg.innerHTML = T.regDone(d.name) +
     '<div class="cmd"><code id="cmdkey"></code><button data-copy="cmdkey">' + esc(T.copy) + '</button></div>';
-  $("cmdkey").textContent = "uv run " + clientUrl + " --token " + d.token;
+  $("cmdkey").textContent = "uv run " + clientUrl + langArg + " --token " + d.token;
 });
 
 // ---- email updates (shown only once the server has them switched on)
@@ -1135,7 +1136,7 @@ $("gptMapText").textContent = GPT_TEXT.open;
 $("gptMap").href = "/map?edition=gpt&lang=" + LANG;
 $("gptIntro").textContent = GPT_TEXT.intro;
 $("gptClosed").textContent = T.gptClosed;
-$("gptcmd").textContent = "uv run " + origin + "/paint_gpt.py";
+$("gptcmd").textContent = "uv run " + origin + "/paint_gpt.py" + langArg;
 // what the whole GPT map costs: measured from painters' frames once there are enough, 12 cents before
 function gptCost(o) {
   const per = o.accepted >= 20 && o.usd_per_frame ? o.usd_per_frame : 0.12;

@@ -73,6 +73,7 @@ from rich.panel import Panel  # noqa: E402
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn  # noqa: E402
 from rich.errors import MarkupError  # noqa: E402
 from rich.text import Text  # noqa: E402
+from rich.theme import Theme  # noqa: E402
 
 # Everyone must paint with exactly this setup, or neighbouring frames won't match.
 # "+hints": some frames come with their own prompt embeddings, made from the prompt plus a few words
@@ -95,8 +96,44 @@ CACHE = Path.home() / ".cache" / "yatinyprague"
 FRAME_PX = 1024
 
 
-CONSOLE = Console(highlight=False)
+# the map's own colours: terracotta roofs, ochre plaster, the green of Petřín (readable on dark and light terminals)
+THEME = Theme({"accent": "#d0693f", "ok": "#7da55a", "warn": "#d9963a", "place": "bold",
+               "bar.back": "grey35", "bar.complete": "#d0693f", "bar.finished": "#7da55a", "bar.pulse": "#e0a35c",
+               "progress.elapsed": "dim", "progress.percentage": "dim"})
+CONSOLE = Console(highlight=False, theme=THEME)
 SUMMARY_EVERY = 10
+LANG = "en"  # "cs" for Czech: from --lang, YATINYPRAGUE_LANG or the computer's language (main sets it)
+
+
+def tr(en: str, cs: str) -> str:
+    """The message in the volunteer's language."""
+    return cs if LANG == "cs" else en
+
+
+def system_lang() -> str:
+    """Czech when the computer is set to Czech, else English."""
+    if v := os.environ.get("YATINYPRAGUE_LANG"):
+        return "cs" if v.lower().startswith("cs") else "en"
+    if sys.platform == "darwin":  # a Mac's Terminal often says LANG=en_US even when the Mac itself is in Czech
+        try:
+            import subprocess
+            out = subprocess.run(["defaults", "read", "-g", "AppleLanguages"], capture_output=True, text=True,
+                                 timeout=3, check=False).stdout
+            first = out.strip("()\n ").split(",")[0].strip().strip('"').lower()
+            if first:
+                return "cs" if first.startswith("cs") else "en"
+        except (OSError, subprocess.SubprocessError):
+            pass
+    for k in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        if v := os.environ.get(k):
+            return "cs" if v.lower().startswith("cs") else "en"
+    return "en"
+
+
+def yes(answer: str, default: bool = False) -> bool:
+    """An answer to a [y/N] question, in English or Czech (a, ano)."""
+    a = answer.strip().lower()
+    return default if not a else a in ("y", "yes", "a", "ano")
 
 
 def log(msg: str) -> None:
@@ -124,21 +161,36 @@ def watch_ctrl_c() -> None:
 
     def wait():
         signal.sigwait({signal.SIGINT})
-        log("Stopping as soon as the current step is done. Press Ctrl+C again to quit right away.")
+        log(tr("Stopping as soon as the current step is done. Press Ctrl+C again to quit right away.",
+               "Skončím, jakmile doběhne rozdělaný krok. Dalším Ctrl+C skončím hned."))
         _thread.interrupt_main()
         signal.sigwait({signal.SIGINT})
-        log("Quit. Any frame in progress goes back to the pool after a while.")
+        log(tr("Quit. Any frame in progress goes back to the pool after a while.",
+               "Konec. Rozdělané políčko se za chvíli vrátí ostatním."))
         os._exit(130)
 
     threading.Thread(target=wait, daemon=True, name="ctrl-c").start()
 
 
 def num(n: float) -> str:
-    return f"{n:,.0f}"
+    return f"{n:,.0f}".replace(",", "\u00a0") if LANG == "cs" else f"{n:,.0f}"
+
+
+def dec(x: float, places: int = 1) -> str:
+    """A decimal number, with a decimal comma in Czech."""
+    s = f"{x:.{places}f}"
+    return s.replace(".", ",") if LANG == "cs" else s
 
 
 def ordinal(n: int) -> str:
+    if LANG == "cs":
+        return f"{n}."
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def plural(n: int, one: str, few: str, many: str) -> str:
+    """Czech plural: 1 políčko, 2–4 políčka, 5 políček (English callers pass the same word twice)."""
+    return one if n == 1 else few if 2 <= n <= 4 else many
 
 
 def duration(secs: float) -> str:
@@ -154,6 +206,12 @@ class Places:
     """Says where a frame is in words, e.g. "1.2 km north-east of Old Town Square, looking south",
     from the views' cameras the coordinator publishes. Falls back to the frame's id."""
     COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+    # "0,7 km jihozápadně od …", "pohled na sever"
+    SMER = ("severně", "severovýchodně", "východně", "jihovýchodně", "jižně", "jihozápadně", "západně", "severozápadně")
+    POHLED = ("na sever", "na severovýchod", "na východ", "na jihovýchod", "na jih", "na jihozápad", "na západ",
+              "na severozápad")
+    # the centre's name in Czech, after "od" and "u" (genitive)
+    NAMES_CS = (("Old Town Square", "Staroměstského náměstí"),)
 
     def __init__(self, srv: "Server"):
         try:
@@ -177,17 +235,18 @@ class Places:
         east = u * math.cos(h) + s * math.sin(h)
         north = -u * math.sin(h) + s * math.cos(h)
         grid_north = c.get("grid_north_deg", 0)  # headings are in the Czech grid, turned from true north
-        looking = self.COMPASS[round((heading - grid_north) / 90) % 4 * 2]
+        look = round((heading - grid_north) / 90) % 4 * 2
         cx, cy = c.get("centre", {}).get("xy", (0, 0))
         name = c.get("centre", {}).get("name", "the centre")
         dx, dy = east - cx, north - cy
         km = math.hypot(dx, dy) / 1000
-        if km < 0.35:
-            where = f"at {name}"
-        else:
-            bearing = (math.degrees(math.atan2(dx, dy)) - grid_north) % 360
-            where = f"{km:.1f} km {self.COMPASS[round(bearing / 45) % 8]} of {name}"
-        return f"{where}, looking {looking}"
+        bearing = round(((math.degrees(math.atan2(dx, dy)) - grid_north) % 360) / 45) % 8
+        if LANG == "cs":
+            jmeno = dict(self.NAMES_CS).get(name, "centra")
+            where = f"u {jmeno}" if km < 0.35 else f"{dec(km)} km {self.SMER[bearing]} od {jmeno}"
+            return f"{where}, pohled {self.POHLED[look]}"
+        where = f"at {name}" if km < 0.35 else f"{km:.1f} km {self.COMPASS[bearing]} of {name}"
+        return f"{where}, looking {self.COMPASS[look]}"
 
 
 class Server:
@@ -202,11 +261,12 @@ class Server:
                 r = self.s.request(method, self.url + path, timeout=120, **kw)
                 if r.status_code < 500:
                     return r
-                log(f"server error {r.status_code}, retrying")
+                log(tr(f"server error {r.status_code}, retrying", f"chyba serveru {r.status_code}, zkouším znovu"))
             except requests.RequestException as e:
-                log(f"can't reach the server ({e.__class__.__name__}), retrying")
+                log(tr(f"can't reach the server ({e.__class__.__name__}), retrying",
+                       f"server je nedostupný ({e.__class__.__name__}), zkouším znovu"))
             time.sleep(min(300, 5 * 2 ** k))
-        sys.exit("Giving up: the server isn't answering.")
+        sys.exit(tr("Giving up: the server isn't answering.", "Vzdávám to: server neodpovídá."))
 
 
 def load_keys() -> dict:
@@ -244,27 +304,32 @@ def get_token(server: str, a) -> str:
     saved = load_keys().get(server)
     if saved and saved.get("token") and not a.forget_key:
         if a.name and a.name != saved["name"]:
-            log(f"this computer already paints as {saved['name']}; ignoring --name "
-                f'(to change the name, use --rename "{a.name}")')
+            log(tr(f"this computer already paints as {saved['name']}; ignoring --name "
+                   f'(to change the name, use --rename "{a.name}")',
+                   f"tento počítač už maluje jako {saved['name']}; --name přeskakuji "
+                   f'(jméno změníte pomocí --rename "{a.name}")'))
         return saved["token"]
     asking = a.name is None and sys.stdin.isatty()
     if asking:
-        print("\nWelcome to Yet Another Tiny Prague! Your name appears on the map's leaderboard next to the frames you paint.")
+        print(tr("\nWelcome to Yet Another Tiny Prague! Your name appears on the map's leaderboard next to the frames you paint.",
+                 "\nVítejte v projektu Yet Another Tiny Prague! Vaše jméno se objeví v žebříčku u políček, která namalujete."))
     name = a.name
     while True:
         if asking:
-            name = ask("Pick a name (or press Enter for a random one): ")
+            name = ask(tr("Pick a name (or press Enter for a random one): ", "Zvolte si jméno (nebo Enter pro náhodné): "))
         r = Server(server, "").request("POST", "/api/register", json={"name": name or ""})
         if r.status_code == 200:
             break
         problem = r.json().get("error", r.status_code)
         if not asking or r.status_code == 429:
-            sys.exit(f"Couldn't sign you up: {problem}")
+            sys.exit(tr(f"Couldn't sign you up: {problem}", f"Registrace se nepovedla: {problem}"))
         print(problem)
     d = r.json()
     save_key(server, d["name"], d["token"])
-    log(f"signed up as {d['name']}; your key is saved in {KEYS}")
-    log(f"to paint under the same name on another computer, run it there with --token {d['token']}")
+    log(tr(f"signed up as {d['name']}; your key is saved in {KEYS}",
+           f"zaregistrováno jako {d['name']}; váš klíč je uložen v {KEYS}"))
+    log(tr(f"to paint under the same name on another computer, run it there with --token {d['token']}",
+           f"chcete-li malovat pod stejným jménem na jiném počítači, spusťte to tam s --token {d['token']}"))
     return d["token"]
 
 
@@ -276,28 +341,33 @@ def offer_newsletter(srv: Server, server: str, email: str | None) -> None:
     r = srv.request("GET", "/api/newsletter", tries=2)
     if r.status_code != 200 or not r.json().get("enabled"):
         if email:
-            log("email updates aren't available yet; skipping --newsletter")
+            log(tr("email updates aren't available yet; skipping --newsletter",
+                   "e-mailové novinky zatím nejsou k dispozici; --newsletter přeskakuji"))
         return
     if not email:
-        print("\nWould you like an occasional email about how the map is going? A few a year; "
-              "you can unsubscribe from any of them.")
-        email = ask("Your email (or press Enter to skip): ")
+        print(tr("\nWould you like an occasional email about how the map is going? A few a year; "
+                 "you can unsubscribe from any of them.",
+                 "\nChcete občas e-mail o tom, jak mapa roste? Pár ročně; "
+                 "z každého se můžete odhlásit."))
+        email = ask(tr("Your email (or press Enter to skip): ", "Váš e-mail (nebo Enter pro přeskočení): "))
         keys.setdefault(server, {})["news_asked"] = True
         save_keys(keys)
     if not email:
         return
-    r = srv.request("POST", "/api/newsletter", json={"email": email, "lang": "en"})
+    r = srv.request("POST", "/api/newsletter", json={"email": email, "lang": LANG})
     d = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-    log(d.get("message") if r.status_code == 200 else f"couldn't sign up for email updates: {d.get('error', r.status_code)}")
+    log(d.get("message") if r.status_code == 200 else tr(f"couldn't sign up for email updates: {d.get('error', r.status_code)}",
+                                                         f"přihlášení k novinkám se nepovedlo: {d.get('error', r.status_code)}"))
 
 
 def rename(srv: Server, server: str, name: str) -> None:
-    r = srv.request("POST", "/api/me/name", json={"name": name, "lang": "en"})
+    r = srv.request("POST", "/api/me/name", json={"name": name, "lang": LANG})
     d = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     if r.status_code == 404:
-        sys.exit("This server can't change names yet.")
+        sys.exit(tr("This server can't change names yet.", "Tento server zatím neumí měnit jména."))
     if r.status_code != 200:
-        sys.exit(f"Couldn't change your name: {d.get('error', r.status_code)}")
+        sys.exit(tr(f"Couldn't change your name: {d.get('error', r.status_code)}",
+                    f"Jméno se nepodařilo změnit: {d.get('error', r.status_code)}"))
     keys = load_keys()
     if server in keys:
         keys[server]["name"] = d["name"]
@@ -317,9 +387,12 @@ def pick_device():
         return "mps", f"{chip} Mac" if chip.startswith("Apple") else platform.machine() + " Mac"
     if torch.cuda.is_available():
         return "cuda", torch.cuda.get_device_name(0)
-    sys.exit("No supported GPU found. This needs an Apple Silicon Mac or an NVIDIA GPU; "
-             "a CPU would take hours per frame. This computer can still make the 3D renders frames are painted "
-             "from (start again with --render only), or paint the GPT version with OpenAI (--edition gpt).")
+    sys.exit(tr("No supported GPU found. This needs an Apple Silicon Mac or an NVIDIA GPU; "
+                "a CPU would take hours per frame. This computer can still make the 3D renders frames are painted "
+                "from (start again with --render only), or paint the GPT version with OpenAI (--edition gpt).",
+                "Nenašel jsem podporovanou grafiku. Je potřeba Mac s čipem Apple Silicon nebo grafická karta NVIDIA; "
+                "na procesoru by jedno políčko trvalo hodiny. Tento počítač ale může dělat 3D rendery, ze kterých "
+                "se maluje (spusťte znovu s --render only), nebo malovat verzi GPT přes OpenAI (--edition gpt)."))
 
 
 def model_downloaded() -> bool:
@@ -348,12 +421,14 @@ def load_pipeline(device: str):
 
     if not model_downloaded():
         # the download shows its own progress bars
-        log("Downloading the painting model, about 7.5 GB. This happens only on the first start.")
+        log(tr("Downloading the painting model, about 7.5 GB. This happens only on the first start.",
+               "Stahuji malovací model, asi 7,5 GB. To se děje jen při prvním spuštění."))
         return load()
     if not CONSOLE.is_terminal:
-        log("loading the painting model…")
+        log(tr("loading the painting model…", "načítám malovací model…"))
         return load()
-    with CONSOLE.status("Loading the painting model…", spinner="dots"):
+    with CONSOLE.status(tr("Loading the painting model…", "Načítám malovací model…"), spinner="dots",
+                        spinner_style="accent"):
         return load()
 
 
@@ -394,16 +469,19 @@ def can_correct(device: str) -> str | None:
     from huggingface_hub import constants
     ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") if hasattr(os, "sysconf") else 0
     if ram and ram < CORRECTION_MIN_RAM:
-        return f"it needs a computer with 16 GB of memory or more (this one has {gb(ram)})"
+        return tr(f"it needs a computer with 16 GB of memory or more (this one has {gb(ram)})",
+                  f"potřebuje počítač s alespoň 16 GB paměti (tento má {gb(ram)})")
     if device == "cuda":
         import torch
         vram = torch.cuda.get_device_properties(0).total_memory
         if vram < CORRECTION_MIN_VRAM:
-            return f"it needs a graphics card with 10 GB of memory or more (this one has {gb(vram)})"
+            return tr(f"it needs a graphics card with 10 GB of memory or more (this one has {gb(vram)})",
+                      f"potřebuje grafickou kartu s alespoň 10 GB paměti (tato má {gb(vram)})")
     cache = Path(constants.HF_HUB_CACHE)
     cache.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(cache).free < CORRECTION_MIN_DISK and not encoder_downloaded():
-        return f"it needs about 10 GB of free disk space for the text model, in {cache}"
+        return tr(f"it needs about 10 GB of free disk space for the text model, in {cache}",
+                  f"textový model potřebuje asi 10 GB volného místa v {cache}")
     return None
 
 
@@ -450,8 +528,10 @@ def plain_embeds(srv) -> Path:
     part.write_bytes(r.content)
     if embeds_pipeline(part) != PIPELINE:
         part.unlink()
-        raise SystemExit("The server's prompt embeddings are for a different painting setup than this client. "
-                         "Please try again later, or tell the organiser.")
+        raise SystemExit(tr("The server's prompt embeddings are for a different painting setup than this client. "
+                            "Please try again later, or tell the organiser.",
+                            "Zadání na serveru patří k jinému nastavení malování, než má tento program. "
+                            "Zkuste to prosím později, nebo dejte vědět organizátorovi."))
     part.replace(path)
     return path
 
@@ -519,7 +599,7 @@ def folder_bytes(path: Path) -> int:
 
 
 def gb(n_bytes: float) -> str:
-    return f"{n_bytes / 2**30:.1f} GB"
+    return f"{dec(n_bytes / 2**30)} GB"
 
 
 def portable_build() -> tuple[str, str, int] | None:
@@ -555,23 +635,26 @@ def download_blender() -> Path:
     shutil.rmtree(d, ignore_errors=True)
     d.mkdir(parents=True)
     archive = d / name
-    log(f"Downloading Blender {PORTABLE_BLENDER} from blender.org ({mb} MB) to {d}")
+    log(tr(f"Downloading Blender {PORTABLE_BLENDER} from blender.org ({mb} MB) to {d}",
+           f"Stahuji Blender {PORTABLE_BLENDER} z blender.org ({mb} MB) do {d}"))
     digest = hashlib.sha256()
     with requests.get(PORTABLE_URL + name, stream=True, timeout=60) as r, open(archive, "wb") as f:
         r.raise_for_status()
         total = int(r.headers.get("content-length") or mb * 2**20)
-        with Progress(SpinnerColumn(style="cyan"), TextColumn("{task.description}"), BarColumn(bar_width=24),
-                      TextColumn("{task.percentage:>3.0f}%"), TimeElapsedColumn(), console=CONSOLE, transient=True,
-                      disable=not CONSOLE.is_terminal) as bar:
-            task = bar.add_task(f"Downloading Blender {PORTABLE_BLENDER}", total=total)
+        with Progress(SpinnerColumn(style="accent"), TextColumn("{task.description}"), BarColumn(bar_width=28),
+                      TextColumn("{task.percentage:>3.0f} %", style="dim"), TimeElapsedColumn(), console=CONSOLE,
+                      transient=True, disable=not CONSOLE.is_terminal) as bar:
+            task = bar.add_task(tr(f"Downloading Blender {PORTABLE_BLENDER}", f"Stahuji Blender {PORTABLE_BLENDER}"),
+                                total=total)
             for chunk in r.iter_content(1 << 20):
                 f.write(chunk)
                 digest.update(chunk)
                 bar.advance(task, len(chunk))
     if digest.hexdigest() != sha:
         archive.unlink()
-        raise RuntimeError("the downloaded Blender didn't match its published checksum")
-    log("Unpacking Blender")
+        raise RuntimeError(tr("the downloaded Blender didn't match its published checksum",
+                              "stažený Blender nesouhlasí se zveřejněným kontrolním součtem"))
+    log(tr("Unpacking Blender", "Rozbaluji Blender"))
     if name.endswith(".dmg"):
         with tempfile.TemporaryDirectory() as mnt:
             subprocess.run(["hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mnt, str(archive)],
@@ -590,7 +673,8 @@ def download_blender() -> Path:
     (d / "ready").write_text(PORTABLE_BLENDER)
     exe = portable_exe()
     if not exe:
-        raise RuntimeError("Blender's program wasn't where it should be after unpacking")
+        raise RuntimeError(tr("Blender's program wasn't where it should be after unpacking",
+                              "po rozbalení chybí program Blenderu tam, kde má být"))
     return exe
 
 
@@ -603,18 +687,23 @@ def offer_blender(render: str) -> tuple[str, str] | None:
     if sys.stdin.isatty():
         if keys.get("blender_declined") and render != "only":
             return None
-        answer = ask(f"Blender isn't installed. The painter can download its own copy (Blender {PORTABLE_BLENDER}, "
-                     f"{build[2]} MB, from blender.org) to make the 3D renders that frames are painted from, whenever "
-                     "there's nothing to paint. Download it? [Y/n] ").lower()
-        if answer not in ("", "y", "yes"):
+        answer = ask(tr(f"Blender isn't installed. The painter can download its own copy (Blender {PORTABLE_BLENDER}, "
+                        f"{build[2]} MB, from blender.org) to make the 3D renders that frames are painted from, whenever "
+                        "there's nothing to paint. Download it? [Y/n] ",
+                        f"Blender není nainstalovaný. Program si může stáhnout vlastní (Blender {PORTABLE_BLENDER}, "
+                        f"{build[2]} MB, z blender.org) a dělat 3D rendery, ze kterých se maluje, kdykoli není co "
+                        "malovat. Stáhnout? [A/n] "))
+        if not yes(answer, default=True):
             if render != "only":
                 save_keys({**keys, "blender_declined": True})
-                log("OK. To make renders later, install Blender or start once with --blender download.")
+                log(tr("OK. To make renders later, install Blender or start once with --blender download.",
+                       "Dobře. Pro rendery později nainstalujte Blender, nebo jednou spusťte s --blender download."))
             return None
     try:
         exe = download_blender()
     except (OSError, RuntimeError, requests.RequestException, __import__("subprocess").CalledProcessError) as e:
-        log(f"[yellow]![/] Couldn't set up Blender: {e}. Carrying on without 3D renders.")
+        log(tr(f"[warn]![/] Couldn't set up Blender: {e}. Carrying on without 3D renders.",
+               f"[warn]![/] Blender se nepodařilo připravit: {e}. Pokračuji bez 3D renderů."))
         return None
     return find_blender(str(exe))
 
@@ -644,9 +733,11 @@ def find_blender(given: str | None) -> tuple[str, str] | None:
             except ValueError:
                 pass
             if given:
-                sys.exit(f"--blender {given} is Blender {version}; rendering needs {'.'.join(map(str, BLENDER_MIN))} or newer")
+                need = '.'.join(map(str, BLENDER_MIN))
+                sys.exit(tr(f"--blender {given} is Blender {version}; rendering needs {need} or newer",
+                            f"--blender {given} je Blender {version}; rendery potřebují {need} nebo novější"))
     if given:
-        sys.exit(f"--blender {given} doesn't look like Blender")
+        sys.exit(tr(f"--blender {given} doesn't look like Blender", f"--blender {given} nevypadá jako Blender"))
     return None
 
 
@@ -666,7 +757,7 @@ class Renderer:
         """Why this server can't hand out render jobs to this client, or None if it can."""
         need = ("frame_px", "render_px", "z_range", "anchor", "views")
         if not self.views or any(k not in self.views for k in need):
-            return "this server doesn't hand out render jobs yet"
+            return tr("this server doesn't hand out render jobs yet", "tento server zatím nerozdává rendery")
         return None
 
     # ---------------------------------------------------------------- the cache
@@ -687,7 +778,9 @@ class Renderer:
             shutil.rmtree(p, ignore_errors=True)
             used -= size
         if used + need > self.cap:
-            log(f"[yellow]![/] This job needs about {gb(need)} more; that goes over --cache-gb by {gb(used + need - self.cap)}")
+            over = gb(used + need - self.cap)
+            log(tr(f"[warn]![/] This job needs about {gb(need)} more; that goes over --cache-gb by {over}",
+                   f"[warn]![/] Tahle práce potřebuje asi o {gb(need)} víc; to přesáhne --cache-gb o {over}"))
 
     def clean(self) -> int:
         import shutil
@@ -715,17 +808,17 @@ class Renderer:
         if r.status_code == 416:  # nothing left to download
             return
         if r.status_code not in (200, 206):
-            raise RuntimeError(f"answered {r.status_code}")
+            raise RuntimeError(tr(f"answered {r.status_code}", f"odpověď {r.status_code}"))
         if r.status_code == 200:
             have = 0
         total = have + int(r.headers.get("content-length") or 0)
         self.progress.update(task, total=total or None, completed=have)
-        of = f" of {total / 2**20:,.0f}" if total else ""
+        of = tr(" of ", " z ") + num(total / 2**20) if total else ""
         with open(part, "ab" if have else "wb") as f:
             for chunk in r.iter_content(1 << 20):
                 f.write(chunk)
                 have += len(chunk)
-                self.progress.update(task, completed=have, stage=f"{have / 2**20:,.0f}{of} MB {label}")
+                self.progress.update(task, completed=have, stage=f"{num(have / 2**20)}{of} MB {label}")
 
     def download(self, sheet: dict, task) -> Path:
         self.downloads.mkdir(parents=True, exist_ok=True)
@@ -733,9 +826,9 @@ class Renderer:
         part = out.with_suffix(".zip.part")
         sources = []
         if sheet.get("mirror_url"):
-            sources.append(("from the project's mirror", self.srv.url + sheet["mirror_url"], self.srv.s))
+            sources.append((tr("from the project's mirror", "ze zrcadla projektu"), self.srv.url + sheet["mirror_url"], self.srv.s))
         # IPR gets a session of its own, so the painting key never goes to another server
-        sources.append(("from IPR Praha", sheet["ipr_url"], requests.Session()))
+        sources.append((tr("from IPR Praha", "z IPR Praha"), sheet["ipr_url"], requests.Session()))
         for label, url, session in sources:
             for attempt in range(3):
                 self.progress.update(task, stage=label)
@@ -743,14 +836,15 @@ class Renderer:
                     self.fetch(session, url, part, task, label)
                 except (requests.RequestException, RuntimeError) as e:
                     if attempt == 2:
-                        log(f"[yellow]![/] Couldn't download sheet {sheet['name']} {label} ({e})")
+                        log(tr(f"[warn]![/] Couldn't download sheet {sheet['name']} {label} ({e})",
+                               f"[warn]![/] List {sheet['name']} se nepodařilo stáhnout {label} ({e})"))
                     time.sleep(10 * (attempt + 1))
                     continue
                 part.rename(out)
                 if self.zip_ok(out, sheet):
                     return out
                 out.unlink()  # incomplete or wrong: start this source again from scratch
-        raise RuntimeError(f"couldn't download sheet {sheet['name']}")
+        raise RuntimeError(tr(f"couldn't download sheet {sheet['name']}", f"list {sheet['name']} se nepodařilo stáhnout"))
 
     def unpack(self, zip_path: Path, name: str, task) -> None:
         """Like pipeline/prepare_sheet.py: shrink the textures and note each tile's ground outline."""
@@ -766,7 +860,7 @@ class Renderer:
         tiles = {}
         with zipfile.ZipFile(zip_path) as z:
             infos = [i for i in z.infolist() if Path(i.filename).name]
-            self.progress.update(task, total=len(infos), completed=0, stage="unpacking")
+            self.progress.update(task, total=len(infos), completed=0, stage=tr("unpacking", "rozbaluji"))
             for info in infos:
                 fn = Path(info.filename).name
                 data = z.read(info)
@@ -824,7 +918,8 @@ class Renderer:
         if r.status_code == 204 or r.status_code == 404:
             return None
         if r.status_code != 200:
-            log(f"[yellow]![/] The server didn't hand out a render job: {r.json().get('error', r.status_code)}")
+            log(tr(f"[warn]![/] The server didn't hand out a render job: {r.json().get('error', r.status_code)}",
+                   f"[warn]![/] Server nepřidělil render: {r.json().get('error', r.status_code)}"))
             return None
         return r.json()
 
@@ -857,15 +952,17 @@ class Renderer:
             biggest = max((s["size_mb"] for s in missing), default=0) * 2**20
             self.make_room({s["name"] for s in sheets}, sum(s["size_mb"] * 0.75 * 2**20 for s in missing) + biggest)
             for k, s in enumerate(missing, 1):
-                what = f"3D model sheet {s['name']}" + (f" ({k} of {len(missing)})" if len(missing) > 1 else "")
-                task = progress.add_task(f"Downloading {what}", total=None, stage="")
+                count = (tr(f" ({k} of {len(missing)})", f" ({k} z {len(missing)})") if len(missing) > 1 else "")
+                what = tr(f"3D model sheet {s['name']}", f"list 3D modelu {s['name']}") + count
+                task = progress.add_task(tr(f"Downloading {what}", f"Stahuji {what}"), total=None, stage="")
                 try:
                     z = self.download(s, task)
-                    progress.update(task, description=f"Unpacking {what}")
+                    progress.update(task, description=tr(f"Unpacking {what}", f"Rozbaluji {what}"))
                     self.unpack(z, s["name"], task)
                 finally:
                     progress.remove_task(task)
-                log(f"[green]✓[/] Downloaded {what}" if CONSOLE.is_terminal else f"downloaded sheet {s['name']}")
+                log(tr(f"[ok]✓[/] Downloaded {what}", f"[ok]✓[/] Stažen {what}") if CONSOLE.is_terminal
+                    else tr(f"downloaded sheet {s['name']}", f"stažen list {s['name']}"))
             for s in sheets:  # recently used: kept longest when the cache is full
                 os.utime(self.sheets_dir / s["name"] / "tiles.json")
             if self.script is None:
@@ -890,9 +987,12 @@ class Renderer:
         points = [p for f in frames for p in self.footprint(cam, f["i"], f["j"])]
         objs = self.tiles_for(points, sheet_names)
         kind = {f["id"]: f["kind"] for f in frames}
-        looking = describe(frames[0]["id"]).rsplit("looking ", 1)[-1]
-        task = progress.add_task(f"Rendering {len(frames)} {'frame' if len(frames) == 1 else 'frames'} looking {looking}",
-                                 total=len(frames) + 1, stage=f"loading {len(objs)} pieces of the 3D model")
+        looking = describe(frames[0]["id"]).rsplit(", ", 1)[-1]  # "looking north" / "pohled na sever"
+        n = len(frames)
+        task = progress.add_task(tr(f"Rendering {n} {'frame' if n == 1 else 'frames'} {looking}",
+                                    f"Renderuji {n} {plural(n, 'políčko', 'políčka', 'políček')}, {looking}"),
+                                 total=n + 1, stage=tr(f"loading {len(objs)} pieces of the 3D model",
+                                                       f"načítám {len(objs)} dílů 3D modelu"))
         with tempfile.TemporaryDirectory() as tmp:
             spec = dict(objs=objs, offset=cam["anchor"][:2], anchor_z=cam["anchor"][2], heading_deg=cam["heading"],
                         elevation_deg=cam["elevation"], frame_m=cam["frame_m"], render_px=cam["render_px"], out_dir=tmp,
@@ -905,7 +1005,7 @@ class Renderer:
                 for line in proc.stdout:
                     tail = (tail + [line.rstrip()])[-30:]
                     if line.startswith("imported"):
-                        progress.update(task, advance=1, stage="rendering")
+                        progress.update(task, advance=1, stage=tr("rendering", "renderuji"))
                     elif line.startswith("rendered "):
                         fid = line.split()[1]
                         secs, t = time.time() - t, time.time()
@@ -919,7 +1019,7 @@ class Renderer:
                     proc.wait()
                 progress.remove_task(task)
             if proc.returncode != 0:
-                raise RuntimeError("Blender stopped with an error:\n" + "\n".join(tail[-12:]))
+                raise RuntimeError(tr("Blender stopped with an error:\n", "Blender skončil s chybou:\n") + "\n".join(tail[-12:]))
 
     def upload(self, fid: str, png: Path, secs: float, Image, describe) -> bool:
         im = Image.open(png).convert("RGB")  # full size: the GPT version paints from all of it
@@ -928,7 +1028,8 @@ class Renderer:
         r = self.srv.request("PUT", f"/api/render/{self.job}/{fid}", data=buf.getvalue(), headers={
             "content-type": "image/jpeg", "x-blender": self.blender_version, "x-seconds": f"{secs:.1f}"})
         if r.status_code != 200:
-            log(f"[yellow]![/] The render of {describe(fid)} wasn't accepted: {r.json().get('error', r.status_code)}")
+            log(tr(f"[warn]![/] The render of {describe(fid)} wasn't accepted: {r.json().get('error', r.status_code)}",
+                   f"[warn]![/] Render {describe(fid)} nebyl přijat: {r.json().get('error', r.status_code)}"))
         return r.status_code == 200
 
 
@@ -990,7 +1091,8 @@ class OpenAIPainter:
             try:
                 r = self.http.post(OPENAI_EDITS, files=files, data=data, timeout=600)
             except requests.RequestException as e:
-                log(f"can't reach OpenAI ({e.__class__.__name__}), retrying")
+                log(tr(f"can't reach OpenAI ({e.__class__.__name__}), retrying",
+                       f"OpenAI je nedostupné ({e.__class__.__name__}), zkouším znovu"))
                 time.sleep(15 * 2 ** attempt)
                 continue
             if r.status_code == 200:
@@ -1006,20 +1108,26 @@ class OpenAIPainter:
                 e = {}
             msg, code = e.get("message") or r.text[:200], e.get("code") or e.get("type") or ""
             if r.status_code == 401:
-                sys.exit(f"OpenAI didn't accept your API key: {msg}\n"
-                         f"Set OPENAI_API_KEY, or delete {OPENAI_KEY_FILE} to be asked for it again.")
+                sys.exit(tr(f"OpenAI didn't accept your API key: {msg}\n"
+                            f"Set OPENAI_API_KEY, or delete {OPENAI_KEY_FILE} to be asked for it again.",
+                            f"OpenAI nepřijalo váš API klíč: {msg}\n"
+                            f"Nastavte OPENAI_API_KEY, nebo smažte {OPENAI_KEY_FILE} a program se zeptá znovu."))
             if code in ("insufficient_quota", "billing_hard_limit_reached") or r.status_code == 402:
-                sys.exit(f"Your OpenAI account can't pay for more images right now: {msg}")
+                sys.exit(tr(f"Your OpenAI account can't pay for more images right now: {msg}",
+                            f"Váš účet u OpenAI teď nemá na další obrázky: {msg}"))
             if r.status_code == 403 or code == "model_not_found":
-                sys.exit(f"Your OpenAI account can't use {p['model']} yet: {msg}\n"
-                         "Image models may need your organisation to be verified at platform.openai.com.")
+                sys.exit(tr(f"Your OpenAI account can't use {p['model']} yet: {msg}\n"
+                            "Image models may need your organisation to be verified at platform.openai.com.",
+                            f"Váš účet u OpenAI zatím nemůže používat {p['model']}: {msg}\n"
+                            "Obrázkové modely mohou vyžadovat ověření organizace na platform.openai.com."))
             if r.status_code == 429 or r.status_code >= 500:
                 wait = float(r.headers.get("retry-after") or 20 * 2 ** attempt)
-                log(f"OpenAI is busy ({r.status_code}), trying again in {wait:.0f} s")
+                log(tr(f"OpenAI is busy ({r.status_code}), trying again in {wait:.0f} s",
+                       f"OpenAI je vytížené ({r.status_code}), zkusím to znovu za {wait:.0f} s"))
                 time.sleep(wait)
                 continue
             raise OpenAIError(f"{r.status_code} {msg}")
-        raise OpenAIError("OpenAI didn't answer after several tries")
+        raise OpenAIError(tr("OpenAI didn't answer after several tries", "OpenAI neodpovědělo ani po několika pokusech"))
 
 
 def get_openai_key(a) -> str:
@@ -1032,18 +1140,24 @@ def get_openai_key(a) -> str:
     except OSError:
         pass
     if not sys.stdin.isatty():
-        sys.exit("Painting the GPT version needs your OpenAI API key: set OPENAI_API_KEY (from "
-                 "platform.openai.com/api-keys). It goes only to OpenAI, never to the map's server.")
+        sys.exit(tr("Painting the GPT version needs your OpenAI API key: set OPENAI_API_KEY (from "
+                    "platform.openai.com/api-keys). It goes only to OpenAI, never to the map's server.",
+                    "Malování verze GPT potřebuje váš API klíč od OpenAI: nastavte OPENAI_API_KEY (z "
+                    "platform.openai.com/api-keys). Klíč jde jen do OpenAI, nikdy na server mapy."))
     import getpass
-    print("\nThe GPT version of the map is painted with OpenAI's image model, on your own OpenAI account.\n"
-          "Your key goes only to OpenAI, never to the map's server. Create one at platform.openai.com/api-keys.")
+    print(tr("\nThe GPT version of the map is painted with OpenAI's image model, on your own OpenAI account.\n"
+             "Your key goes only to OpenAI, never to the map's server. Create one at platform.openai.com/api-keys.",
+             "\nVerze GPT se maluje obrázkovým modelem OpenAI, na váš vlastní účet u OpenAI.\n"
+             "Klíč jde jen do OpenAI, nikdy na server mapy. Vytvoříte ho na platform.openai.com/api-keys."))
     try:
-        key = getpass.getpass("OpenAI API key (hidden as you type): ").strip()
+        key = getpass.getpass(tr("OpenAI API key (hidden as you type): ", "API klíč od OpenAI (při psaní není vidět): ")).strip()
     except EOFError:
         key = ""
     if not key:
-        sys.exit("No key given.")
-    if ask(f"Keep it in {OPENAI_KEY_FILE} so you aren't asked again? Only you can read that file. [Y/n] ").lower() in ("", "y", "yes"):
+        sys.exit(tr("No key given.", "Klíč nebyl zadán."))
+    if yes(ask(tr(f"Keep it in {OPENAI_KEY_FILE} so you aren't asked again? Only you can read that file. [Y/n] ",
+                  f"Uložit ho do {OPENAI_KEY_FILE}, ať se nemusím ptát znovu? Soubor můžete číst jen vy. [A/n] ")),
+           default=True):
         OPENAI_KEY_FILE.parent.mkdir(parents=True, exist_ok=True)
         OPENAI_KEY_FILE.touch(mode=0o600)
         OPENAI_KEY_FILE.chmod(0o600)
@@ -1066,17 +1180,21 @@ def paint_shortfall() -> str | None:
     try:
         import torch
     except ImportError:  # /paint_gpt.py leaves PyTorch out
-        return "this copy of the painter only paints the GPT version"
+        return tr("this copy of the painter only paints the GPT version", "tato verze programu maluje jen verzi GPT")
     if torch.backends.mps.is_available():
         ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
         if ram < PAINT_MIN_RAM:
-            return f"it needs a Mac with 24 GB of memory or more (this one has {gb(ram)})"
+            return tr(f"it needs a Mac with 24 GB of memory or more (this one has {gb(ram)})",
+                      f"potřebuje Mac s alespoň 24 GB paměti (tento má {gb(ram)})")
     elif torch.cuda.is_available():
         vram = torch.cuda.get_device_properties(0).total_memory
         if vram < PAINT_MIN_VRAM:
-            return f"it needs an NVIDIA graphics card with at least 12 GB of memory, and 16 GB to be safe (this one has {gb(vram)})"
+            return tr(f"it needs an NVIDIA graphics card with at least 12 GB of memory, and 16 GB to be safe "
+                      f"(this one has {gb(vram)})",
+                      f"potřebuje grafickou kartu NVIDIA s alespoň 12 GB paměti, s jistotou 16 GB (tato má {gb(vram)})")
     else:
-        return "it needs an Apple Silicon Mac or an NVIDIA graphics card"
+        return tr("it needs an Apple Silicon Mac or an NVIDIA graphics card",
+                  "potřebuje Mac s čipem Apple Silicon nebo grafickou kartu NVIDIA")
     if not model_downloaded():
         import shutil
 
@@ -1084,7 +1202,8 @@ def paint_shortfall() -> str | None:
         cache = Path(constants.HF_HUB_CACHE)
         cache.mkdir(parents=True, exist_ok=True)
         if shutil.disk_usage(cache).free < PAINT_MIN_DISK:
-            return f"it needs about 10 GB of free disk space for the painting model, in {cache}"
+            return tr(f"it needs about 10 GB of free disk space for the painting model, in {cache}",
+                      f"malovací model potřebuje asi 10 GB volného místa v {cache}")
     return None
 
 
@@ -1110,16 +1229,23 @@ def ask_edition(srv: Server) -> str:
     if not is_open:
         return "flux"
     cents = round(per * 100)
-    gpt = (f"The GPT version, painted with OpenAI's image model on your own OpenAI account: about {cents} US cents "
-           "a frame. Please use only OpenAI credit you'd otherwise leave unused.")
+    gpt = tr(f"The GPT version, painted with OpenAI's image model on your own OpenAI account: about {cents} US cents "
+             "a frame. Please use only OpenAI credit you'd otherwise leave unused.",
+             f"Verze GPT, malovaná obrázkovým modelem OpenAI na váš vlastní účet: asi {cents} amerických centů "
+             "za políčko. Použijte prosím jen kredit u OpenAI, který byste jinak nevyužili.")
     if why := paint_shortfall():
-        print(f"\nThis computer can't run the free painting model: {why}. It can still help with\n  {gpt}")
-        return "gpt" if ask("Paint the GPT version? [y/N] ").lower() in ("y", "yes") else "flux"
-    print("\nWhich map should this computer help \"paint\"?\n"
-          "  1  The main map, painted here with a free open image model (the first start downloads about 7.5 GB)\n"
-          f"  2  {gpt}\n"
-          "  3  Both at once")
-    return {"2": "gpt", "3": "both"}.get(ask("1, 2 or 3? [1] "), "flux")
+        print(tr(f"\nThis computer can't run the free painting model: {why}. It can still help with\n  {gpt}",
+                 f"\nTento počítač nezvládne volný malovací model: {why}. Pořád ale může pomoct s\n  {gpt}"))
+        return "gpt" if yes(ask(tr("Paint the GPT version? [y/N] ", "Malovat verzi GPT? [a/N] "))) else "flux"
+    print(tr("\nWhich map should this computer help \"paint\"?\n"
+             "  1  The main map, painted here with a free open image model (the first start downloads about 7.5 GB)\n"
+             f"  2  {gpt}\n"
+             "  3  Both at once",
+             "\nKterou mapu má tento počítač pomáhat „malovat“?\n"
+             "  1  Hlavní mapu, malovanou tady volně dostupným obrázkovým modelem (první spuštění stáhne asi 7,5 GB)\n"
+             f"  2  {gpt}\n"
+             "  3  Obě najednou"))
+    return {"2": "gpt", "3": "both"}.get(ask(tr("1, 2 or 3? [1] ", "1, 2, nebo 3? [1] ")), "flux")
 
 
 def choose_edition(a, srv: Server, server: str) -> str:
@@ -1128,8 +1254,10 @@ def choose_edition(a, srv: Server, server: str) -> str:
     keys = load_keys()
     if DEFAULT_EDITION == "gpt":  # /paint_gpt.py, without the free model's packages
         if a.edition and a.edition != "gpt":
-            sys.exit(f"This copy of the painter only paints the GPT version. For the main map, use "
-                     f"uv run {server}/paint_client.py")
+            sys.exit(tr(f"This copy of the painter only paints the GPT version. For the main map, use "
+                        f"uv run {server}/paint_client.py",
+                        f"Tato verze programu maluje jen verzi GPT. Pro hlavní mapu použijte "
+                        f"uv run {server}/paint_client.py"))
         return "gpt"
     if a.edition:
         choice = a.edition
@@ -1151,7 +1279,7 @@ def paint_alongside(session: "Session", max_frames: int, exit_when_done: bool) -
         try:
             session.run(None, None, max_frames, exit_when_done, None, None, live=False)
         except (Exception, SystemExit) as e:
-            log(f"[yellow]![/] The GPT version stopped: {e}")
+            log(tr(f"[warn]![/] The GPT version stopped: {e}", f"[warn]![/] Verze GPT se zastavila: {e}"))
     t = threading.Thread(target=work, daemon=True, name="gpt")
     t.start()
     return t
@@ -1212,13 +1340,17 @@ def demo(a) -> None:
     no = SimpleNamespace(is_available=lambda: False)
     torch = SimpleNamespace(backends=SimpleNamespace(mps=no), cuda=no, OutOfMemoryError=MemoryError,
                             Generator=lambda _d: SimpleNamespace(manual_seed=lambda _s: None))
-    me = {"name": "Demo painter", "accepted": 41, "rank": 3, "painters": 12, "rendered": 0}
+    me = {"name": tr("Demo painter", "Ukázkový malíř"), "accepted": 41, "rank": 3, "painters": 12, "rendered": 0}
     srv = DemoServer(a.server, me)
-    log("[dim]Demo: nothing is downloaded, painted or uploaded. Place names and the city's numbers are real.[/]"
-        if CONSOLE.is_terminal else "demo: nothing is downloaded, painted or uploaded")
-    session = Session(srv, a.server, me, "a pretend GPU", Places(srv))
+    log(tr("[dim]Demo: nothing is downloaded, painted or uploaded. Place names and the city's numbers are real.[/]",
+           "[dim]Ukázka: nic se nestahuje, nemaluje ani neodesílá. Místa a čísla za město jsou skutečná.[/]")
+        if CONSOLE.is_terminal else tr("demo: nothing is downloaded, painted or uploaded",
+                                       "ukázka: nic se nestahuje, nemaluje ani neodesílá"))
+    gpu = tr("a pretend GPU", "předstírané grafice")
+    session = Session(srv, a.server, me, gpu, Places(srv))
     session.header()
-    log("[green]✓[/] Painting model ready on a pretend GPU (0 s)" if CONSOLE.is_terminal else "ready on a pretend GPU")
+    log(tr(f"[ok]✓[/] Painting model ready on {gpu} (0 s)", f"[ok]✓[/] Malovací model je připraven na {gpu} (0 s)")
+        if CONSOLE.is_terminal else tr(f"ready on {gpu}", f"připraveno na {gpu}"))
     try:
         session.run(pipe, None, a.max_frames or 3, True, torch, Image)
     except KeyboardInterrupt:
@@ -1266,7 +1398,11 @@ def main() -> None:
     ap.add_argument("--demo", action="store_true", help="show what painting looks like, without signing up, "
                     "downloading the model or using the GPU (3 pretend frames; --max-frames for more)")
     ap.add_argument("--demo-step", type=float, default=2.5, help=argparse.SUPPRESS)
+    ap.add_argument("--lang", choices=["en", "cs"], help="the language to talk in: en (English) or cs (Czech); "
+                    "by default the computer's own (also YATINYPRAGUE_LANG)")
     a = ap.parse_args()
+    global LANG
+    LANG = a.lang or system_lang()
 
     if a.demo:
         return demo(a)
@@ -1278,19 +1414,24 @@ def main() -> None:
         import shutil
         n = folder_bytes(a.cache_dir)
         shutil.rmtree(a.cache_dir, ignore_errors=True)
-        log(f"Deleted {gb(n)} of 3D model data from {a.cache_dir}." if n else f"Nothing to delete in {a.cache_dir}.")
+        log(tr(f"Deleted {gb(n)} of 3D model data from {a.cache_dir}.", f"Smazáno {gb(n)} dat 3D modelu z {a.cache_dir}.")
+            if n else tr(f"Nothing to delete in {a.cache_dir}.", f"V {a.cache_dir} není co mazat."))
         return
     if a.blender == "download":
         save_keys({k: v for k, v in load_keys().items() if k != "blender_declined"})
         a.blender = None
         if not portable_build():
-            sys.exit(f"There's no Blender {PORTABLE_BLENDER} download for this computer; install Blender from {BLENDER_PAGE}")
+            sys.exit(tr(f"There's no Blender {PORTABLE_BLENDER} download for this computer; install Blender from {BLENDER_PAGE}",
+                        f"Pro tento počítač není Blender {PORTABLE_BLENDER} ke stažení; nainstalujte Blender z {BLENDER_PAGE}"))
         if not portable_exe():
             download_blender()
     blender = None if a.render == "never" else find_blender(a.blender)
+    need_blender = tr(f"--render only needs Blender {'.'.join(map(str, BLENDER_MIN))} or newer: install it from "
+                      f"{BLENDER_PAGE} or pass --blender PATH",
+                      f"--render only potřebuje Blender {'.'.join(map(str, BLENDER_MIN))} nebo novější: nainstalujte ho "
+                      f"z {BLENDER_PAGE}, nebo zadejte --blender CESTA")
     if a.render == "only" and not blender and not portable_build():
-        sys.exit(f"--render only needs Blender {'.'.join(map(str, BLENDER_MIN))} or newer: install it from {BLENDER_PAGE} "
-                 "or pass --blender PATH")
+        sys.exit(need_blender)
     if not a.server:
         ap.error("--server is required (or download the client from the map's website, which fills it in)")
     server = a.server.rstrip("/")
@@ -1301,7 +1442,8 @@ def main() -> None:
     srv = Server(server, get_token(server, a))
     me = srv.request("GET", "/api/me")
     if me.status_code != 200:
-        sys.exit(f"The server didn't accept your key: {me.json().get('error', me.status_code)}")
+        sys.exit(tr(f"The server didn't accept your key: {me.json().get('error', me.status_code)}",
+                    f"Server nepřijal váš klíč: {me.json().get('error', me.status_code)}"))
     if a.rename:
         rename(srv, server, a.rename)
         me = srv.request("GET", "/api/me")
@@ -1310,15 +1452,14 @@ def main() -> None:
     if not blender and a.render != "never" and not a.blender:
         blender = offer_blender(a.render)
         if a.render == "only" and not blender:
-            sys.exit(f"--render only needs Blender {'.'.join(map(str, BLENDER_MIN))} or newer: install it from {BLENDER_PAGE} "
-                     "or pass --blender PATH")
+            sys.exit(need_blender)
     watch_ctrl_c()  # after the questions above, which need Ctrl+C to work as usual
 
     places = Places(srv)
     renderer = Renderer(srv, places.info, blender, a.cache_dir, a.cache_gb) if blender else None
     if renderer and (why := renderer.ready()):
         if a.render == "only":
-            sys.exit(f"Can't render: {why}.")
+            sys.exit(tr(f"Can't render: {why}.", f"Nemohu renderovat: {why}."))
         renderer = None
     if edition == "gpt":
         painter = OpenAIPainter(get_openai_key(a), a.budget, srv)
@@ -1344,8 +1485,10 @@ def main() -> None:
         return session.offer_cleanup()
 
     if why := paint_shortfall():
-        sys.exit(f"This computer can't paint the main map: {why}. It can still make the 3D renders frames are "
-                 "painted from (start again with --render only), or paint the GPT version with OpenAI (--edition gpt).")
+        sys.exit(tr(f"This computer can't paint the main map: {why}. It can still make the 3D renders frames are "
+                    "painted from (start again with --render only), or paint the GPT version with OpenAI (--edition gpt).",
+                    f"Tento počítač nezvládne malovat hlavní mapu: {why}. Pořád ale může dělat 3D rendery, ze kterých "
+                    "se maluje (spusťte znovu s --render only), nebo malovat verzi GPT přes OpenAI (--edition gpt)."))
     from diffusers.utils import logging as dlog
     dlog.set_verbosity_error()
     dlog.disable_progress_bar()
@@ -1355,9 +1498,11 @@ def main() -> None:
 
     device, device_name = pick_device()
     if device == "cuda" and torch.cuda.get_device_properties(0).total_memory < PAINT_SAFE_VRAM:
-        log(f"[yellow]![/] This card has {gb(torch.cuda.get_device_properties(0).total_memory)} of memory. Nobody has "
-            "painted on a card with less than 16 GB yet, so it may run out of memory; if it does, the painter stops "
-            "and says so. Thanks for trying it!")
+        mem = gb(torch.cuda.get_device_properties(0).total_memory)
+        log(tr(f"[warn]![/] This card has {mem} of memory. Nobody has painted on a card with less than 16 GB yet, so it "
+               "may run out of memory; if it does, the painter stops and says so. Thanks for trying it!",
+               f"[warn]![/] Tato karta má {mem} paměti. Na kartě s méně než 16 GB zatím nikdo nemaloval, takže jí může "
+               "paměť dojít; pokud ano, program se zastaví a řekne to. Díky, že to zkoušíte!"))
     session = Session(srv, server, me.json(), device_name, places, renderer, blender_missing=a.render == "auto" and not blender)
     session.setup_corrections(not a.no_corrections, device)
     gpt_session = None
@@ -1373,8 +1518,9 @@ def main() -> None:
     alongside = paint_alongside(gpt_session, a.max_frames, a.exit_when_done) if gpt_session else None
     t = time.time()
     pipe = load_pipeline(device)
-    log(f"[green]✓[/] Painting model ready on {device_name} ({duration(time.time() - t)})"
-        if CONSOLE.is_terminal else f"ready on {device_name}")
+    took = duration(time.time() - t)
+    log(tr(f"[ok]✓[/] Painting model ready on {device_name} ({took})", f"[ok]✓[/] Malovací model je připraven na {device_name} ({took})")
+        if CONSOLE.is_terminal else tr(f"ready on {device_name}", f"připraveno na {device_name}"))
 
     try:
         session.run(pipe, prompt_embeds, a.max_frames, a.exit_when_done, torch, Image)
@@ -1406,13 +1552,15 @@ class Session:
         # else "absent" (the text encoder isn't downloaded), "downloading" or "ready"
         self.corrections: str | None = None
         self.corrected = 0
+        self.step_secs: float | None = None  # how long a painting step takes here, to keep the bar moving
 
     def setup_corrections(self, enabled: bool, device: str) -> None:
         if not enabled or self.gpt:
             return
         if why := can_correct(device):
-            log(f"[dim]This computer won't help with corrections to the map: {why}.[/]" if CONSOLE.is_terminal
-                else f"not helping with corrections: {why}")
+            log(tr(f"[dim]This computer won't help with corrections to the map: {why}.[/]",
+                   f"[dim]Tento počítač nebude pomáhat s opravami mapy: {why}.[/]") if CONSOLE.is_terminal
+                else tr(f"not helping with corrections: {why}", f"bez oprav mapy: {why}"))
             return
         self.corrections = "ready" if encoder_downloaded() else "absent"
 
@@ -1421,18 +1569,23 @@ class Session:
         if self.corrections != "absent" or not int(r.headers.get("x-corrections-waiting") or 0):
             return
         self.corrections = "downloading"
-        log("Some corrections to the map are waiting. Downloading the text model they need (about 7.5 GB) in "
-            "the background; painting goes on meanwhile. Start with --no-corrections to skip this.")
+        log(tr("Some corrections to the map are waiting. Downloading the text model they need (about 7.5 GB) in "
+               "the background; painting goes on meanwhile. Start with --no-corrections to skip this.",
+               "Na mapě čekají opravy. Na pozadí stahuji textový model, který k nim je potřeba (asi 7,5 GB); "
+               "malování mezitím pokračuje. Spuštěním s --no-corrections to přeskočíte."))
 
         def fetch():
             try:
                 download_encoder(quiet=True)
                 self.corrections = "ready"
-                log("[green]✓[/] The text model is downloaded: this computer can now help with corrections."
-                    if CONSOLE.is_terminal else "text model downloaded; helping with corrections now")
+                log(tr("[ok]✓[/] The text model is downloaded: this computer can now help with corrections.",
+                       "[ok]✓[/] Textový model je stažený: tento počítač teď může pomáhat s opravami.")
+                    if CONSOLE.is_terminal else tr("text model downloaded; helping with corrections now",
+                                                   "textový model stažen; pomáhám s opravami"))
             except Exception as e:  # noqa: BLE001 - try again the next time corrections wait
                 self.corrections = "absent"
-                log(f"[yellow]![/] Couldn't download the text model for corrections ({e}). Trying again later.")
+                log(tr(f"[warn]![/] Couldn't download the text model for corrections ({e}). Trying again later.",
+                       f"[warn]![/] Textový model pro opravy se nepodařilo stáhnout ({e}). Zkusím to později."))
 
         threading.Thread(target=fetch, daemon=True).start()
 
@@ -1441,7 +1594,8 @@ class Session:
         try:
             o = self.srv.request("GET", "/api/overview" + ("?edition=gpt" if self.gpt else ""), tries=2).json()
             pct = 100 * o["accepted"] / o["total"] if o["total"] else 0
-            return f"{num(o['accepted'])} of {num(o['total'])} frames painted ({pct:.2f}%)"
+            return tr(f"{num(o['accepted'])} of {num(o['total'])} frames painted ({pct:.2f}%)",
+                      f"namalováno {num(o['accepted'])} z {num(o['total'])} políček ({dec(pct, 2)} %)")
         except (ValueError, KeyError):
             return None
 
@@ -1449,13 +1603,23 @@ class Session:
         m = self.me
         if self.gpt:
             n = m.get("gpt_accepted", 0)
-            spent = f"; your OpenAI key has paid ${m.get('gpt_usd', 0):.2f} for it in all" if m.get("gpt_usd") else ""
-            return (f"{num(n)} {'frame' if n == 1 else 'frames'} on the GPT map" if n else "no frames on the GPT map yet") + spent
-        renders = f"{num(m['rendered'])} {'3D render' if m['rendered'] == 1 else '3D renders'}" if m.get("rendered") else ""
+            usd = m.get("gpt_usd", 0)
+            spent = tr(f"; your OpenAI key has paid ${usd:.2f} for it in all", f"; váš klíč u OpenAI za ně celkem zaplatil "
+                       f"{dec(usd, 2)} $") if usd else ""
+            if not n:
+                return tr("no frames on the GPT map yet", "na mapě GPT zatím žádná políčka") + spent
+            return tr(f"{num(n)} {'frame' if n == 1 else 'frames'} on the GPT map",
+                      f"{num(n)} {plural(n, 'políčko', 'políčka', 'políček')} na mapě GPT") + spent
+        r = m.get("rendered") or 0
+        renders = tr(f"{num(r)} {'3D render' if r == 1 else '3D renders'}",
+                     f"{num(r)} {plural(r, '3D render', '3D rendery', '3D renderů')}") if r else ""
         if not m.get("accepted"):
-            return renders + " made" if renders else "no frames on the map yet"
-        rank = f", {ordinal(m['rank'])} of {num(m['painters'])} painters" if m.get("rank") else ""
-        return f"{num(m['accepted'])} frames on the map{rank}" + (f", {renders}" if renders else "")
+            return (renders + tr(" made", " hotovo")) if renders else tr("no frames on the map yet", "na mapě zatím žádná políčka")
+        n = m["accepted"]
+        rank = tr(f", {ordinal(m['rank'])} of {num(m['painters'])} painters",
+                  f", {ordinal(m['rank'])} z {num(m['painters'])} malířů") if m.get("rank") else ""
+        return tr(f"{num(n)} frames on the map{rank}", f"{num(n)} {plural(n, 'políčko', 'políčka', 'políček')} na mapě{rank}") \
+            + (f", {renders}" if renders else "")
 
     def check_verdicts(self) -> None:
         """Tell the volunteer when the reviewer has checked their earlier paintings and renders."""
@@ -1465,65 +1629,99 @@ class Session:
         old, new = self.me, r.json()
         self.me = new
         change = lambda k: new.get(k, 0) - old.get(k, 0)  # noqa: E731
+        def passed(n: int, where: str) -> str:
+            return tr(f"[ok]✓[/] {'Your painting' if n == 1 else f'{n} of your paintings'} passed the check "
+                      f"and {'is' if n == 1 else 'are'} on the {where} now",
+                      f"[ok]✓[/] {'Váš obraz prošel' if n == 1 else f'{n} vašich obrazů prošlo'} kontrolou "
+                      f"a {'je' if n == 1 else 'jsou'} teď na {'mapě GPT' if where == 'GPT map' else 'mapě'}")
+
         if self.gpt:
             if (n := change("gpt_accepted")) > 0:
-                log(f"[green]✓[/] {'Your painting' if n == 1 else f'{n} of your paintings'} passed the check "
-                    f"and {'is' if n == 1 else 'are'} on the GPT map now")
+                log(passed(n, "GPT map"))
             if (n := change("gpt_rejected")) > 0:
-                log(f"[yellow]![/] {'A painting' if n == 1 else f'{n} paintings'} didn't line up with the 3D render "
-                    "closely enough and will be painted again")
+                log(tr(f"[warn]![/] {'A painting' if n == 1 else f'{n} paintings'} didn't line up with the 3D render "
+                       "closely enough and will be painted again",
+                       f"[warn]![/] {'Jeden obraz' if n == 1 else f'{n} obrazů'} dost přesně nesedí na 3D render "
+                       "a namaluje se znovu"))
             return
         if (n := change("accepted")) > 0:
-            log(f"[green]✓[/] {'Your painting' if n == 1 else f'{n} of your paintings'} passed the check "
-                f"and {'is' if n == 1 else 'are'} on the map now")
+            log(passed(n, "map"))
         if (n := change("rejected")) > 0:
-            log(f"[yellow]![/] {'A painting' if n == 1 else f'{n} paintings'} didn't pass the automatic check "
-                "and will be painted again. If this keeps happening, please update the client.")
+            log(tr(f"[warn]![/] {'A painting' if n == 1 else f'{n} paintings'} didn't pass the automatic check "
+                   "and will be painted again. If this keeps happening, please update the client.",
+                   f"[warn]![/] {'Jeden obraz neprošel' if n == 1 else f'{n} obrazů neprošlo'} automatickou kontrolou "
+                   "a namaluje se znovu. Pokud se to opakuje, stáhněte si prosím nový program."))
         if (n := change("rendered")) > 0:
-            log(f"[green]✓[/] {'Your 3D render' if n == 1 else f'{n} of your 3D renders'} passed the check "
-                f"and {'is' if n == 1 else 'are'} ready to paint")
+            log(tr(f"[ok]✓[/] {'Your 3D render' if n == 1 else f'{n} of your 3D renders'} passed the check "
+                   f"and {'is' if n == 1 else 'are'} ready to paint",
+                   f"[ok]✓[/] {'Váš 3D render prošel' if n == 1 else f'{n} vašich 3D renderů prošlo'} kontrolou "
+                   f"a {'je' if n == 1 else 'jsou'} připraven{'' if n == 1 else 'y'} k malování"))
         if (n := change("render_rejected")) > 0:
-            log(f"[yellow]![/] {'A 3D render' if n == 1 else f'{n} 3D renders'} didn't match the neighbouring frames "
-                "and will be made again. If this keeps happening, please update Blender and the client.")
+            log(tr(f"[warn]![/] {'A 3D render' if n == 1 else f'{n} 3D renders'} didn't match the neighbouring frames "
+                   "and will be made again. If this keeps happening, please update Blender and the client.",
+                   f"[warn]![/] {'Jeden 3D render nesedí' if n == 1 else f'{n} 3D renderů nesedí'} na sousední políčka "
+                   "a udělá se znovu. Pokud se to opakuje, aktualizujte prosím Blender a program."))
 
     # ---------------------------------------------------------------- output
     def render_note(self) -> str | None:
         if self.renderer:
             r = self.renderer
-            when = "Making 3D renders" if self.device == "this computer" else "Also making 3D renders when there's nothing to paint"
-            return (f"{when} with Blender {r.blender_version}. The 3D model data goes to {r.dir} "
-                    f"(at most {r.cap / 2**30:.0f} GB; --cache-dir to change)")
+            when = (tr("Making 3D renders", "Dělám 3D rendery") if self.device == "this computer" else
+                    tr("Also making 3D renders when there's nothing to paint", "Když není co malovat, dělám i 3D rendery"))
+            cap = f"{r.cap / 2**30:.0f}"
+            return tr(f"{when} with Blender {r.blender_version}. The 3D model data goes to {r.dir} "
+                      f"(at most {cap} GB; --cache-dir to change)",
+                      f"{when} v Blenderu {r.blender_version}. Data 3D modelu jdou do {r.dir} "
+                      f"(nejvýš {cap} GB; změníte pomocí --cache-dir)")
         if self.blender_missing:
-            return ("Start once with --blender download (or install Blender from " + BLENDER_PAGE + ") to also help make "
-                    "the 3D renders that frames are painted from" if portable_build() else
-                    f"Install Blender ({BLENDER_PAGE}) to also help make the 3D renders that frames are painted from")
+            if portable_build():
+                return tr(f"Start once with --blender download (or install Blender from {BLENDER_PAGE}) to also help make "
+                          "the 3D renders that frames are painted from",
+                          f"Spusťte jednou s --blender download (nebo nainstalujte Blender z {BLENDER_PAGE}) a pomáhejte "
+                          "i s 3D rendery, ze kterých se maluje")
+            return tr(f"Install Blender ({BLENDER_PAGE}) to also help make the 3D renders that frames are painted from",
+                      f"Nainstalujte Blender ({BLENDER_PAGE}) a pomáhejte i s 3D rendery, ze kterých se maluje")
         return None
 
     def header(self) -> None:
         city = self.city()
         note = self.render_note()
-        doing = "Rendering" if self.device == "this computer" else "Painting the GPT version" if self.gpt else "Painting"
+        if self.device == "this computer":
+            doing, on = tr("Rendering", "Renderuji"), tr("this computer", "tomto počítači")
+        else:
+            doing = tr("Painting the GPT version", "Maluji verzi GPT") if self.gpt else tr("Painting", "Maluji")
+            on = self.device
+        name = self.me["name"]
         if not CONSOLE.is_terminal:
-            log(f"{doing.lower()} as {self.me['name']} on {self.device}" + (f"; the city so far: {city}" if city else ""))
+            log(tr(f"{doing.lower()} as {name} on {on}", f"{doing.lower()} jako {name} na {on}")
+                + (tr(f"; the city so far: {city}", f"; město zatím: {city}") if city else ""))
             if self.gpt:
-                log(f"spending at most ${self.gpt.budget:.2f} of your OpenAI credit in this run (--budget to change)")
+                log(tr(f"spending at most ${self.gpt.budget:.2f} of your OpenAI credit in this run (--budget to change)",
+                       f"utratím nejvýš {dec(self.gpt.budget, 2)} $ z vašeho kreditu u OpenAI (změníte pomocí --budget)"))
             if note:
                 log(note)
             return
-        lines = [f"{doing} as [bold]{self.me['name']}[/] on {self.device}",
-                 f"You: {self.you()}"]
-        if self.me.get("random_name"):
-            lines.append('[dim]Want your own name? Start with [/]--rename "Your name"[dim] once; your frames stay yours.[/]')
+        label = lambda s: f"[dim]{s:<{width}}[/]"
+        you, town = tr("You", "Vy"), tr("The city", "Město")
+        width = max(len(you), len(town)) + 2
+        lines = [tr(f"{doing} as [bold accent]{name}[/] on {on}", f"{doing} jako [bold accent]{name}[/] na {on}"), "",
+                 label(you) + self.you()]
         if city:
-            lines.append(f"The city so far: {city}")
+            lines.append(label(town) + city)
+        if self.me.get("random_name"):
+            lines.append(tr('[dim]Want your own name? Start with [/]--rename "Your name"[dim] once; your frames stay yours.[/]',
+                            '[dim]Chcete vlastní jméno? Spusťte jednou s [/]--rename "Vaše jméno"[dim]; políčka vám zůstanou.[/]'))
         if self.gpt:
-            lines.append(f"Spending at most [bold]${self.gpt.budget:.2f}[/] of your OpenAI credit in this run "
-                         "[dim](--budget to change)[/]")
+            lines.append(tr(f"Spending at most [bold]${self.gpt.budget:.2f}[/] of your OpenAI credit in this run "
+                            "[dim](--budget to change)[/]",
+                            f"Utratím nejvýš [bold]{dec(self.gpt.budget, 2)} $[/] z vašeho kreditu u OpenAI "
+                            "[dim](změníte pomocí --budget)[/]"))
         if note:
             lines.append(f"[dim]{note}[/]")
-        lines.append(f"[dim]See the map at {self.map} · stop any time with Ctrl+C[/]")
-        CONSOLE.print(Panel("\n".join(lines), title="[bold]Yet Another Tiny Prague[/]", title_align="left",
-                            border_style="dim", expand=False, padding=(0, 2)))
+        lines += ["", tr(f"[dim]See the map at[/] [accent]{self.map}[/][dim] · stop any time with Ctrl+C[/]",
+                         f"[dim]Mapa je na[/] [accent]{self.map}[/][dim] · zastavíte kdykoli pomocí Ctrl+C[/]")]
+        CONSOLE.print(Panel("\n".join(lines), title="[bold accent]Yet Another Tiny Prague[/]", title_align="left",
+                            border_style="accent", expand=False, padding=(1, 2)))
 
     def summary(self, final: bool = False) -> None:
         if not self.done and not self.rendered:
@@ -1531,20 +1729,29 @@ class Session:
         city = self.city()
         what = []
         if self.done:
-            what.append(f"{num(self.done)} {'frame' if self.done == 1 else 'frames'} painted, about {self.seconds / self.done:.0f} s each"
-                        + (f", ${self.gpt.spent:.2f} of OpenAI credit" if self.gpt else ""))
+            n, each = self.done, f"{self.seconds / self.done:.0f}"
+            spent = tr(f", ${self.gpt.spent:.2f} of OpenAI credit", f", {dec(self.gpt.spent, 2)} $ z kreditu u OpenAI") \
+                if self.gpt else ""
+            what.append(tr(f"{num(n)} {'frame' if n == 1 else 'frames'} painted, about {each} s each",
+                           f"namalováno {num(n)} {plural(n, 'políčko', 'políčka', 'políček')}, asi {each} s na každé") + spent)
         if self.rendered:
-            what.append(f"{num(self.rendered)} 3D {'render' if self.rendered == 1 else 'renders'} made, "
-                        f"about {self.render_seconds / self.rendered:.0f} s each")
+            n, each = self.rendered, f"{self.render_seconds / self.rendered:.0f}"
+            what.append(tr(f"{num(n)} 3D {'render' if n == 1 else 'renders'} made, about {each} s each",
+                           f"hotovo {num(n)} {plural(n, '3D render', '3D rendery', '3D renderů')}, asi {each} s na každý"))
         if not CONSOLE.is_terminal:
-            log(f"this session: {'; '.join(what)}; you: {self.you()}" + (f"; city: {city}" if city else ""))
+            log(tr(f"this session: {'; '.join(what)}; you: {self.you()}", f"toto spuštění: {'; '.join(what)}; vy: {self.you()}")
+                + (tr(f"; city: {city}", f"; město: {city}") if city else ""))
             return
         took = duration(time.time() - self.started)
-        title = f"This session · {took}" if final else f"After {num(self.done + self.rendered)} frames · {took}"
-        lines = what + [f"You: {self.you()}"]
+        n = self.done + self.rendered
+        title = (tr(f"This session · {took}", f"Toto spuštění · {took}") if final else
+                 tr(f"After {num(n)} frames · {took}", f"Po {num(n)} {plural(n, 'políčku', 'políčkách', 'políčkách')} · {took}"))
+        you, town = tr("You", "Vy"), tr("The city", "Město")
+        width = max(len(you), len(town)) + 2
+        lines = [f"[ok]✓[/] {w}" for w in what] + ["", f"[dim]{you:<{width}}[/]{self.you()}"]
         if city:
-            lines.append(f"The city: {city}")
-        CONSOLE.print(Panel("\n".join(lines), title=title, title_align="left", border_style="dim",
+            lines.append(f"[dim]{town:<{width}}[/]{city}")
+        CONSOLE.print(Panel("\n".join(lines), title=f"[bold]{title}[/]", title_align="left", border_style="accent",
                             expand=False, padding=(0, 2)))
 
     def stopped(self) -> None:
@@ -1552,14 +1759,17 @@ class Session:
             self.progress.stop()
         if self.renderer and self.renderer.job:
             self.renderer.release()
-            log("Stopped. The frames you were rendering go back to the pool.")
+            log(tr("Stopped. The frames you were rendering go back to the pool.",
+                   "Zastaveno. Políčka, která jste renderovali, se vracejí ostatním."))
         elif self.busy:
-            log("Stopped. The frame you were painting goes back to the pool after a while.")
+            log(tr("Stopped. The frame you were painting goes back to the pool after a while.",
+                   "Zastaveno. Rozmalované políčko se za chvíli vrátí ostatním."))
         else:
-            log("Stopped.")
+            log(tr("Stopped.", "Zastaveno."))
         self.summary(final=True)
         if self.done or self.rendered:
-            log("Thank you for helping!" + ("" if not CONSOLE.is_terminal else " The same command starts again later."))
+            log(tr("Thank you for helping!", "Děkujeme za pomoc!") + ("" if not CONSOLE.is_terminal else
+                tr(" The same command starts again later.", " Stejným příkazem můžete kdykoli pokračovat.")))
 
     def offer_cleanup(self) -> None:
         """When the client stops: offer to delete the 3D model data (in a terminal), or say where it is."""
@@ -1568,29 +1778,36 @@ class Session:
         if not size:
             return
         if not sys.stdin.isatty():
-            log(f"The 3D model data stays in {r.dir} ({gb(size)}) for next time; --clean deletes it.")
+            log(tr(f"The 3D model data stays in {r.dir} ({gb(size)}) for next time; --clean deletes it.",
+                   f"Data 3D modelu zůstávají v {r.dir} ({gb(size)}) na příště; --clean je smaže."))
             return
-        if ask(f"Delete the downloaded 3D model data ({gb(size)} in {r.dir})? Keeping it saves downloading "
-               "it again next time. [y/N] ").lower() in ("y", "yes"):
-            log(f"Deleted {gb(r.clean())}.")
+        if yes(ask(tr(f"Delete the downloaded 3D model data ({gb(size)} in {r.dir})? Keeping it saves downloading "
+                      "it again next time. [y/N] ",
+                      f"Smazat stažená data 3D modelu ({gb(size)} v {r.dir})? Když je necháte, příště se nemusí "
+                      "stahovat znovu. [a/N] "))):
+            log(tr(f"Deleted {gb(r.clean())}.", f"Smazáno {gb(r.clean())}."))
 
     # ---------------------------------------------------------------- the loop
     def run(self, pipe, prompt_embeds, max_frames: int, exit_when_done: bool, torch, Image, live: bool = True) -> None:
         """Paint (unless pipe is None: render only); make renders when there's nothing to paint.
         live=False leaves the status line to another session painting alongside this one."""
         tty = CONSOLE.is_terminal and live
-        self.progress = Progress(SpinnerColumn(style="cyan"), TextColumn("{task.description}"),
-                                 BarColumn(bar_width=24), TextColumn("{task.fields[stage]}", style="dim"),
+        self.progress = Progress(SpinnerColumn(style="accent"), TextColumn("{task.description}"),
+                                 BarColumn(bar_width=28), TextColumn("{task.fields[stage]}", style="dim"),
                                  TimeElapsedColumn(), console=CONSOLE, transient=True, disable=not tty)
         with self.progress:
             while not max_frames or self.done + self.rendered < max_frames:
                 if self.gpt and not self.gpt.can_afford_another():
                     if not self.gpt.spent:
-                        log(f"Your budget of ${self.gpt.budget:.2f} is less than a frame is likely to cost "
-                            f"(about ${self.gpt.next_cost():.2f}). Start again with a higher --budget.")
+                        log(tr(f"Your budget of ${self.gpt.budget:.2f} is less than a frame is likely to cost "
+                               f"(about ${self.gpt.next_cost():.2f}). Start again with a higher --budget.",
+                               f"Váš rozpočet {dec(self.gpt.budget, 2)} $ je menší, než nejspíš stojí jedno políčko "
+                               f"(asi {dec(self.gpt.next_cost(), 2)} $). Spusťte znovu s vyšším --budget."))
                     else:
-                        log(f"Stopping: another frame would take this run over your budget of ${self.gpt.budget:.2f} "
-                            f"(${self.gpt.spent:.2f} spent). Start again with a higher --budget to paint more.")
+                        log(tr(f"Stopping: another frame would take this run over your budget of ${self.gpt.budget:.2f} "
+                               f"(${self.gpt.spent:.2f} spent). Start again with a higher --budget to paint more.",
+                               f"Končím: další políčko by přesáhlo váš rozpočet {dec(self.gpt.budget, 2)} $ "
+                               f"(utraceno {dec(self.gpt.spent, 2)} $). Pro další malování spusťte znovu s vyšším --budget."))
                     return
                 if pipe is not None or self.gpt:
                     r = self.srv.request("POST", "/api/claim", json={"edition": "gpt"} if self.gpt else
@@ -1609,11 +1826,12 @@ class Session:
                             self.summary()
                         continue
                     if r.status_code != 204:
-                        sys.exit(f"The server refused: {r.json().get('error', r.status_code)}")
+                        sys.exit(tr(f"The server refused: {r.json().get('error', r.status_code)}",
+                                    f"Server odmítl: {r.json().get('error', r.status_code)}"))
                 if self.renderer and self.render_job():
                     continue
                 if exit_when_done:
-                    log("Nothing is left to do right now. Thank you!")
+                    log(tr("Nothing is left to do right now. Thank you!", "Teď už není co dělat. Děkujeme!"))
                     return
                 self.wait()
 
@@ -1628,16 +1846,17 @@ class Session:
             self.rendered += 1
             self.render_seconds += secs
             where = self.places.describe(fid)
-            what = "Re-rendered as a check" if check else "Rendered"
-            log(f"[green]✓[/] {what} {where}  [dim]{secs:.0f} s · #{self.rendered}[/]" if CONSOLE.is_terminal
-                else f"{what.lower()} {fid} ({where}) in {secs:.0f} s ({self.rendered} so far)")
+            what = tr("Re-rendered as a check", "Kontrolně přerenderováno") if check else tr("Rendered", "Renderováno")
+            log(f"[ok]✓[/] {what} [place]{where}[/]  [dim]{secs:.0f} s · #{self.rendered}[/]" if CONSOLE.is_terminal
+                else tr(f"{what.lower()} {fid} ({where}) in {secs:.0f} s ({self.rendered} so far)",
+                        f"{what.lower()} {fid} ({where}) za {secs:.0f} s (celkem {self.rendered})"))
             if self.rendered % SUMMARY_EVERY == 0:
                 self.summary()
 
         try:
             self.renderer.run(job, self.progress, self.places.describe, done)
         except (RuntimeError, OSError, requests.RequestException) as e:
-            log(f"[yellow]![/] The render job stopped: {e}")
+            log(tr(f"[warn]![/] The render job stopped: {e}", f"[warn]![/] Renderování se zastavilo: {e}"))
             time.sleep(30)
         if self.rendered > before:
             self.check_verdicts()
@@ -1648,9 +1867,11 @@ class Session:
         from PIL import Image
         srv, p = self.srv, job["params"]
         if p.get("api") != "images/edits":
-            sys.exit("The server paints the GPT version in a way this client doesn't know. Please download the latest client.")
+            sys.exit(tr("The server paints the GPT version in a way this client doesn't know. Please download the latest client.",
+                        "Server maluje verzi GPT způsobem, který tento program nezná. Stáhněte si prosím nový program."))
         where = self.places.describe(job["frame_id"])
-        task = self.progress.add_task(f"Painting · {where}", total=None, stage="fetching the 3D render")
+        task = self.progress.add_task(tr(f"Painting · [place]{where}[/]", f"Maluji · [place]{where}[/]"), total=None,
+                                      stage=tr("fetching the 3D render", "stahuji 3D render"))
         self.busy = True
         stop = threading.Event()
 
@@ -1667,20 +1888,21 @@ class Session:
                 render = render.resize((px, px), Image.LANCZOS)
             buf = io.BytesIO()
             render.save(buf, "JPEG", quality=95)
-            self.progress.update(task, stage=f"OpenAI is painting it ({p['model']})")
+            self.progress.update(task, stage=tr(f"OpenAI is painting it ({p['model']})", f"OpenAI ho maluje ({p['model']})"))
             data, cost = self.gpt.paint(buf.getvalue(), p)
         except OpenAIError as e:
             stop.set()
             self.progress.remove_task(task)
             self.busy = False
-            log(f"[yellow]![/] OpenAI didn't paint {where}: {e}. The frame goes back to the pool after a while.")
+            log(tr(f"[warn]![/] OpenAI didn't paint {where}: {e}. The frame goes back to the pool after a while.",
+                   f"[warn]![/] OpenAI nenamalovalo {where}: {e}. Políčko se za chvíli vrátí ostatním."))
             time.sleep(10)
             return
         finally:
             stop.set()
         secs = time.time() - t
 
-        self.progress.update(task, stage="uploading")
+        self.progress.update(task, stage=tr("uploading", "odesílám"))
         out = Image.open(io.BytesIO(data)).convert("RGB")
         if out.size != (px, px):
             out = out.resize((px, px), Image.LANCZOS)
@@ -1692,28 +1914,34 @@ class Session:
         self.progress.remove_task(task)
         self.busy = False
         if up.status_code != 200:
-            log(f"[yellow]![/] The upload of {where} wasn't accepted: {up.json().get('error', up.status_code)}")
+            log(tr(f"[warn]![/] The upload of {where} wasn't accepted: {up.json().get('error', up.status_code)}",
+                   f"[warn]![/] Obraz {where} nebyl přijat: {up.json().get('error', up.status_code)}"))
             return
         self.done += 1
         self.seconds += secs
         if CONSOLE.is_terminal:
             link = f"{self.map}&f={job['frame_id']}"
-            log(f"[green]✓[/] Painted {where}  [dim]{secs:.0f} s · ${cost:.3f} · ${self.gpt.spent:.2f} of "
-                f"${self.gpt.budget:.2f} · #{self.done} · [link={link}]see it on the map[/link][/]")
+            log(tr(f"[ok]✓[/] Painted [place]{where}[/]  [dim]{secs:.0f} s · ${cost:.3f} · ${self.gpt.spent:.2f} of "
+                   f"${self.gpt.budget:.2f} · #{self.done} · [link={link}]see it on the map[/link][/]",
+                   f"[ok]✓[/] Namalováno [place]{where}[/]  [dim]{secs:.0f} s · {dec(cost, 3)} $ · {dec(self.gpt.spent, 2)} "
+                   f"z {dec(self.gpt.budget, 2)} $ · #{self.done} · [link={link}]na mapě[/link][/]"))
         else:
-            log(f"painted {job['frame_id']} ({where}) in {secs:.0f} s for ${cost:.3f} "
-                f"(${self.gpt.spent:.2f} this run, {self.done} frames)")
+            log(tr(f"painted {job['frame_id']} ({where}) in {secs:.0f} s for ${cost:.3f} "
+                   f"(${self.gpt.spent:.2f} this run, {self.done} frames)",
+                   f"namalováno {job['frame_id']} ({where}) za {secs:.0f} s za {dec(cost, 3)} $ "
+                   f"({dec(self.gpt.spent, 2)} $ v tomto spuštění, {self.done} políček)"))
         self.check_verdicts()
 
     def wait(self) -> None:
-        what = "Nothing to render right now" if self.device == "this computer" else "No frames are waiting right now"
+        what = (tr("Nothing to render right now", "Teď není co renderovat") if self.device == "this computer" else
+                tr("No frames are waiting right now", "Teď nečekají žádná políčka"))
         if not CONSOLE.is_terminal:
-            log(f"{what.lower()}, checking again in a minute")
+            log(tr(f"{what.lower()}, checking again in a minute", f"{what.lower()}, zkusím to znovu za minutu"))
             time.sleep(60)
             return
-        task = self.progress.add_task(what, total=None, stage="checking again in a minute")
+        task = self.progress.add_task(what, total=None, stage=tr("checking again in a minute", "zkusím to znovu za minutu"))
         for left in range(60, 0, -1):
-            self.progress.update(task, stage=f"checking again in {left} s")
+            self.progress.update(task, stage=tr(f"checking again in {left} s", f"znovu za {left} s"))
             time.sleep(1)
         self.progress.remove_task(task)
 
@@ -1724,10 +1952,12 @@ class Session:
         import gc
         srv, p = self.srv, job["params"]
         if p["pipeline"] != PIPELINE:
-            sys.exit("The server paints with a different setup. Please download the latest client.")
+            sys.exit(tr("The server paints with a different setup. Please download the latest client.",
+                        "Server maluje s jiným nastavením. Stáhněte si prosím nový program."))
         where = self.places.describe(job["frame_id"])
         device = str(prompt_embeds.device).split(":")[0]
-        task = self.progress.add_task(f"Making a correction · {where}", total=None, stage="reading the correction")
+        task = self.progress.add_task(tr(f"Making a correction · [place]{where}[/]", f"Dělám opravu · [place]{where}[/]"),
+                                      total=None, stage=tr("reading the correction", "čtu opravu"))
         self.busy = True
         stop = threading.Event()
 
@@ -1746,19 +1976,21 @@ class Session:
                 torch.mps.empty_cache()
             elif device == "cuda":
                 torch.cuda.empty_cache()
-            self.progress.update(task, stage="encoding it with the text model")
+            self.progress.update(task, stage=tr("encoding it with the text model", "převádím ji textovým modelem"))
             prompt = prompt_with(p["hint"])
             pe = encode_prompts([prompt], device)[0]
             up = srv.request("PUT", f"/api/correction/{job['lease_id']}/embeds", data=embeds_bytes(pe, prompt),
                              headers={"content-type": "application/octet-stream"})
             uploaded = up.status_code == 200
             if not uploaded:
-                log(f"[yellow]![/] The correction of {where} wasn't accepted: {up.json().get('error', up.status_code)}")
+                log(tr(f"[warn]![/] The correction of {where} wasn't accepted: {up.json().get('error', up.status_code)}",
+                       f"[warn]![/] Oprava {where} nebyla přijata: {up.json().get('error', up.status_code)}"))
         except Exception as e:  # noqa: BLE001 - out of memory and the like: it goes to someone else after a while
-            log(f"[yellow]![/] Couldn't make the correction of {where}: {e}. It goes to someone else after a while.")
+            log(tr(f"[warn]![/] Couldn't make the correction of {where}: {e}. It goes to someone else after a while.",
+                   f"[warn]![/] Opravu {where} se nepodařilo udělat: {e}. Za chvíli ji dostane někdo jiný."))
         finally:
             stop.set()
-            self.progress.update(task, stage="loading the painting model again")
+            self.progress.update(task, stage=tr("loading the painting model again", "znovu načítám malovací model"))
             pipe = load_pipeline(device)
             self.progress.remove_task(task)
             self.busy = False
@@ -1771,12 +2003,14 @@ class Session:
         the embeddings just made from its hint."""
         srv, p = self.srv, job["params"]
         if p["pipeline"] != PIPELINE:
-            sys.exit("The server paints with a different setup. Please download the latest client.")
+            sys.exit(tr("The server paints with a different setup. Please download the latest client.",
+                        "Server maluje s jiným nastavením. Stáhněte si prosím nový program."))
         check, correction = job.get("kind") == "check", job.get("kind") == "correction"
         where = self.places.describe(job["frame_id"])
-        what = ("Repainting a finished frame as a check" if check else "Painting a correction" if correction
-                else "Painting") + f" · {where}"
-        task = self.progress.add_task(what, total=p["steps"] + 2, stage="fetching the 3D render")
+        what = (tr("Repainting a finished frame as a check", "Kontrolně přemalovávám hotové políčko") if check else
+                tr("Painting a correction", "Maluji opravu") if correction else tr("Painting", "Maluji")) \
+            + f" · [place]{where}[/]"
+        task = self.progress.add_task(what, total=p["steps"] + 2, stage=tr("fetching the 3D render", "stahuji 3D render"))
         self.busy = True
 
         render = Image.open(io.BytesIO(srv.request("GET", job["input_url"]).content)).convert("RGB")
@@ -1788,7 +2022,9 @@ class Session:
             r = srv.request("GET", p["embeds_url"])
             r.raise_for_status()
             embeds = load(r.content)["prompt_embeds"].to(prompt_embeds.device)
-        self.progress.update(task, advance=1, stage=f"step 1 of {p['steps']}")
+        n = p["steps"]
+        stage = lambda k: tr(f"step {k} of {n}", f"krok {k} z {n}") if k <= n else tr("finishing", "dokončuji")
+        self.progress.update(task, completed=1, stage=stage(1))
 
         stop = threading.Event()
 
@@ -1796,10 +2032,23 @@ class Session:
             while not stop.wait(240):
                 srv.request("POST", f"/api/heartbeat/{job['lease_id']}", tries=2)
 
+        done = [0, time.time()]  # finished steps, and when the current one began
+
         def step_done(_pipe, step, _t, kwargs):
-            nxt = step + 2
-            self.progress.update(task, advance=1, stage=f"step {nxt} of {p['steps']}" if nxt <= p["steps"] else "finishing")
+            now = time.time()
+            took = now - done[1]
+            self.step_secs = took if self.step_secs is None else 0.7 * self.step_secs + 0.3 * took
+            done[0], done[1] = step + 1, now
+            self.progress.update(task, completed=1 + done[0], stage=stage(step + 2))
             return kwargs
+
+        def creep():  # a step takes a while: move the bar along by how long steps have taken here so far
+            while not stop.wait(0.25):
+                if self.step_secs and done[0] < n:
+                    part = min(0.95, (time.time() - done[1]) / self.step_secs)
+                    self.progress.update(task, completed=1 + done[0] + part)
+
+        threading.Thread(target=creep, daemon=True).start()
 
         # the most GPU memory this frame used, reported with the upload so the requirements rest on real cards
         mps = torch.backends.mps.is_available()
@@ -1823,9 +2072,12 @@ class Session:
         except (torch.OutOfMemoryError, RuntimeError) as e:
             if not isinstance(e, torch.OutOfMemoryError) and "out of memory" not in str(e):
                 raise
-            sys.exit("This computer ran out of graphics memory while painting, so it can't paint the main map. "
-                     "It can still make the 3D renders frames are painted from (start again with --render only), "
-                     "or paint the GPT version with OpenAI (--edition gpt).")
+            sys.exit(tr("This computer ran out of graphics memory while painting, so it can't paint the main map. "
+                        "It can still make the 3D renders frames are painted from (start again with --render only), "
+                        "or paint the GPT version with OpenAI (--edition gpt).",
+                        "Tomuto počítači při malování došla grafická paměť, takže hlavní mapu malovat nezvládne. "
+                        "Pořád ale může dělat 3D rendery, ze kterých se maluje (spusťte znovu s --render only), "
+                        "nebo malovat verzi GPT přes OpenAI (--edition gpt)."))
         finally:
             stop.set()
             if not mps and torch.cuda.is_available():
@@ -1836,7 +2088,7 @@ class Session:
                 torch.mps.empty_cache()
         secs = time.time() - t
 
-        self.progress.update(task, stage="uploading")
+        self.progress.update(task, completed=n + 1, stage=tr("uploading", "odesílám"))
         buf = io.BytesIO()
         out.save(buf, "WEBP", quality=90, method=6)
         up = srv.request("PUT", f"/api/result/{job['lease_id']}", data=buf.getvalue(), headers={
@@ -1845,21 +2097,29 @@ class Session:
         self.progress.remove_task(task)
         self.busy = False
         if up.status_code != 200:
-            log(f"[yellow]![/] The upload of {where} wasn't accepted: {up.json().get('error', up.status_code)}")
+            log(tr(f"[warn]![/] The upload of {where} wasn't accepted: {up.json().get('error', up.status_code)}",
+                   f"[warn]![/] Obraz {where} nebyl přijat: {up.json().get('error', up.status_code)}"))
             return
         self.seconds += secs
         if correction:
             self.corrected += 1
-            log(f"[green]✓[/] Made a correction of {where}  [dim]{secs:.0f} s · the organiser compares it with the "
-                "painting on the map[/]" if CONSOLE.is_terminal else f"made a correction of {job['frame_id']} ({where}) in {secs:.0f} s")
+            log(tr(f"[ok]✓[/] Made a correction of [place]{where}[/]  [dim]{secs:.0f} s · the organiser compares it with the "
+                   "painting on the map[/]",
+                   f"[ok]✓[/] Hotová oprava [place]{where}[/]  [dim]{secs:.0f} s · organizátor ji porovná s obrazem "
+                   "na mapě[/]") if CONSOLE.is_terminal
+                else tr(f"made a correction of {job['frame_id']} ({where}) in {secs:.0f} s",
+                        f"hotová oprava {job['frame_id']} ({where}) za {secs:.0f} s"))
             return
         self.done += 1
         if CONSOLE.is_terminal:
             link = f"{self.server}/map?f={job['frame_id']}"
-            kind = "Checked" if check else "Painted"
-            log(f"[green]✓[/] {kind} {where}  [dim]{secs:.0f} s · #{self.done} · [link={link}]see it on the map[/link][/]")
+            kind = tr("Checked", "Zkontrolováno") if check else tr("Painted", "Namalováno")
+            log(f"[ok]✓[/] {kind} [place]{where}[/]  [dim]{secs:.0f} s · #{self.done} · "
+                f"[link={link}]{tr('see it on the map', 'na mapě')}[/link][/]")
         else:
-            log(f"{'checked' if check else 'painted'} {job['frame_id']} ({where}) in {secs:.0f} s ({self.done} so far)")
+            kind = tr("checked", "zkontrolováno") if check else tr("painted", "namalováno")
+            log(tr(f"{kind} {job['frame_id']} ({where}) in {secs:.0f} s ({self.done} so far)",
+                   f"{kind} {job['frame_id']} ({where}) za {secs:.0f} s (celkem {self.done})"))
         self.check_verdicts()
 
 
@@ -1867,4 +2127,5 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        log("Stopped. Any frame in progress goes back to the pool after a while.")
+        log(tr("Stopped. Any frame in progress goes back to the pool after a while.",
+               "Zastaveno. Rozdělané políčko se za chvíli vrátí ostatním."))
