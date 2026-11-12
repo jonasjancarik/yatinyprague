@@ -40,5 +40,18 @@ class Czech(unittest.TestCase):
         self.assertTrue(pc.yes("", default=True))
 
 
+
+@unittest.skipIf(pc is None, "needs the painting client's packages")
+class Plain(unittest.TestCase):
+    def test_assistants_get_plain_lines(self):
+        from unittest import mock
+        quiet = {v: "" for v in (*pc.ASSISTANT_VARS, "YATINYPRAGUE_PLAIN")}
+        with mock.patch.dict(pc.os.environ, quiet):
+            self.assertFalse(pc.plain_wanted(False))
+            self.assertTrue(pc.plain_wanted(True))
+        with mock.patch.dict(pc.os.environ, {**quiet, "CODEX_SANDBOX": "seatbelt"}):
+            self.assertTrue(pc.plain_wanted(False))
+
+
 if __name__ == "__main__":
     unittest.main()

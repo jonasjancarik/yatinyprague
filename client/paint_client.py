@@ -130,6 +130,25 @@ def system_lang() -> str:
     return "en"
 
 
+# set when an AI coding assistant runs the painter: Claude Code (CLAUDECODE, AI_AGENT), Codex (CODEX_SANDBOX…),
+# Gemini CLI (GEMINI_CLI). They may give it a pseudo-terminal, where the live status line would redraw
+# into their output several times a second.
+ASSISTANT_VARS = ("CLAUDECODE", "AI_AGENT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "GEMINI_CLI")
+
+
+def plain_wanted(flag: bool) -> bool:
+    """One plain line per event instead of boxes, colours and a live status line."""
+    return flag or bool(os.environ.get("YATINYPRAGUE_PLAIN")) or any(os.environ.get(v) for v in ASSISTANT_VARS)
+
+
+PLAIN = False  # main sets it from plain_wanted()
+
+
+def interactive() -> bool:
+    """Whether to ask questions: only with a person typing at a terminal, never for an assistant."""
+    return sys.stdin.isatty() and not PLAIN
+
+
 def yes(answer: str, default: bool = False) -> bool:
     """An answer to a [y/N] question, in English or Czech (a, ano)."""
     a = answer.strip().lower()
@@ -309,7 +328,7 @@ def get_token(server: str, a) -> str:
                    f"tento počítač už maluje jako {saved['name']}; --name přeskakuji "
                    f'(jméno změníte pomocí --rename "{a.name}")'))
         return saved["token"]
-    asking = a.name is None and sys.stdin.isatty()
+    asking = a.name is None and interactive()
     if asking:
         print(tr("\nWelcome to Yet Another Tiny Prague! Your name appears on the map's leaderboard next to the frames you paint.",
                  "\nVítejte v projektu Yet Another Tiny Prague! Vaše jméno se objeví v žebříčku u políček, která namalujete."))
@@ -336,7 +355,7 @@ def get_token(server: str, a) -> str:
 def offer_newsletter(srv: Server, server: str, email: str | None) -> None:
     """Sign up for email updates with --newsletter, or ask once per server when run from a terminal."""
     keys = load_keys()
-    if not email and (keys.get(server, {}).get("news_asked") or not sys.stdin.isatty()):
+    if not email and (keys.get(server, {}).get("news_asked") or not interactive()):
         return
     r = srv.request("GET", "/api/newsletter", tries=2)
     if r.status_code != 200 or not r.json().get("enabled"):
@@ -684,7 +703,7 @@ def offer_blender(render: str) -> tuple[str, str] | None:
     if not build:
         return None
     keys = load_keys()
-    if sys.stdin.isatty():
+    if interactive():
         if keys.get("blender_declined") and render != "only":
             return None
         answer = ask(tr(f"Blender isn't installed. The painter can download its own copy (Blender {PORTABLE_BLENDER}, "
@@ -1139,7 +1158,7 @@ def get_openai_key(a) -> str:
             return key
     except OSError:
         pass
-    if not sys.stdin.isatty():
+    if not interactive():
         sys.exit(tr("Painting the GPT version needs your OpenAI API key: set OPENAI_API_KEY (from "
                     "platform.openai.com/api-keys). It goes only to OpenAI, never to the map's server.",
                     "Malování verze GPT potřebuje váš API klíč od OpenAI: nastavte OPENAI_API_KEY (z "
@@ -1263,7 +1282,7 @@ def choose_edition(a, srv: Server, server: str) -> str:
         choice = a.edition
     elif saved := (keys.get(server) or {}).get("edition"):
         return saved
-    elif sys.stdin.isatty():
+    elif interactive():
         choice = ask_edition(srv)
     else:
         return "flux"
@@ -1398,11 +1417,16 @@ def main() -> None:
     ap.add_argument("--demo", action="store_true", help="show what painting looks like, without signing up, "
                     "downloading the model or using the GPU (3 pretend frames; --max-frames for more)")
     ap.add_argument("--demo-step", type=float, default=2.5, help=argparse.SUPPRESS)
+    ap.add_argument("--plain", action="store_true", help="write one plain line per event, without colours or a "
+                    "live status line (automatic for AI coding assistants and when the output isn't a terminal; "
+                    "also YATINYPRAGUE_PLAIN=1)")
     ap.add_argument("--lang", choices=["en", "cs"], help="the language to talk in: en (English) or cs (Czech); "
                     "by default the computer's own (also YATINYPRAGUE_LANG)")
     a = ap.parse_args()
-    global LANG
+    global LANG, CONSOLE, PLAIN
     LANG = a.lang or system_lang()
+    if PLAIN := plain_wanted(a.plain):
+        CONSOLE = Console(highlight=False, theme=THEME, force_terminal=False)
 
     if a.demo:
         return demo(a)
@@ -1777,7 +1801,7 @@ class Session:
         size = folder_bytes(r.dir) if r else 0
         if not size:
             return
-        if not sys.stdin.isatty():
+        if not interactive():
             log(tr(f"The 3D model data stays in {r.dir} ({gb(size)}) for next time; --clean deletes it.",
                    f"Data 3D modelu zůstávají v {r.dir} ({gb(size)}) na příště; --clean je smaže."))
             return

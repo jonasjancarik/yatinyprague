@@ -658,7 +658,7 @@ const TEXT = {
         "Ask me what name I'd like on the project's leaderboard, or whether I'd rather get a random one." +
           (news ? " Also ask whether I'd like occasional email updates about the map; if I give you an address, add --newsletter \"<my email>\" to the command below." : ""),
         (cents ? "If I chose the main map or only renders, start" : "Start") + " the painter as a background process, because it keeps running until it's stopped:\n" +
-          "   uv run " + clientUrl + (cents ? " --edition flux" : "") + ' --name "<my name>"\n' +
+          "   uv run " + clientUrl + " --plain" + (cents ? " --edition flux" : "") + ' --name "<my name>"\n' +
           "   Leave out --name for a random name. If this computer only makes renders, add --render only. The first start downloads about 7.5 GB of model files for painting, plus Blender if needed; renders download parts of the city's 3D model, about 1 GB each, and keep at most 20 GB of them. Watch its output until it reports the first painted frame or finished render. Then tell me how long it took, how to stop the painter, and how to start it again later. The same command works again, and it remembers my name.",
         cents && "If I chose the GPT version or both, don't ask for my OpenAI API key and don't handle it yourself. Ask me the most I want to spend in one run (the painter stops before it goes over; without --budget the limit is $5), then give me the command to run in my own terminal instead of starting it yourself:\n" +
           "   both maps: uv run " + clientUrl + ' --edition both --name "<my name>" --budget <amount>\n' +
@@ -769,7 +769,7 @@ const TEXT = {
         "Zeptej se mě, pod jakým jménem chci být v žebříčku projektu, nebo jestli chci náhodné jméno." +
           (news ? " Zeptej se mě taky, jestli chci občas dostávat novinky o mapě e-mailem; pokud ti adresu dám, přidej k příkazu níže --newsletter \"<můj e-mail>\"." : ""),
         (cents ? "Pokud chci hlavní mapu nebo jen rendery, spusť" : "Spusť") + " malování jako proces na pozadí, protože běží, dokud ho někdo nezastaví:\n" +
-          "   uv run " + clientUrl + " --lang cs" + (cents ? " --edition flux" : "") + ' --name "<moje jméno>"\n' +
+          "   uv run " + clientUrl + " --lang cs --plain" + (cents ? " --edition flux" : "") + ' --name "<moje jméno>"\n' +
           "   Pro náhodné jméno vynech --name. Pokud tento počítač dělá jen rendery, přidej --render only. První spuštění stáhne asi 7,5 GB souborů s modelem pro malování a v případě potřeby i Blender; rendery stahují části 3D modelu města, každou asi 1 GB, a drží jich nejvýš 20 GB. Sleduj výstup, dokud neohlásí první namalované políčko nebo hotový render. Pak mi řekni, jak dlouho to trvalo, jak malování zastavit a jak ho později znovu spustit. Stačí stejný příkaz a jméno si pamatuje.",
         cents && "Pokud chci verzi GPT nebo obě mapy, neptej se mě na API klíč od OpenAI a nepracuj s ním. Zeptej se mě, kolik nejvýš chci za jedno spuštění utratit (malování se zastaví dřív, než limit překročí; bez --budget je limit 5 $), a pak mi dej příkaz, který spustím ve svém terminálu sám:\n" +
           "   obě mapy: uv run " + clientUrl + ' --lang cs --edition both --name "<moje jméno>" --budget <částka>\n' +

@@ -152,6 +152,9 @@ quits right away. With its output going to a file instead, it writes one plain l
 it paints three pretend frames at real places, using the server's public numbers.
 The painter talks Czech on a computer set to Czech (or with `--lang cs`, which the Czech website's
 commands include) and English otherwise.
+With `--plain` it writes one plain line per event and asks no questions, which suits AI coding
+assistants; it switches this on by itself when one runs it (Claude Code, Codex and Gemini CLI set
+variables it looks for), and the website's assistant prompt passes it anyway.
 
 The first start downloads about 7.5 GB of model weights. After that, each frame takes about
 40–90 s on an M5 MacBook with nothing else heavy running (up to about 2 minutes when it's busy),
