@@ -8,13 +8,18 @@ large (scale 2), so its blocks are 1536 px, cut into 2 x 2 tiles of 768 px, and 
 more level. Each level above halves the scale, so level 0 is the whole city in one tile. Edge tiles at smaller levels are cut to the map's size (not padded), which
 is what OpenSeadragon expects.
 
+Before blending, each painting's water is evened out to one colour for its painter (water.py), so
+the river doesn't change shade where frames meet; the evened paintings are cached next to the originals.
+
 Each view (h0, h90, ...) has its own pyramid. Tiles are kept in <cache>/tiles/<view>/<level>/<x>_<y>.webp
 (paintings, shared by all views, in <cache>/paintings) and uploaded to the coordinator. Adding frames
 outside the current grid shifts i0/j0, so after that rebuild everything with `admin.py tiles`.
 """
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import math
 from pathlib import Path
 
@@ -22,6 +27,7 @@ import numpy as np
 from PIL import Image
 
 from camera import Camera
+from water import colour_for, even_water
 
 
 def seam_weight(size: int, overlap: int, fade: int | None = None) -> np.ndarray:
@@ -48,10 +54,11 @@ def seam_weight(size: int, overlap: int, fade: int | None = None) -> np.ndarray:
 
 class MapTiles:
     def __init__(self, frames: list[dict], fetch, upload, cache: Path, view: str, scale: int = 1,
-                 fade: int | None = None):
+                 fade: int | None = None, water: dict | None = None):
         """frames: one view's /api/frames rows; fetch(path) -> bytes; upload(level, x, y, webp bytes);
         cache: a folder for this coordinator's paintings and tiles; scale: paintings' size over frame_px;
-        fade: seam fade in frame pixels (seam_weight), None for the whole overlap."""
+        fade: seam fade in frame pixels (seam_weight), None for the whole overlap;
+        water: water colours by pipeline (project.json "water", water.py), None to leave water as painted."""
         self.paintings, self.local = cache / "paintings", cache / "tiles" / view
         cam = Camera.load()
         self.k = scale
@@ -65,6 +72,7 @@ class MapTiles:
         self.top = max(0, math.ceil(math.log2(max(self.cols, self.rows) * scale)))
         self.accepted = {(f["i"], f["j"]): f for f in frames if f["status"] == "accepted"}
         self.weight = seam_weight(self.F, self.F - self.B, fade and fade * scale)
+        self.water = water or {}
 
     # ---------------------------------------------------------------- geometry
     def level_size(self, level: int) -> tuple[int, int]:
@@ -85,10 +93,20 @@ class MapTiles:
         if not p.exists():
             self.paintings.mkdir(parents=True, exist_ok=True)
             p.write_bytes(self.fetch(f"/api/painting/{f['r']}"))
+        colour = colour_for(f.get("pipeline"), self.water)
+        if colour is not None:
+            tag = hashlib.sha1(json.dumps([colour, self.F]).encode()).hexdigest()[:8]
+            evened = self.paintings / f"{f['id']}_{f['r']}_water{tag}.webp"
+            if evened.exists():
+                return np.asarray(Image.open(evened).convert("RGB"), np.float32)
         im = Image.open(p).convert("RGB")
         if im.size != (self.F, self.F):
             im = im.resize((self.F, self.F), Image.LANCZOS)
-        return np.asarray(im, np.float32)
+        rgb = np.asarray(im)
+        if colour is not None:
+            rgb = even_water(rgb, f["id"], colour)
+            Image.fromarray(rgb).save(evened, "WEBP", lossless=True)
+        return rgb.astype(np.float32)
 
     def build_base(self, x: int, y: int) -> Image.Image | None:
         """The block frame (i0 + x, j0 + y) owns, before it is cut into tiles."""

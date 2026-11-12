@@ -1,10 +1,11 @@
 """Stitch every accepted painting into one map image.
 
-uv run pipeline/export_map.py out/map.png [--view h0] [--max-px 16000] [--fade 64]
+uv run pipeline/export_map.py out/map.png [--view h0] [--max-px 16000] [--fade 64] [--as-painted]
 
 Frames sit on a fixed grid with a 768 px step, so neighbours overlap by 256 px;
 the overlap is blended with a linear ramp, or with --fade, crossed over within that many
-px in its middle (tiles.seam_weight). Missing frames stay transparent.
+px in its middle (tiles.seam_weight). Water is evened out to one colour per painter first,
+like on the map (water.py; --as-painted leaves it). Missing frames stay transparent.
 For the full city, turn the result into zoomable tiles with
 `vips dzsave out/map.png out/map --suffix .webp[Q=86]`.
 """
@@ -23,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from admin import SERVER, URL  # noqa: E402  (also loads the admin token)
 from camera import ROOT, Camera  # noqa: E402
 from tiles import seam_weight  # noqa: E402
+from water import colour_for, colours, even_water  # noqa: E402
 
 CACHE = ROOT / "data" / "map" / SERVER / "paintings"  # shared with tiles.py
 
@@ -35,7 +37,9 @@ def main() -> None:
     ap.add_argument("--fade", type=int, default=None,
                     help="cross over between neighbours within this many px in the middle of their "
                          "overlap, instead of across all of it")
+    ap.add_argument("--as-painted", action="store_true", help="leave each painting's water as painted")
     a = ap.parse_args()
+    water = {} if a.as_painted else colours()
     cam = Camera.load()
     F, S = cam.frame_px, cam.step_px
     ov = F - S
@@ -59,7 +63,10 @@ def main() -> None:
         p = CACHE / f"{f['id']}_{f['r']}.webp"
         if not p.exists():
             p.write_bytes(requests.get(f"{URL}/api/painting/{f['r']}", timeout=120).content)
-        im = np.asarray(Image.open(io.BytesIO(p.read_bytes())).convert("RGB").resize((F, F)), np.float32)
+        im = np.asarray(Image.open(io.BytesIO(p.read_bytes())).convert("RGB").resize((F, F)))
+        if (colour := colour_for(f.get("pipeline"), water)) is not None:
+            im = even_water(im, f["id"], colour)
+        im = im.astype(np.float32)
         y, x = (f["j"] - j0) * S, (f["i"] - i0) * S
         acc[y:y + F, x:x + F] += im * w
         wsum[y:y + F, x:x + F] += w

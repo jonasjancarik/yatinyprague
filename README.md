@@ -78,7 +78,11 @@ export_map.py   stitch accepted frames
   the first view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
   (the block that frame owns, blended with its neighbours like `export_map.py`; the GPT version's
   2048 px paintings give 2 × 2 tiles per frame and one more level), then levels at half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
-  rebuilt; the page picks them up within a minute.
+  rebuilt; the page picks them up within a minute. Before blending, each painting's water is
+  evened out to one colour for whoever painted it (`pipeline/water.py`, colours in `project.json`
+  under `"water"`), so the river doesn't change shade where frames meet. Ripples, bridges and boats
+  stay as painted. A new LoRA needs its colour measured once with `uv run pipeline/water.py measure
+  <folder of its paintings>`; until then its water is left as painted.
 - **Email updates** are optional: a sign-up form on the website, a one-time question in the
   painting client (Enter skips; `--newsletter you@example.com` for scripts), and a line in the
   AI-assistant prompt. They follow the same pattern as the Mayrovka site: addresses sit in their own
@@ -249,7 +253,8 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
 6. **Review and export.** `review --watch` keeps checking new paintings as they arrive. It also
    makes the small thumbnails for the progress page and updates the tiles of the painted map
    (`admin.py thumbs` and `admin.py tiles` rebuild them all). It keeps paintings and tiles in
-   `data/map/<server>/`, so run it from one machine:
+   `data/map/<server>/`, so run it from one machine. The first tile build also downloads the
+   OpenStreetMap extract (about 70 MB) for the river's outline, kept in `data/osm/`:
    ```bash
    uv run pipeline/admin.py review --watch
    uv run pipeline/export_map.py out/map.png
@@ -460,5 +465,5 @@ uv run python -m unittest discover -s tests
 
 3D city model © IPR Praha (open data, CC BY 4.0). Image model FLUX.2 klein 4B by Black Forest Labs
 (Apache 2.0). FastCello LoRA `handful/fastcello-flux2-klein-4b` and the overall method by
-Marcelo Eduardo. Buildings and landmarks © OpenStreetMap contributors (ODbL); ground heights for
+Marcelo Eduardo. Buildings, landmarks and water © OpenStreetMap contributors (ODbL); ground heights for
 landmark hints from the EU-DEM (Copernicus).

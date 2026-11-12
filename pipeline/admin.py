@@ -52,6 +52,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from camera import ROOT, parse_frame_id, views  # noqa: E402
 from checks import judge, judge_match, judge_render, same_render  # noqa: E402
 from tiles import MapTiles  # noqa: E402
+from water import colours as water_colours  # noqa: E402
 
 URL = os.environ.get("YATINYPRAGUE_URL", "http://localhost:8787").rstrip("/")
 # local records and caches are kept per coordinator, so the local test server and the live one don't mix
@@ -159,7 +160,8 @@ def map_tiles(view: str, edition: str = "flux") -> MapTiles:
         call("PUT", f"/admin/tile/{ed(edition)}{view}/{level}/{x}/{y}", data=data, headers={"content-type": "image/webp"})
     cache = ROOT / "data" / "map" / SERVER / ("" if edition == "flux" else edition)
     return MapTiles(call("GET", "/api/frames", params={"view": view, "edition": edition}).json(),
-                    lambda path: call("GET", path).content, upload, cache, view, scale=TILE_SCALE.get(edition, 1))
+                    lambda path: call("GET", path).content, upload, cache, view, scale=TILE_SCALE.get(edition, 1),
+                    water=water_colours())
 
 
 def publish_pending() -> None:
