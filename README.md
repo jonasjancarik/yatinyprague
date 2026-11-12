@@ -246,7 +246,9 @@ Python tools use uv (`uv sync`), and the coordinator uses npm with Wrangler.
    uv run pipeline/admin.py asset assets/prompt_embeds.safetensors
    uv run pipeline/admin.py asset client/paint_client.py
    ```
-   Publish the client again whenever it changes; it's served at `/paint_client.py`. People sign
+   Publish the client again whenever it changes; it's served at `/paint_client.py`. When the
+   LoRA or prompt changes, export and publish `prompt_embeds.safetensors` again too: clients keep
+   their copy until its painting setup no longer matches theirs, then download the new one. People sign
    themselves up, either from the client or from the website, with a chosen or random name.
    Names are unique regardless of case, and each address can create 5 sign-ups per hour.
    `admin.py volunteer "Name"` still creates a key by hand. Admin commands talk to

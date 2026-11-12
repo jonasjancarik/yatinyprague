@@ -431,6 +431,31 @@ def embeds_bytes(pe, prompt: str) -> bytes:
     return save({"prompt_embeds": pe.contiguous()}, metadata={"prompt": prompt, "pipeline": PIPELINE})
 
 
+def embeds_pipeline(path: Path) -> str | None:
+    """The painting setup a prompt embeddings file was made for (its "pipeline" note)."""
+    from safetensors import safe_open
+    with safe_open(str(path), "np") as f:
+        return (f.metadata() or {}).get("pipeline")
+
+
+def plain_embeds(srv) -> Path:
+    """The plain prompt's embeddings: downloaded once, and again whenever the painting setup changes
+    (a new LoRA comes with a new prompt), so a kept copy from an older setup is never used."""
+    path = CACHE / EMBEDS
+    if path.exists() and embeds_pipeline(path) == PIPELINE:
+        return path
+    r = srv.request("GET", f"/api/asset/{EMBEDS}")
+    r.raise_for_status()
+    part = path.with_suffix(".part")
+    part.write_bytes(r.content)
+    if embeds_pipeline(part) != PIPELINE:
+        part.unlink()
+        raise SystemExit("The server's prompt embeddings are for a different painting setup than this client. "
+                         "Please try again later, or tell the organiser.")
+    part.replace(path)
+    return path
+
+
 def export_prompt_embeds(out: str, hint: str | None = None) -> None:
     """Admin only: encode the prompt (with a landmark hint, if given) once, for the clients to download."""
     from safetensors.torch import save_file
@@ -1228,11 +1253,7 @@ def main() -> None:
     if gpt_session:
         gpt_session.header()
     CACHE.mkdir(parents=True, exist_ok=True)
-    emb_path = CACHE / EMBEDS
-    if not emb_path.exists():
-        r = srv.request("GET", f"/api/asset/{EMBEDS}")
-        r.raise_for_status()
-        emb_path.write_bytes(r.content)
+    emb_path = plain_embeds(srv)
     prompt_embeds = load_file(emb_path)["prompt_embeds"].to(device)
     # the GPT version starts at once, and keeps going while the free model downloads and loads
     alongside = paint_alongside(gpt_session, a.max_frames, a.exit_when_done) if gpt_session else None
