@@ -1,10 +1,10 @@
 """Stitch every accepted painting into one map image.
 
-uv run pipeline/export_map.py out/map.png [--view h0] [--max-px 16000] [--fade 64] [--as-painted]
+uv run pipeline/export_map.py out/map.png [--view h0] [--max-px 16000] [--fade 64|none] [--as-painted]
 
 Frames sit on a fixed grid with a 768 px step, so neighbours overlap by 256 px;
-the overlap is blended with a linear ramp, or with --fade, crossed over within that many
-px in its middle (tiles.seam_weight). Water is evened out to one colour per painter first,
+like on the map, neighbours cross over within project.json's seam_fade_px in the middle of
+their overlap (tiles.seam_weight; --fade sets another width, --fade none blends across all of it). Water is evened out to one colour per painter first,
 like on the map (water.py; --as-painted leaves it). Missing frames stay transparent.
 For the full city, turn the result into zoomable tiles with
 `vips dzsave out/map.png out/map --suffix .webp[Q=86]`.
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import sys
 from pathlib import Path
 
@@ -34,9 +35,10 @@ def main() -> None:
     ap.add_argument("out")
     ap.add_argument("--view", default="h0", help="which view to stitch (project.json views)")
     ap.add_argument("--max-px", type=int, default=16000)
-    ap.add_argument("--fade", type=int, default=None,
-                    help="cross over between neighbours within this many px in the middle of their "
-                         "overlap, instead of across all of it")
+    ap.add_argument("--fade", default=json.loads((ROOT / "project.json").read_text()).get("seam_fade_px"),
+                    type=lambda v: None if v == "none" else int(v),
+                    help="cross over between neighbours within this many px in the middle of their overlap "
+                         "(default: seam_fade_px in project.json, like the map); none blends across all of it")
     ap.add_argument("--as-painted", action="store_true", help="leave each painting's water as painted")
     a = ap.parse_args()
     water = {} if a.as_painted else colours()

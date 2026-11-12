@@ -54,5 +54,6 @@
       "midtones": 5,
       "highlights": -5
     }
-  }
+  },
+  "seam_fade_px": 64
 }

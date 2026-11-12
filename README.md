@@ -76,7 +76,8 @@ export_map.py   stitch accepted frames
   next view and keep the same spot on the ground in the middle of the screen; a compass shows
   where north is. `/map?view=h270` opens a view and `/map?f=h90_f1_0` one frame (`f1_0` opens it in
   the first view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
-  (the block that frame owns, blended with its neighbours like `export_map.py`; the GPT version's
+  (the block that frame owns, blended with its neighbours like `export_map.py`: each painting stays
+  whole up to the middle of their 256 px overlap and crosses over within `seam_fade_px` there, 64 px; the GPT version's
   2048 px paintings give 2 × 2 tiles per frame and one more level), then levels at half scale each, up to the whole city in one tile. Only tiles near newly accepted frames are
   rebuilt; the page picks them up within a minute. Before blending, each painting's water is
   evened out to one colour for whoever painted it (`pipeline/water.py`, colours in `project.json`

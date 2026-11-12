@@ -154,6 +154,8 @@ def upload_thumb(frame_id: str, painting: Image.Image, edition: str = "flux") ->
 
 # GPT paintings are 2048 px, twice the main map's frames, so its map gets one more zoom level
 TILE_SCALE = {"flux": 1, "gpt": 2}
+# neighbours cross over within this many px in the middle of their overlap (tiles.seam_weight)
+SEAM_FADE = json.loads((ROOT / "project.json").read_text()).get("seam_fade_px")
 
 
 def map_tiles(view: str, edition: str = "flux") -> MapTiles:
@@ -162,7 +164,7 @@ def map_tiles(view: str, edition: str = "flux") -> MapTiles:
     cache = ROOT / "data" / "map" / SERVER / ("" if edition == "flux" else edition)
     return MapTiles(call("GET", "/api/frames", params={"view": view, "edition": edition}).json(),
                     lambda path: call("GET", path).content, upload, cache, view, scale=TILE_SCALE.get(edition, 1),
-                    water=water_colours(), tone=tones())
+                    fade=SEAM_FADE, water=water_colours(), tone=tones())
 
 
 def publish_pending() -> None:
