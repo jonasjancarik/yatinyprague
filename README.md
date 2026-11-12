@@ -82,7 +82,12 @@ export_map.py   stitch accepted frames
   evened out to one colour for whoever painted it (`pipeline/water.py`, colours in `project.json`
   under `"water"`), so the river doesn't change shade where frames meet. Ripples, bridges and boats
   stay as painted. A new LoRA needs its colour measured once with `uv run pipeline/water.py measure
-  <folder of its paintings>`; until then its water is left as painted.
+  <folder of its paintings>`; until then its water is left as painted. Then the map's colour and
+  tone are adjusted per LoRA (`pipeline/tone.py`, settings in `project.json` under `"tone"`: warmth,
+  saturation, brightness, contrast, shadows, midtones, highlights, each -100 to 100). This changes
+  only the tiles; stored paintings and the checks stay as painted. Each build starts from the
+  original painting, so after changing the numbers `admin.py tiles` remakes every tile without
+  adjusting anything twice.
 - **Email updates** are optional: a sign-up form on the website, a one-time question in the
   painting client (Enter skips; `--newsletter you@example.com` for scripts), and a line in the
   AI-assistant prompt. They follow the same pattern as the Mayrovka site: addresses sit in their own

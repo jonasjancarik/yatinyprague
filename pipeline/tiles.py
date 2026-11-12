@@ -10,6 +10,7 @@ is what OpenSeadragon expects.
 
 Before blending, each painting's water is evened out to one colour for its painter (water.py), so
 the river doesn't change shade where frames meet; the evened paintings are cached next to the originals.
+Then each painting's colour and tone are adjusted for its pipeline (tone.py, project.json "tone").
 
 Each view (h0, h90, ...) has its own pyramid. Tiles are kept in <cache>/tiles/<view>/<level>/<x>_<y>.webp
 (paintings, shared by all views, in <cache>/paintings) and uploaded to the coordinator. Adding frames
@@ -27,6 +28,7 @@ import numpy as np
 from PIL import Image
 
 from camera import Camera
+from tone import adjust, tone_for
 from water import colour_for, even_water
 
 
@@ -54,11 +56,12 @@ def seam_weight(size: int, overlap: int, fade: int | None = None) -> np.ndarray:
 
 class MapTiles:
     def __init__(self, frames: list[dict], fetch, upload, cache: Path, view: str, scale: int = 1,
-                 fade: int | None = None, water: dict | None = None):
+                 fade: int | None = None, water: dict | None = None, tone: dict | None = None):
         """frames: one view's /api/frames rows; fetch(path) -> bytes; upload(level, x, y, webp bytes);
         cache: a folder for this coordinator's paintings and tiles; scale: paintings' size over frame_px;
         fade: seam fade in frame pixels (seam_weight), None for the whole overlap;
-        water: water colours by pipeline (project.json "water", water.py), None to leave water as painted."""
+        water: water colours by pipeline (project.json "water", water.py), None to leave water as painted;
+        tone: colour and tone adjustments by pipeline (project.json "tone", tone.py), None to leave them."""
         self.paintings, self.local = cache / "paintings", cache / "tiles" / view
         cam = Camera.load()
         self.k = scale
@@ -73,6 +76,7 @@ class MapTiles:
         self.accepted = {(f["i"], f["j"]): f for f in frames if f["status"] == "accepted"}
         self.weight = seam_weight(self.F, self.F - self.B, fade and fade * scale)
         self.water = water or {}
+        self.tone = tone or {}
 
     # ---------------------------------------------------------------- geometry
     def level_size(self, level: int) -> tuple[int, int]:
@@ -89,6 +93,14 @@ class MapTiles:
 
     # ---------------------------------------------------------------- building
     def painting(self, f: dict) -> np.ndarray:
+        """A painting as the map shows it: water evened out, then colour and tone adjusted. Both start
+        from the original painting, so changing either setting never adjusts an adjusted picture."""
+        rgb = self.evened(f)
+        if (t := tone_for(f.get("pipeline"), self.tone)) is not None:
+            rgb = adjust(rgb, t)
+        return rgb.astype(np.float32)
+
+    def evened(self, f: dict) -> np.ndarray:
         p = self.paintings / f"{f['id']}_{f['r']}.webp"
         if not p.exists():
             self.paintings.mkdir(parents=True, exist_ok=True)
@@ -98,7 +110,7 @@ class MapTiles:
             tag = hashlib.sha1(json.dumps([colour, self.F]).encode()).hexdigest()[:8]
             evened = self.paintings / f"{f['id']}_{f['r']}_water{tag}.webp"
             if evened.exists():
-                return np.asarray(Image.open(evened).convert("RGB"), np.float32)
+                return np.asarray(Image.open(evened).convert("RGB"))
         im = Image.open(p).convert("RGB")
         if im.size != (self.F, self.F):
             im = im.resize((self.F, self.F), Image.LANCZOS)
@@ -106,7 +118,7 @@ class MapTiles:
         if colour is not None:
             rgb = even_water(rgb, f["id"], colour)
             Image.fromarray(rgb).save(evened, "WEBP", lossless=True)
-        return rgb.astype(np.float32)
+        return rgb
 
     def build_base(self, x: int, y: int) -> Image.Image | None:
         """The block frame (i0 + x, j0 + y) owns, before it is cut into tiles."""

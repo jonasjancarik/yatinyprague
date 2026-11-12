@@ -44,5 +44,15 @@
       -4.2,
       -23.1
     ]
+  },
+  "tone": {
+    "fastcello": {
+      "warmth": -75,
+      "brightness": 7,
+      "contrast": 10,
+      "shadows": -12,
+      "midtones": 5,
+      "highlights": -5
+    }
   }
 }
