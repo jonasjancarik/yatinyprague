@@ -1051,13 +1051,44 @@ def get_openai_key(a) -> str:
     return key
 
 
-def local_gpu() -> bool:
-    """Whether this computer can run the free painting model: an Apple Silicon Mac or an NVIDIA GPU."""
+# What painting the main map needs. Measured on an M5 Mac: the painter uses 18.7 GB of memory while it
+# paints a frame (the model alone is 7.4 GB), so a "24 GB" Mac is the smallest that paints without swapping.
+# The NVIDIA figure is the model plus the working memory of one 1024 px frame; not yet measured on a card.
+PAINT_MIN_RAM = 23.5 * 2**30
+PAINT_MIN_VRAM = 11.5 * 2**30
+PAINT_MIN_DISK = 10 * 2**30
+
+
+def paint_shortfall() -> str | None:
+    """Why this computer can't paint the main map, or None when it can."""
     try:
         import torch
     except ImportError:  # /paint_gpt.py leaves PyTorch out
-        return False
-    return torch.backends.mps.is_available() or torch.cuda.is_available()
+        return "this copy of the painter only paints the GPT version"
+    if torch.backends.mps.is_available():
+        ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        if ram < PAINT_MIN_RAM:
+            return f"it needs a Mac with 24 GB of memory or more (this one has {gb(ram)})"
+    elif torch.cuda.is_available():
+        vram = torch.cuda.get_device_properties(0).total_memory
+        if vram < PAINT_MIN_VRAM:
+            return f"it needs an NVIDIA graphics card with 12 GB of memory or more (this one has {gb(vram)})"
+    else:
+        return "it needs an Apple Silicon Mac or an NVIDIA graphics card"
+    if not model_downloaded():
+        import shutil
+
+        from huggingface_hub import constants
+        cache = Path(constants.HF_HUB_CACHE)
+        cache.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(cache).free < PAINT_MIN_DISK:
+            return f"it needs about 10 GB of free disk space for the painting model, in {cache}"
+    return None
+
+
+def local_gpu() -> bool:
+    """Whether this computer can run the free painting model."""
+    return paint_shortfall() is None
 
 
 def gpt_offer(srv: Server) -> tuple[bool, float]:
@@ -1079,9 +1110,8 @@ def ask_edition(srv: Server) -> str:
     cents = round(per * 100)
     gpt = (f"The GPT version, painted with OpenAI's image model on your own OpenAI account: about {cents} US cents "
            "a frame. Please use only OpenAI credit you'd otherwise leave unused.")
-    if not local_gpu():
-        print("\nThis computer has no graphics card the free painting model can use (it needs an Apple Silicon Mac "
-              f"or an NVIDIA card). It can still help with\n  {gpt}")
+    if why := paint_shortfall():
+        print(f"\nThis computer can't run the free painting model: {why}. It can still help with\n  {gpt}")
         return "gpt" if ask("Paint the GPT version? [y/N] ").lower() in ("y", "yes") else "flux"
     print("\nWhich map should this computer help \"paint\"?\n"
           "  1  The main map, painted here with a free open image model (the first start downloads about 7.5 GB)\n"
@@ -1236,6 +1266,9 @@ def main() -> None:
             session.summary(final=True)
         return session.offer_cleanup()
 
+    if why := paint_shortfall():
+        sys.exit(f"This computer can't paint the main map: {why}. It can still make the 3D renders frames are "
+                 "painted from (start again with --render only), or paint the GPT version with OpenAI (--edition gpt).")
     from diffusers.utils import logging as dlog
     dlog.set_verbosity_error()
     dlog.disable_progress_bar()

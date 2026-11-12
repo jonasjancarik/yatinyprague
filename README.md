@@ -109,8 +109,11 @@ export_map.py   stitch accepted frames
 
 ## Painting frames (volunteers)
 
-You need an Apple Silicon Mac with 32 GB or more (16 GB is untested), or an NVIDIA GPU with
-12 GB or more, plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk.
+You need an Apple Silicon Mac with 24 GB of memory or more, or an NVIDIA GPU with 12 GB or more,
+plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk. Painting uses 18.7 GB of memory on
+an M5 Mac (the model alone is 7.4 GB), so 16 GB Macs swap; the NVIDIA figure isn't measured on a card
+yet. The client checks this before it downloads the model and suggests the GPT version or making
+3D renders instead.
 
 ```bash
 uv run https://yatinyprague.j11k.eu/paint_client.py
@@ -142,7 +145,8 @@ current painting step (a step already running on the GPU can't be cut short), an
 quits right away. With its output going to a file instead, it writes one plain line per event.
 
 The first start downloads about 7.5 GB of model weights. After that, each frame takes about
-1.5–3 minutes on an M5 MacBook, and less on a recent NVIDIA card. Stop it any time with Ctrl+C.
+40–90 s on an M5 MacBook with nothing else heavy running (up to about 2 minutes when it's busy),
+and less on a recent NVIDIA card. Stop it any time with Ctrl+C.
 
 On Windows, install a CUDA build of PyTorch first; the default one from PyPI is CPU-only there.
 
