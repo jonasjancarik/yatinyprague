@@ -52,17 +52,18 @@ export async function claimGpt(env: GptEnv, leaseId: string, until: number, t: n
      RETURNING frame_id AS id`).bind(leaseId, until, t).first<{ id: string }>();
 }
 
-/** One edition's frames, for the map and the reviewer's tiles: same rows as the main map's /api/frames. */
+/** One edition's frames, for the map and the reviewer's tiles: same rows as the main map's /api/frames.
+ *  pipeline (what painted the accepted painting) picks its water colour in pipeline/water.py. */
 export async function editionFrames(env: GptEnv, edition: Edition, view: string | null) {
   if (edition === "flux")
     return env.DB.prepare(
-      `SELECT f.id, f.view, f.i, f.j, f.status, f.accepted_result AS r, v.name AS painter
+      `SELECT f.id, f.view, f.i, f.j, f.status, f.accepted_result AS r, v.name AS painter, r.pipeline
        FROM frames f LEFT JOIN results r ON r.id = f.accepted_result LEFT JOIN volunteers v ON v.id = r.volunteer_id
        WHERE ?1 IS NULL OR f.view = ?1`).bind(view).all();
   return env.DB.prepare(
     `SELECT f.id, f.view, f.i, f.j,
             CASE WHEN f.status IN ('waiting_input', 'rendered') THEN f.status ELSE COALESCE(e.status, 'pending') END AS status,
-            e.accepted_result AS r, v.name AS painter
+            e.accepted_result AS r, v.name AS painter, r.pipeline
      FROM frames f LEFT JOIN edition_frames e ON e.edition = ?2 AND e.frame_id = f.id
      LEFT JOIN results r ON r.id = e.accepted_result LEFT JOIN volunteers v ON v.id = r.volunteer_id
      WHERE ?1 IS NULL OR f.view = ?1`).bind(view, edition).all();
