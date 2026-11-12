@@ -31,10 +31,9 @@ import numpy as np
 import shapely
 from PIL import Image, ImageDraw
 
-from builtup import EXTRACT_URL, OSM, _download
 from camera import ROOT, Camera, parse_frame_id
 
-CACHE = OSM / "water.json"
+CACHE = ROOT / "data" / "osm" / "water.json"
 HEIGHTS = range(176, 198, 2)  # the Vltava in Prague, from Modřany down to Troja, in metres
 SIGMA = 40  # colour changes slower than this (px at 1024) are evened out; finer detail stays
 MIN_WATER = 0.005  # frames with less OSM water than this share are left as painted
@@ -57,6 +56,8 @@ def water_areas():
 def _extract() -> None:
     import osmium
     from pyproj import Transformer
+
+    from builtup import EXTRACT_URL, OSM, _download
     pbf = OSM / "Prag.osm.pbf"
     if not pbf.exists():
         _download(EXTRACT_URL, pbf)
