@@ -32,6 +32,25 @@ class PaintRequirements(unittest.TestCase):
         with a, b, c:
             self.assertIsNone(pc.paint_shortfall())
 
+    def nvidia(self, gib):
+        card = mock.Mock(total_memory=int(gib * 2**30))
+        return (mock.patch("torch.backends.mps.is_available", return_value=False),
+                mock.patch("torch.cuda.is_available", return_value=True),
+                mock.patch("torch.cuda.get_device_properties", return_value=card),
+                mock.patch.object(pc, "model_downloaded", return_value=True))
+
+    def test_a_12_gb_nvidia_card_may_try(self):
+        a, b, c, d = self.nvidia(12)
+        with a, b, c, d:
+            self.assertIsNone(pc.paint_shortfall())
+        self.assertLess(12 * 2**30, pc.PAINT_SAFE_VRAM)  # but it is warned that nobody has tried one
+
+    def test_an_8_gb_nvidia_card_is_told_the_safe_figure(self):
+        a, b, c, d = self.nvidia(8)
+        with a, b, c, d:
+            why = pc.paint_shortfall()
+        self.assertIn("16 GB", why)
+
 
 if __name__ == "__main__":
     unittest.main()

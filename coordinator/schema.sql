@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS results (
   verdict TEXT,
   scores TEXT,
   edition TEXT NOT NULL DEFAULT 'flux',
-  cost REAL -- US dollars the painter's API key paid for this painting (gpt edition), as the client reported it
+  cost REAL, -- US dollars the painter's API key paid for this painting (gpt edition), as the client reported it
+  gpu_peak_gb REAL -- the most GPU memory the painter's computer used for this frame, as its client reported it
 );
 CREATE INDEX IF NOT EXISTS results_verdict ON results(verdict);
 CREATE INDEX IF NOT EXISTS results_edition ON results(edition, volunteer_id, verdict);

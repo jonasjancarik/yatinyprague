@@ -111,11 +111,14 @@ export_map.py   stitch accepted frames
 
 ## Painting frames (volunteers)
 
-You need an Apple Silicon Mac with 24 GB of memory or more, or an NVIDIA GPU with 12 GB or more,
-plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk. Painting uses 18.7 GB of memory on
-an M5 Mac (the model alone is 7.4 GB), so 16 GB Macs swap; the NVIDIA figure isn't measured on a card
-yet. The client checks this before it downloads the model and suggests the GPT version or making
-3D renders instead.
+You need an Apple Silicon Mac with 24 GB of memory or more, or an NVIDIA GPU with 16 GB or more,
+plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk. On an M5 Mac each frame needs
+about 16 GB of GPU memory at its peak (the model alone is 7.4 GB), more than macOS lets the GPU use on
+a 16 GB Mac (about 10.7 GB), so 16 GB Macs run out of memory. Nobody has painted on an NVIDIA card yet:
+12 GB cards may well be enough, because NVIDIA's attention uses less memory than the Mac's, so the
+client lets them try with a warning. It checks all this before it downloads the model and suggests the
+GPT version or making 3D renders instead. Every painting reports the peak GPU memory it used
+(`results.gpu_peak_gb`), so the first NVIDIA volunteers will settle the real figure.
 
 ```bash
 uv run https://yatinyprague.j11k.eu/paint_client.py

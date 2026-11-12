@@ -1051,11 +1051,13 @@ def get_openai_key(a) -> str:
     return key
 
 
-# What painting the main map needs. Measured on an M5 Mac: the painter uses 18.7 GB of memory while it
-# paints a frame (the model alone is 7.4 GB), so a "24 GB" Mac is the smallest that paints without swapping.
-# The NVIDIA figure is the model plus the working memory of one 1024 px frame; not yet measured on a card.
+# What painting the main map needs. Measured on an M5 Mac: a frame peaks at about 16 GB of GPU memory (the
+# model alone is 7.4 GB), and macOS lets the GPU use only about two thirds of a Mac's memory, so a "24 GB" Mac
+# is the smallest that paints. Not yet measured on NVIDIA: 16 GB is the safe figure, and 12 GB cards (the model
+# plus the tensors of one 1024 px frame) get to try with a warning. Every upload reports its peak (x-gpu-peak-gb).
 PAINT_MIN_RAM = 23.5 * 2**30
 PAINT_MIN_VRAM = 11.5 * 2**30
+PAINT_SAFE_VRAM = 15.5 * 2**30
 PAINT_MIN_DISK = 10 * 2**30
 
 
@@ -1072,7 +1074,7 @@ def paint_shortfall() -> str | None:
     elif torch.cuda.is_available():
         vram = torch.cuda.get_device_properties(0).total_memory
         if vram < PAINT_MIN_VRAM:
-            return f"it needs an NVIDIA graphics card with 12 GB of memory or more (this one has {gb(vram)})"
+            return f"it needs an NVIDIA graphics card with at least 12 GB of memory, and 16 GB to be safe (this one has {gb(vram)})"
     else:
         return "it needs an Apple Silicon Mac or an NVIDIA graphics card"
     if not model_downloaded():
@@ -1277,6 +1279,10 @@ def main() -> None:
     from safetensors.torch import load_file
 
     device, device_name = pick_device()
+    if device == "cuda" and torch.cuda.get_device_properties(0).total_memory < PAINT_SAFE_VRAM:
+        log(f"[yellow]![/] This card has {gb(torch.cuda.get_device_properties(0).total_memory)} of memory. Nobody has "
+            "painted on a card with less than 16 GB yet, so it may run out of memory; if it does, the painter stops "
+            "and says so. Thanks for trying it!")
     session = Session(srv, server, me.json(), device_name, places, renderer, blender_missing=a.render == "auto" and not blender)
     session.setup_corrections(not a.no_corrections, device)
     gpt_session = None
@@ -1720,6 +1726,18 @@ class Session:
             self.progress.update(task, advance=1, stage=f"step {nxt} of {p['steps']}" if nxt <= p["steps"] else "finishing")
             return kwargs
 
+        # the most GPU memory this frame used, reported with the upload so the requirements rest on real cards
+        mps = torch.backends.mps.is_available()
+        peak = [0]
+
+        def watch_memory():  # Metal has no peak counter, so look often
+            while not stop.wait(0.02):
+                peak[0] = max(peak[0], torch.mps.driver_allocated_memory())
+
+        if mps:
+            threading.Thread(target=watch_memory, daemon=True).start()
+        elif torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
         threading.Thread(target=keep_claim, daemon=True).start()
         t = time.time()
         try:
@@ -1727,8 +1745,16 @@ class Session:
                        num_inference_steps=p["steps"], guidance_scale=p["guidance"],
                        generator=torch.Generator("cpu").manual_seed(p["seed"]),
                        callback_on_step_end=step_done).images[0]
+        except (torch.OutOfMemoryError, RuntimeError) as e:
+            if not isinstance(e, torch.OutOfMemoryError) and "out of memory" not in str(e):
+                raise
+            sys.exit("This computer ran out of graphics memory while painting, so it can't paint the main map. "
+                     "It can still make the 3D renders frames are painted from (start again with --render only), "
+                     "or paint the GPT version with OpenAI (--edition gpt).")
         finally:
             stop.set()
+            if not mps and torch.cuda.is_available():
+                peak[0] = torch.cuda.max_memory_reserved()
             if torch.backends.mps.is_available():
                 # hand back the memory PyTorch keeps for reuse: each frame needs the same ~16 GB peak anyway,
                 # and in between other apps on a 24 GB Mac get it back (the painting is the same either way)
@@ -1739,7 +1765,8 @@ class Session:
         buf = io.BytesIO()
         out.save(buf, "WEBP", quality=90, method=6)
         up = srv.request("PUT", f"/api/result/{job['lease_id']}", data=buf.getvalue(), headers={
-            "content-type": "image/webp", "x-pipeline": PIPELINE, "x-device": self.device, "x-seconds": f"{secs:.1f}"})
+            "content-type": "image/webp", "x-pipeline": PIPELINE, "x-device": self.device, "x-seconds": f"{secs:.1f}",
+            "x-gpu-peak-gb": f"{peak[0] / 2**30:.2f}"})
         self.progress.remove_task(task)
         self.busy = False
         if up.status_code != 200:

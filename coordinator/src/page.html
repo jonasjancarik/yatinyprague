@@ -429,7 +429,7 @@
     <div class="way">
       <div class="side">
         <h3 data-t="sideFree">Free, on your own computer</h3>
-        <p data-t="join1">You need an Apple Silicon Mac with 24 GB of memory or more, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.</p>
+        <p data-t="join1">You need an Apple Silicon Mac with 24 GB of memory or more, or a PC with an NVIDIA graphics card with 16 GB or more (12 GB may also work, but nobody has tried it yet), plus about 10 GB of free disk.</p>
         <p class="note" data-t="joinNote">The first start downloads about 7.5 GB of model files. After that, each frame takes about a minute or two on a recent Mac. Stop any time with Ctrl+C; your computer remembers who you are.</p>
         <h3 id="join-gpt" data-t="sideGpt">Or with OpenAI, on your own account</h3>
         <p id="gptCost" class="gptopen"></p>
@@ -638,7 +638,7 @@ const TEXT = {
     gptNote: "For the GPT version, the painter stops before it spends more than $5 of OpenAI credit in one run. Change that with --budget, for example --budget 2.",
     gptOnly: "No graphics card? This one “paints” only the GPT version and starts in seconds:",
     gptClosed: "This version isn't open for “painting” yet. Until it is, the best way to help is the free one, on your own computer.",
-    join1: "You need an Apple Silicon Mac with 24 GB of memory or more, or a PC with an NVIDIA graphics card with 12 GB or more, plus about 10 GB of free disk.",
+    join1: "You need an Apple Silicon Mac with 24 GB of memory or more, or a PC with an NVIDIA graphics card with 16 GB or more (12 GB may also work, but nobody has tried it yet), plus about 10 GB of free disk.",
     join2: 'Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small Python tool. It sets up everything else for you.',
     join3: "Run this in a terminal and leave it running. The first time, it asks what name to show on the leaderboard (press Enter for a random one) and which map to help with: the main map, the GPT version or both. For the GPT version it also asks for your OpenAI API key, which goes only to OpenAI, never to this site.",
     copy: "Copy", copied: "Copied",
@@ -649,8 +649,8 @@ const TEXT = {
         (cents ? " There are two maps: the main one, painted on volunteers' own computers with a free open image model, and a GPT version, painted with OpenAI's image model and paid from the volunteer's own OpenAI account, about " + cents + " US cents a frame." : "") + " Please:",
       [
         cents
-          ? "Check whether this computer can paint the main map: an Apple Silicon Mac with at least 24 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. Tell me what you found."
-          : "Check that this computer can paint: an Apple Silicon Mac with at least 24 GB of memory, or an NVIDIA graphics card with at least 12 GB of video memory, plus at least 10 GB of free disk space. If it can't, tell me why. It can still help by making the 3D renders that frames are painted from, which needs only about 20 GB of free disk space. Ask me whether to do that instead, and stop if I say no.",
+          ? "Check whether this computer can paint the main map: an Apple Silicon Mac with at least 24 GB of memory, or an NVIDIA graphics card with at least 16 GB of video memory (12 GB may also work, but it hasn't been tried yet), plus at least 10 GB of free disk space. Tell me what you found."
+          : "Check that this computer can paint: an Apple Silicon Mac with at least 24 GB of memory, or an NVIDIA graphics card with at least 16 GB of video memory (12 GB may also work, but it hasn't been tried yet), plus at least 10 GB of free disk space. If it can't, tell me why. It can still help by making the 3D renders that frames are painted from, which needs only about 20 GB of free disk space. Ask me whether to do that instead, and stop if I say no.",
         cents && "Ask me which map I'd like to help with: the main map (free, if this computer can paint it), the GPT version (about " + cents + " US cents a frame from my own OpenAI account; the project asks people to use only credit they'd otherwise leave unused), or both at once. If this computer can't paint the main map and I don't want the GPT version, offer to make the 3D renders that frames are painted from instead, which needs only about 20 GB of free disk space, and stop if I say no.",
         "Read the painting script at " + clientUrl + " and tell me in a few sentences what it does.",
         "Check whether uv is installed (uv --version). If it isn't, show me the official install command from https://docs.astral.sh/uv/getting-started/installation/ and run it only after I agree.",
@@ -749,7 +749,7 @@ const TEXT = {
     gptNote: "U verze GPT se „malování“ zastaví dřív, než za jedno spuštění utratí víc než 5 $ z kreditu u OpenAI. Změníte to přes --budget, třeba --budget 2.",
     gptOnly: "Nemáte grafickou kartu? Tenhle příkaz „maluje“ jen verzi GPT a spustí se za pár vteřin:",
     gptClosed: "Tato verze zatím není otevřená pro „malování“. Do té doby nejvíc pomůžete tou bezplatnou, na vlastním počítači.",
-    join1: "Potřebujete Mac s čipem Apple Silicon a alespoň 24 GB paměti, nebo PC s grafickou kartou NVIDIA s alespoň 12 GB paměti, a k tomu asi 10 GB volného místa na disku.",
+    join1: "Potřebujete Mac s čipem Apple Silicon a alespoň 24 GB paměti, nebo PC s grafickou kartou NVIDIA s alespoň 16 GB paměti (možná stačí i 12 GB, ale to zatím nikdo nevyzkoušel), a k tomu asi 10 GB volného místa na disku.",
     join2: 'Nainstalujte <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, malý nástroj pro Python. Všechno ostatní už připraví sám.',
     join3: "Spusťte tento příkaz v terminálu a nechte ho běžet. Při prvním spuštění se zeptá, pod jakým jménem vás má uvádět v žebříčku (Enter dá náhodné jméno), a kterou mapu chcete „malovat“: hlavní, verzi GPT, nebo obě. U verze GPT se zeptá i na váš API klíč od OpenAI, který jde jen do OpenAI, nikdy na tento web.",
     copy: "Kopírovat", copied: "Zkopírováno",
@@ -760,8 +760,8 @@ const TEXT = {
         (cents ? " Mapy jsou dvě: hlavní, kterou dobrovolníci malují na svých počítačích bezplatným otevřeným obrazovým modelem, a verze GPT, kterou maluje obrazový model od OpenAI a dobrovolník ji platí ze svého účtu u OpenAI, asi " + cents + " amerických centů za políčko." : "") + " Prosím:",
       [
         cents
-          ? "Ověř, jestli tento počítač zvládne malovat hlavní mapu: Mac s čipem Apple Silicon a alespoň 24 GB paměti, nebo grafická karta NVIDIA s alespoň 12 GB videopaměti, a k tomu alespoň 10 GB volného místa na disku. Řekni mi výsledek."
-          : "Ověř, že tento počítač zvládne malovat: Mac s čipem Apple Silicon a alespoň 24 GB paměti, nebo grafická karta NVIDIA s alespoň 12 GB videopaměti, a k tomu alespoň 10 GB volného místa na disku. Pokud ne, řekni mi proč. I tak může pomoct s 3D rendery, ze kterých se políčka malují; na to stačí asi 20 GB volného místa. Zeptej se mě, jestli to mám udělat místo malování, a pokud ne, skonči.",
+          ? "Ověř, jestli tento počítač zvládne malovat hlavní mapu: Mac s čipem Apple Silicon a alespoň 24 GB paměti, nebo grafická karta NVIDIA s alespoň 16 GB videopaměti (možná stačí i 12 GB, ale to zatím nikdo nevyzkoušel), a k tomu alespoň 10 GB volného místa na disku. Řekni mi výsledek."
+          : "Ověř, že tento počítač zvládne malovat: Mac s čipem Apple Silicon a alespoň 24 GB paměti, nebo grafická karta NVIDIA s alespoň 16 GB videopaměti (možná stačí i 12 GB, ale to zatím nikdo nevyzkoušel), a k tomu alespoň 10 GB volného místa na disku. Pokud ne, řekni mi proč. I tak může pomoct s 3D rendery, ze kterých se políčka malují; na to stačí asi 20 GB volného místa. Zeptej se mě, jestli to mám udělat místo malování, a pokud ne, skonči.",
         cents && "Zeptej se mě, kterou mapu chci malovat: hlavní (zdarma, pokud ji tento počítač zvládne), verzi GPT (asi " + cents + " amerických centů za políčko z mého účtu u OpenAI; projekt prosí, ať na ni lidé dávají jen kredit, který by jinak zůstal nevyužitý), nebo obě najednou. Pokud tento počítač hlavní mapu nezvládne a verzi GPT nechci, nabídni mi, že místo toho bude dělat 3D rendery, ze kterých se políčka malují; na to stačí asi 20 GB volného místa. Pokud řeknu, že ne, skonči.",
         "Přečti si malovací skript na " + clientUrl + " a v několika větách mi popiš, co dělá.",
         "Zjisti, jestli je nainstalované uv (uv --version). Pokud není, ukaž mi oficiální instalační příkaz z https://docs.astral.sh/uv/getting-started/installation/ a spusť ho až po mém souhlasu.",

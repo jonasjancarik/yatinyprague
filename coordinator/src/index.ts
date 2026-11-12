@@ -187,11 +187,14 @@ async function submit(req: Request, env: Env, v: Volunteer, leaseId: string): Pr
   const t = now();
   // what the painter's own API key paid, as their client reported it (a dollar at most per frame)
   const cost = flux ? null : Math.min(Math.max(+(req.headers.get("x-cost") || 0) || 0, 0), 1);
+  // the most GPU memory the frame needed on the painter's computer, so the stated requirements rest on real cards
+  const peak = +(req.headers.get("x-gpu-peak-gb") || 0);
+  const gpuPeak = peak > 0 && peak < 1000 ? peak : null;
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO results (frame_id, lease_id, volunteer_id, kind, r2_key, pipeline, device, seconds, created, edition, cost)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    env.DB.prepare(`INSERT INTO results (frame_id, lease_id, volunteer_id, kind, r2_key, pipeline, device, seconds, created, edition, cost, gpu_peak_gb)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(lease.frame_id, leaseId, v.id, lease.kind, key, (req.headers.get("x-pipeline") || "").slice(0, 120),
-            (req.headers.get("x-device") || "").slice(0, 80), +(req.headers.get("x-seconds") || 0), t, lease.edition, cost),
+            (req.headers.get("x-device") || "").slice(0, 80), +(req.headers.get("x-seconds") || 0), t, lease.edition, cost, gpuPeak),
     env.DB.prepare("UPDATE leases SET done = 1 WHERE id = ?").bind(leaseId),
     ...(lease.kind === "paint"
       ? [flux
