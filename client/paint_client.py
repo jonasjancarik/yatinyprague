@@ -1729,6 +1729,10 @@ class Session:
                        callback_on_step_end=step_done).images[0]
         finally:
             stop.set()
+            if torch.backends.mps.is_available():
+                # hand back the memory PyTorch keeps for reuse: each frame needs the same ~16 GB peak anyway,
+                # and in between other apps on a 24 GB Mac get it back (the painting is the same either way)
+                torch.mps.empty_cache()
         secs = time.time() - t
 
         self.progress.update(task, stage="uploading")
