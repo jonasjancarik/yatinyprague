@@ -67,8 +67,8 @@
   .btn svg { width: 1.1em; height: 1.1em; transition: transform .2s var(--ease); }
   .btn:hover svg { transform: translateX(3px); }
 
-  /* ---------- hero: text band, name, the contact sheet ---------- */
-  .hero { padding: 20px var(--m) 0; min-height: 100svh; display: flex; flex-direction: column; }
+  /* ---------- hero: text band, name, a sample frame ---------- */
+  .hero { padding: 20px var(--m) var(--m); min-height: 100svh; display: flex; flex-direction: column; }
   .band { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--g); font-size: var(--step-small); line-height: 1.4; }
   .band > * { grid-column: span 3; }
   .band .links { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
@@ -78,7 +78,7 @@
   .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); margin-top: .42em; }
   @media (prefers-reduced-motion: no-preference) { .dot.on { animation: pulse 1.8s ease-in-out infinite; } }
   @keyframes pulse { 50% { opacity: .25; } }
-  .namerow { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--g); margin-top: clamp(28px, 6vh, 72px); }
+  .namerow { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--g); margin-top: auto; padding-top: clamp(28px, 6vh, 72px); }
   .name { font-size: var(--step-display); letter-spacing: -0.05em; line-height: .86; font-weight: 600; margin-left: -.04em; }
   .preview { flex: none; width: clamp(150px, 27vw, 420px); text-align: left; }
   .preview .pic { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--surface); }
@@ -86,18 +86,9 @@
   .preview img.on { opacity: 1; }
   @media (prefers-reduced-motion: no-preference) { .preview .pic img.on { animation: drift 14s ease-in-out infinite alternate; } }
   @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.12) translate(-2%, 1%); } }
-  .preview .cap { font-size: var(--step-small); margin: 10px 0 16px; min-height: 4.2em; }
+  .preview .cap { font-size: var(--step-small); margin: 10px 0 16px; }
   .preview .btn { width: 100%; justify-content: space-between; white-space: normal; text-align: left; }
   .preview .cap b { font-weight: 600; }
-  .sheet { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: var(--g); row-gap: 14px; margin-top: auto; padding: 36px 0 var(--m); }
-  .run { grid-column: span 4; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: var(--g); row-gap: 6px; transition: opacity .24s ease; }
-  .run h3 { grid-column: 1 / -1; font: 500 var(--step-small)/1.3 inherit; font-family: inherit; letter-spacing: 0; }
-  .run button { padding: 0; border: 0; background: var(--surface); cursor: pointer; aspect-ratio: 1; overflow: hidden; border-radius: 0; }
-  .run button img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s var(--ease); }
-  .run button:hover img, .run button[aria-pressed="true"] img { transform: scale(1.08); }
-  .run button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: -3px; }
-  @media (hover: hover) and (pointer: fine) { .sheet:hover .run:not(:hover) { opacity: .35; } }
-  .sheetnote { grid-column: 1 / -1; color: var(--muted); font-size: var(--step-small); }
 
   /* ---------- progress: quiet figures, the live grid of frames ---------- */
   .progress { padding: var(--sec) var(--m) 0; }
@@ -282,17 +273,14 @@
   @media (prefers-reduced-motion: no-preference) {
     .js [data-in] > * { opacity: 0; transform: translateY(24px); transition: opacity .7s var(--ease), transform .7s var(--ease); transition-delay: calc(var(--k, 0) * 80ms); }
     .js [data-in].in > * { opacity: 1; transform: none; }
-    .js .sheet .run { opacity: 0; transform: translateY(16px); animation: rise .7s var(--ease) forwards; animation-delay: calc(240ms + var(--k, 0) * 70ms); }
     .js .namerow > * { animation: rise .8s var(--ease) both; }
     .js .namerow .preview { animation-delay: .12s; }
     @keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
-    @media (hover: hover) and (pointer: fine) { .js .sheet:hover .run:not(:hover) { opacity: .35; } }
   }
 
   @media (max-width: 1000px) {
     .band > * { grid-column: span 6; }
     .band .links { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; }
-    .run { grid-column: span 6; }
     .preview { width: 36vw; }
     .figs { grid-template-columns: repeat(3, 1fr); row-gap: 40px; }
     .ptop h2 { grid-column: 1 / -1; }
@@ -317,10 +305,7 @@
     .preview { order: 4; margin-top: 8px !important; }
     .band .live { order: 5; }
     .band .live + p { order: 6; }
-    .sheet { order: 7; }
     .preview { width: 100%; }
-    .run { grid-column: 1 / -1; }
-    .sheet { grid-template-columns: 1fr; margin-top: 32px; }
     .figs { grid-template-columns: 1fr 1fr; }
     .fig b { font-size: 2.25rem; }
     .board { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row dense; gap: 6px; }
@@ -371,13 +356,12 @@
   <div class="namerow">
     <h1 class="name">Yet Another<br>Tiny Prague</h1>
     <figure class="preview" aria-live="polite" style="margin:0">
-      <div class="pic" id="pv"></div>
-      <figcaption class="cap" id="pvcap"></figcaption>
+      <div class="pic" id="pv"><img class="on" src="/img/old-town-square-70.webp" alt="" width="480" height="480"></div>
+      <figcaption class="cap"><b data-t="pvTitle">Old Town Square</b><br><span data-t="pvNote">A frame from a test run, “painted” the same way as the map.</span></figcaption>
       <a class="btn" href="#join"><span data-t="fGo">Help “paint” the map</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></a>
     </figure>
   </div>
 
-  <div class="sheet" id="sheet"></div>
 </header>
 
 <main>
@@ -605,15 +589,7 @@ const TEXT = {
     loading: "Loading…",
     liveOf: (a, t) => num(a) + " of " + num(t) + " frames “painted”",
     liveNow: (n) => n === 0 ? "No computers “painting” right now" : n === 1 ? "1 computer “painting” right now" : num(n) + " computers “painting” right now",
-    runs: {
-      oldtown: ["Old Town Square from four sides", "The same square “painted” from four directions. Each direction is a map of its own."],
-      castle: ["Prague Castle from four sides", "Hradčany and St Vitus Cathedral, turned a quarter at a time."],
-      zizkov: ["Žižkov Tower from four sides", "The TV tower and the blocks of Žižkov around it."],
-      trial: ["Old Town by the river", "Four neighbouring frames from an early trial, before they were blended together."],
-      render: ["The same spot as a 3D render", "What every painter starts from: a frame of IPR Praha's 3D model of the city."],
-      gpt: ["Old Town by OpenAI's image model", "A test frame for the second map, “painted” by GPT instead of an open model."],
-    },
-    sheetNote: "Sample frames from test runs, “painted” the same way as the map. Point at one, or tap it, to see it larger.",
+    pvTitle: "Old Town Square", pvNote: "A frame from a test run, “painted” the same way as the map.",
     progTitle: "How far the “painting” has got",
     progLead: "Each square below is one frame of the map. The built-up city comes first, starting at Old Town Square and spreading outwards on all four sides at once. Forests and fields come last.",
     of: (a, t) => num(a) + " of " + num(t) + " frames “painted”",
@@ -724,15 +700,7 @@ const TEXT = {
     loading: "Načítám…",
     liveOf: (a, t) => "„Namalováno“ " + num(a) + " z " + num(t) + " políček",
     liveNow: (n) => n === 0 ? "Právě nemaluje žádný počítač" : n === 1 ? "Právě „maluje“ 1 počítač" : n <= 4 ? "Právě „malují“ " + n + " počítače" : "Právě „maluje“ " + num(n) + " počítačů",
-    runs: {
-      oldtown: ["Staroměstské náměstí ze čtyř stran", "Stejné náměstí „namalované“ ze čtyř směrů. Každý směr je samostatná mapa."],
-      castle: ["Pražský hrad ze čtyř stran", "Hradčany a katedrála sv. Víta, pokaždé otočené o čtvrt otáčky."],
-      zizkov: ["Žižkovská věž ze čtyř stran", "Televizní vysílač a žižkovské bloky kolem něj."],
-      trial: ["Staré Město u řeky", "Čtyři sousední políčka z prvního pokusu, ještě než se prolnula."],
-      render: ["Totéž místo jako 3D render", "Z toho vychází každý malíř: políčko 3D modelu města od IPR Praha."],
-      gpt: ["Staré Město od modelu OpenAI", "Zkušební políčko druhé mapy, kterou „maluje“ GPT místo otevřeného modelu."],
-    },
-    sheetNote: "Ukázková políčka z testů, „namalovaná“ stejně jako mapa. Najeďte na některé nebo na ně klepněte a uvidíte ho zvětšené.",
+    pvTitle: "Staroměstské náměstí", pvNote: "Políčko z testu, „namalované“ stejně jako mapa.",
     progTitle: "Kam už „malování“ došlo",
     progLead: "Každý čtvereček níže je jedno políčko mapy. Nejdřív přijde na řadu zastavěné město, od Staroměstského náměstí dál od centra a na všech čtyřech stranách zároveň. Lesy a pole až nakonec.",
     of: (a, t) => "„namalováno“ " + num(a) + " z " + num(t) + " políček",
@@ -865,38 +833,6 @@ function duration(hours) {
   return T.days(Math.round(hours / 24));
 }
 
-// ---- the contact sheet: sample frames in runs; pointing at one shows it in the large frame
-const RUNS = [
-  ["oldtown", ["old-town-square-70", "old-town-square-160", "old-town-square-250", "old-town-square-340"]],
-  ["castle", ["prague-castle-70", "prague-castle-160", "prague-castle-250", "prague-castle-340"]],
-  ["zizkov", ["zizkov-tower-70", "zizkov-tower-160", "zizkov-tower-250", "zizkov-tower-340"]],
-  ["trial", ["trial-r0-c0", "trial-r0-c1", "trial-r1-c0", "trial-r1-c1"]],
-  ["render", ["trial-r0-c0-render", "trial-r0-c1-render", "trial-r1-c0-render", "trial-r1-c1-render"]],
-  ["gpt", ["gpt-f1-0", "gpt-f2-0", "gpt-f1-1", "gpt-f2-1"]],
-];
-const pvImgs = new Map();
-function preview(run, file, btn) {
-  if (!pvImgs.has(file)) {
-    const im = new Image();
-    im.src = "/img/" + file + ".webp"; im.alt = ""; im.width = 480; im.height = 480;
-    $("pv").appendChild(im);
-    pvImgs.set(file, im);
-  }
-  const show = pvImgs.get(file);
-  const on = () => { $("pv").querySelectorAll("img.on").forEach((i) => i !== show && i.classList.remove("on")); show.classList.add("on"); };
-  show.complete ? on() : (show.onload = on);
-  $("pvcap").innerHTML = "<b>" + esc(T.runs[run][0]) + "</b><br>" + esc(T.runs[run][1]);
-  document.querySelectorAll(".run button[aria-pressed]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-}
-$("sheet").innerHTML = RUNS.map(([run, files], k) =>
-  "<div class='run' style='--k:" + k + "'><h3>" + esc(T.runs[run][0]) + "</h3>" +
-  files.map((f) => "<button type='button' aria-pressed='false' data-run='" + run + "' data-f='" + f + "' aria-label='" + esc(T.runs[run][0]) + "'><img src='/img/" + f + ".webp' alt='' width='480' height='480'" + (k > 2 ? " loading='lazy'" : "") + "></button>").join("") +
-  "</div>").join("") + "<p class='sheetnote'>" + esc(T.sheetNote) + "</p>";
-const pick = (e) => { const b = e.target.closest("button[data-f]"); if (b) preview(b.dataset.run, b.dataset.f, b); };
-$("sheet").addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") pick(e); });
-$("sheet").addEventListener("click", pick);
-$("sheet").addEventListener("focusin", pick);
-preview("oldtown", "old-town-square-70", $("sheet").querySelector("button"));
 
 // ---- the board: one painting cut into squares; each square can show the 3D render it came from
 const board = $("board");
