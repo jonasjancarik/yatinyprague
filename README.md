@@ -473,6 +473,8 @@ uv run python -m unittest discover -s tests
 - **Licence of the LoRA.** FastCello is Apache 2.0, but its model card says it was trained on renders
   of Google Photorealistic 3D Tiles, whose terms don't allow model training, and calls it
   experimental, for personal use. Ask its author before running this publicly.
+- **No moving vehicles yet.** An experiment with trams that go behind buildings, using height
+  pictures rendered from the mesh, works on one block but isn't on the map: `experiments/trams/`.
 
 ## Credits
 
