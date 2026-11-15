@@ -69,7 +69,7 @@ pixels, warmth the mean of red minus blue, saturation the mean HSV saturation (0
   settings correct for FastCello (warmth −75). The colours move further from the render, not
   closer.
 - **It loses crispness.** Outlines soften and fine detail drops by a fifth at 0.55. The worst frame,
-  `h270_f-2_1` (around Jungmannovo náměstí), went from 0.80 to 0.68 lines-up, with a hazy golden
+  `h270_f-2_1`, went from 0.80 to 0.68 lines-up, with a hazy golden
   cast over the whole frame.
 - **Neighbours agree more, but mostly because there's less detail to disagree about.** Disagreement
   falls by about a fifth at 0.55, roughly in step with the lost detail; the colour part of it gets
