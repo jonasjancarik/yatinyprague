@@ -46,7 +46,6 @@ scene.render.image_settings.file_format = "PNG"
 cam_data = bpy.data.cameras.new("cam")
 cam_data.type = "ORTHO"
 cam_data.ortho_scale = job["frame_m"]
-cam_data.clip_start, cam_data.clip_end = 1, 10000
 cam = bpy.data.objects.new("cam", cam_data)
 scene.collection.objects.link(cam)
 scene.camera = cam
@@ -57,9 +56,20 @@ rot = cam.rotation_euler.to_matrix()
 right, up, back = rot @ Vector((1, 0, 0)), rot @ Vector((0, 1, 0)), rot @ Vector((0, 0, 1))
 anchor = Vector((0, 0, job["anchor_z"]))
 
+# The camera is orthographic, so sliding it along its view axis doesn't change the picture.
+# Each frame slides it until the frame's bottom edge is TOP metres up, above everything in the
+# city, and clips a little below sea level. A fixed distance along the view axis would put the
+# camera underground in the near rows of the map (j >= 7) and leave the ground past the far
+# clip in the far rows (j <= -17).
+TOP, BOTTOM = 2000.0, -100.0
+half = up.z * job["frame_m"] / 2  # height of the frame's top edge above its centre
+cam_data.clip_start = 1
+cam_data.clip_end = (TOP + 2 * half - BOTTOM) / back.z
+
 os.makedirs(job["out_dir"], exist_ok=True)
 for f in job["frames"]:
-    cam.location = anchor + right * f["u"] + up * f["v"] + back * 3000
+    centre = anchor + right * f["u"] + up * f["v"]
+    cam.location = centre + back * ((TOP + half - centre.z) / back.z)
     scene.render.filepath = os.path.join(job["out_dir"], f["id"] + ".png")
     bpy.ops.render.render(write_still=True)
     print("rendered", f["id"], flush=True)
