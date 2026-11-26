@@ -31,6 +31,8 @@ It asks the coordinator for a frame, repaints the 3D render as an illustration o
 GPU (Apple Silicon or NVIDIA), uploads the painting, and repeats until you stop
 it with Ctrl+C. The first start downloads about 7.5 GB of model weights. In a terminal it
 shows a live status line and a summary every 10 frames; piped into a log, it writes plain lines.
+One painter runs per computer; from another window, --status says what it's doing and --stop
+stops it once the current frame is done. Its log is in ~/.cache/yatinyprague/painter.log.
 
 The first run signs you up under --name (or a random name) and keeps your key in
 ~/.config/yatinyprague/keys.json, so later runs need no options. To paint under
@@ -168,7 +170,9 @@ def yes(answer: str, default: bool = False) -> bool:
 
 
 def log(msg: str) -> None:
-    """A timestamped line; in a terminal it prints above the live status line."""
+    """A timestamped line; in a terminal it prints above the live status line. It also goes to the
+    painter's log file while one is open (see RunControl)."""
+    RUN.write_log(msg)
     if CONSOLE.is_terminal:
         CONSOLE.print(f"[dim]{time.strftime('%H:%M')}[/]  {msg}")
     else:  # a log file or an assistant reading the output: the words without the colour codes
@@ -201,6 +205,204 @@ def watch_ctrl_c() -> None:
         os._exit(130)
 
     threading.Thread(target=wait, daemon=True, name="ctrl-c").start()
+
+
+class RunControl:
+    """One painter per computer, which other windows (and AI assistants) can look at and stop.
+
+    While it paints it holds a lock on painter.lock, so a second copy says so instead of sharing the GPU;
+    the operating system lets go of the lock even if the painter crashes. painter.json says what it's
+    doing (--status). --stop leaves painter.stop, and the painter stops once the frame it's on is done.
+    Every line it writes also goes to painter.log."""
+
+    LOG_KEEP = 5 * 2**20  # a bigger log moves to painter.log.1 when the painter starts
+
+    def __init__(self, folder: Path):
+        self.folder = folder
+        self.lock_path, self.status_path = folder / "painter.lock", folder / "painter.json"
+        self.stop_path, self.log_path = folder / "painter.stop", folder / "painter.log"
+        self.lock_file = self.log_file = None
+        self.write_lock = threading.Lock()
+        self.stopping = threading.Event()
+        self.sessions: list = []
+        self.state: dict = {}
+        self.activity: dict[str, str] = {}
+
+    @staticmethod
+    def _lock(f) -> bool:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+    @staticmethod
+    def _unlock(f) -> None:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        f.close()
+
+    def running(self) -> bool:
+        """Whether a painter is running on this computer."""
+        if self.lock_file:
+            return True
+        try:
+            f = open(self.lock_path, "a+")
+        except OSError:
+            return False
+        if self._lock(f):
+            self._unlock(f)
+            return False
+        f.close()
+        return True
+
+    def read_status(self) -> dict:
+        try:
+            return json.loads(self.status_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def acquire(self) -> None:
+        """Become this computer's painter, or stop with a word about the one already running."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        f = open(self.lock_path, "a+")
+        if not self._lock(f):
+            f.close()
+            pid = self.read_status().get("pid")
+            sys.exit(tr(f"The painter is already running on this computer{f' (process {pid})' if pid else ''}. "
+                        "--status shows what it's doing, and --stop stops it once the current frame is done.",
+                        f"Na tomto počítači už malování běží{f' (proces {pid})' if pid else ''}. "
+                        "--status ukáže, co dělá, a --stop ho zastaví, jakmile dokončí rozdělané políčko."))
+        self.lock_file = f
+        self.stop_path.unlink(missing_ok=True)  # a request left from an earlier run mustn't stop this one
+        try:
+            if self.log_path.stat().st_size > self.LOG_KEEP:
+                os.replace(self.log_path, self.log_path.with_name("painter.log.1"))
+        except OSError:
+            pass
+        try:
+            self.log_file = open(self.log_path, "a", encoding="utf-8", buffering=1)
+        except OSError:
+            self.log_file = None
+        self.write_log(f"--- painter started, process {os.getpid()}")
+        self.state = {"pid": os.getpid(), "started": time.time(), "log": str(self.log_path)}
+        self.write_status(tr("starting", "spouštím se"))
+        import atexit
+        atexit.register(self.release)
+
+    def release(self) -> None:
+        if not self.lock_file:
+            return
+        self.state["ended"] = time.time()
+        self.write_status(tr("stopped", "zastaveno"))
+        self.stop_path.unlink(missing_ok=True)
+        f, self.lock_file = self.lock_file, None
+        self._unlock(f)
+        if self.log_file:
+            self.write_log(f"--- painter stopped, process {os.getpid()}")
+            self.log_file.close()
+            self.log_file = None
+
+    def write_log(self, msg: str) -> None:
+        if not self.log_file:
+            return
+        try:
+            msg = Text.from_markup(msg).plain
+        except MarkupError:
+            pass
+        with self.write_lock:
+            try:
+                self.log_file.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+            except (OSError, ValueError):
+                pass
+
+    def write_status(self, activity: str | None = None, key: str = "main") -> None:
+        """Save what the painter is doing now (activity, for the main map or the GPT version) and how
+        much it has done, for --status."""
+        if not self.lock_file:
+            return
+        with self.write_lock:
+            if activity is not None:
+                self.activity[key] = activity
+            data = {**self.state, "updated": time.time(), "doing": list(self.activity.values()),
+                    "painted": sum(x.done for x in self.sessions),
+                    "rendered": sum(x.rendered for x in self.sessions)}
+            tmp = self.status_path.with_name("painter.json.tmp")
+            try:
+                tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+                os.replace(tmp, self.status_path)
+            except OSError:  # Windows refuses while --status happens to be reading it; the next update will do
+                pass
+
+    def stop_requested(self) -> bool:
+        """True once --stop has asked this painter to stop; checked between frames."""
+        if not self.stopping.is_set() and self.lock_file and self.stop_path.exists():
+            self.stopping.set()
+            log(tr("Stopping, as asked with --stop.", "Končím, jak bylo požádáno přes --stop."))
+            self.write_status(tr("stopping", "končím"))
+        return self.stopping.is_set()
+
+    def request_stop(self) -> None:
+        """--stop: ask the running painter to stop once the frame it's on is done."""
+        if not self.running():
+            print(tr("The painter isn't running on this computer.", "Malování na tomto počítači neběží."))
+            return
+        self.stop_path.write_text(str(time.time()))
+        pid = self.read_status().get("pid")
+        print(tr(f"Asked the painter{f' (process {pid})' if pid else ''} to stop. It finishes the frame it's on "
+                 "first, which can take a few minutes; --status shows when it has stopped.",
+                 f"Požádal jsem malování{f' (proces {pid})' if pid else ''}, ať skončí. Nejdřív dokončí rozdělané "
+                 "políčko, což může trvat pár minut; --status ukáže, až skončí."))
+
+    def show_status(self) -> None:
+        """--status: what the painter on this computer is doing, or how its last run ended."""
+        st, now = self.read_status(), time.time()
+        when = lambda t: time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+        painted, rendered = st.get("painted", 0), st.get("rendered", 0)
+        done = tr(f"{num(painted)} {'frame' if painted == 1 else 'frames'} painted, "
+                  f"{num(rendered)} 3D {'render' if rendered == 1 else 'renders'} made",
+                  f"namalováno {num(painted)} {plural(painted, 'políčko', 'políčka', 'políček')}, "
+                  f"hotovo {num(rendered)} {plural(rendered, '3D render', '3D rendery', '3D renderů')}")
+        if not self.running():
+            print(tr("The painter isn't running on this computer.", "Malování na tomto počítači neběží."))
+            if st.get("started"):
+                ended = st.get("ended") or st.get("updated") or st["started"]
+                print(tr(f"Its last run: {when(st['started'])} to {when(ended)}, {done}.",
+                         f"Poslední spuštění: {when(st['started'])} až {when(ended)}, {done}."))
+            if st.get("log"):
+                print(tr(f"Log: {st['log']}", f"Log: {st['log']}"))
+            return
+        if not st.get("started"):
+            print(tr("The painter is running on this computer, but hasn't said what it's doing yet.",
+                     "Malování na tomto počítači běží, ale zatím neřeklo, co dělá."))
+            return
+        print(tr(f"The painter is running (process {st.get('pid')}) since {when(st['started'])}, "
+                 f"for {duration(now - st['started'])}: {done}.",
+                 f"Malování běží (proces {st.get('pid')}) od {when(st['started'])}, "
+                 f"už {duration(now - st['started'])}: {done}."))
+        for doing in st.get("doing") or []:
+            print(tr(f"Now: {doing}", f"Teď: {doing}"))
+        if self.stop_path.exists():
+            print(tr("It will stop once the current frame is done.", "Skončí, jakmile dokončí rozdělané políčko."))
+        print(tr(f"Last update {duration(now - st.get('updated', now))} ago. Log: {st.get('log')}",
+                 f"Poslední zpráva před {duration(now - st.get('updated', now))}. Log: {st.get('log')}"))
+
+
+RUN = RunControl(CACHE)
 
 
 def num(n: float) -> str:
@@ -1531,6 +1733,10 @@ def main() -> None:
                     "the same name on another computer, and stop")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = keep going)")
     ap.add_argument("--exit-when-done", action="store_true", help="stop when there is no work left instead of waiting")
+    ap.add_argument("--status", action="store_true", help="say what the painter running on this computer is doing "
+                    "(from another window), and where its log is")
+    ap.add_argument("--stop", action="store_true", help="ask the painter running on this computer to stop once the "
+                    "frame it's on is done")
     ap.add_argument("--render", choices=["auto", "only", "never"], default="auto",
                     help="make 3D renders with Blender: when there's nothing to paint (auto), instead of painting "
                          "(only; no painting model or strong GPU needed), or never")
@@ -1581,11 +1787,21 @@ def main() -> None:
         log(tr(f"Deleted {gb(n)} of 3D model data from {a.cache_dir}.", f"Smazáno {gb(n)} dat 3D modelu z {a.cache_dir}.")
             if n else tr(f"Nothing to delete in {a.cache_dir}.", f"V {a.cache_dir} není co mazat."))
         return
+    if a.status:
+        return RUN.show_status()
+    if a.stop:
+        return RUN.request_stop()
     if not a.server:
         ap.error("--server is required (or download the client from the map's website, which fills it in)")
     server = a.server.rstrip("/")
     if a.show_key:
         return show_key(server)
+    RUN.acquire()
+    if not CONSOLE.is_terminal:
+        log(tr(f"log: {RUN.log_path}; from another window, --status shows what the painter is doing and --stop "
+               "stops it once the current frame is done",
+               f"log: {RUN.log_path}; z jiného okna --status ukáže, co malování dělá, a --stop ho zastaví, "
+               "jakmile dokončí rozdělané políčko"))
 
     if a.rename and not a.token and not a.forget_key and not (load_keys().get(server) or {}).get("token"):
         a.name = a.rename  # not signed up yet: just sign up under that name
@@ -1684,6 +1900,8 @@ def main() -> None:
     # the GPT version starts at once, and keeps going while the free model downloads and loads
     alongside = paint_alongside(gpt_session, a.max_frames, a.exit_when_done) if gpt_session else None
     t = time.time()
+    RUN.write_status(tr("loading the painting model (on the first start, downloading it)",
+                        "načítám malovací model (při prvním spuštění ho stahuji)"))
     pipe = load_pipeline(device)
     took = duration(time.time() - t)
     log(tr(f"[ok]✓[/] Painting model ready on {device_name} ({took})", f"[ok]✓[/] Malovací model je připraven na {device_name} ({took})")
@@ -1720,6 +1938,11 @@ class Session:
         self.corrections: str | None = None
         self.corrected = 0
         self.step_secs: float | None = None  # how long a painting step takes here, to keep the bar moving
+        RUN.sessions.append(self)
+
+    def now(self, activity: str) -> None:
+        """Say what this session is doing, for --status."""
+        RUN.write_status(activity, key="gpt" if self.gpt else "main")
 
     def setup_corrections(self, enabled: bool, device: str) -> None:
         if not enabled or self.gpt:
@@ -1905,10 +2128,12 @@ class Session:
             n, each = self.rendered, f"{self.render_seconds / self.rendered:.0f}"
             what.append(tr(f"{num(n)} 3D {'render' if n == 1 else 'renders'} made, about {each} s each",
                            f"hotovo {num(n)} {plural(n, '3D render', '3D rendery', '3D renderů')}, asi {each} s na každý"))
-        if not CONSOLE.is_terminal:
-            log(tr(f"this session: {'; '.join(what)}; you: {self.you()}", f"toto spuštění: {'; '.join(what)}; vy: {self.you()}")
+        line = (tr(f"this session: {'; '.join(what)}; you: {self.you()}", f"toto spuštění: {'; '.join(what)}; vy: {self.you()}")
                 + (tr(f"; city: {city}", f"; město: {city}") if city else ""))
+        if not CONSOLE.is_terminal:
+            log(line)
             return
+        RUN.write_log(line)
         took = duration(time.time() - self.started)
         n = self.done + self.rendered
         title = (tr(f"This session · {took}", f"Toto spuštění · {took}") if final else
@@ -1964,6 +2189,9 @@ class Session:
                                  TimeElapsedColumn(), console=CONSOLE, transient=True, disable=not tty)
         with self.progress:
             while not max_frames or self.done + self.rendered < max_frames:
+                if RUN.stop_requested():
+                    return
+                RUN.write_status()
                 if self.gpt and not self.gpt.can_afford_another():
                     if not self.gpt.spent:
                         log(tr(f"Your budget of ${self.gpt.budget:.2f} is less than a frame is likely to cost "
@@ -2007,6 +2235,7 @@ class Session:
         job = self.renderer.claim()
         if not job:
             return False
+        self.now(tr("making 3D renders", "dělám 3D rendery"))
         before = self.rendered
 
         def done(fid: str, secs: float, check: bool) -> None:
@@ -2037,6 +2266,8 @@ class Session:
             sys.exit(tr("The server paints the GPT version in a way this client doesn't know. Please download the latest client.",
                         "Server maluje verzi GPT způsobem, který tento program nezná. Stáhněte si prosím nový program."))
         where = self.places.describe(job["frame_id"])
+        self.now(tr(f"painting {job['frame_id']} of the GPT version ({where})",
+                    f"maluji {job['frame_id']} verze GPT ({where})"))
         task = self.progress.add_task(tr(f"Painting · [place]{where}[/]", f"Maluji · [place]{where}[/]"), total=None,
                                       stage=tr("fetching the 3D render", "stahuji 3D render"))
         self.busy = True
@@ -2102,12 +2333,18 @@ class Session:
     def wait(self) -> None:
         what = (tr("Nothing to render right now", "Teď není co renderovat") if self.device == "this computer" else
                 tr("No frames are waiting right now", "Teď nečekají žádná políčka"))
+        self.now(tr("waiting for work", "čekám na práci"))
         if not CONSOLE.is_terminal:
             log(tr(f"{what.lower()}, checking again in a minute", f"{what.lower()}, zkusím to znovu za minutu"))
-            time.sleep(60)
+            for _ in range(60):
+                if RUN.stop_requested():
+                    return
+                time.sleep(1)
             return
         task = self.progress.add_task(what, total=None, stage=tr("checking again in a minute", "zkusím to znovu za minutu"))
         for left in range(60, 0, -1):
+            if RUN.stop_requested():
+                break
             self.progress.update(task, stage=tr(f"checking again in {left} s", f"znovu za {left} s"))
             time.sleep(1)
         self.progress.remove_task(task)
@@ -2122,6 +2359,7 @@ class Session:
             sys.exit(tr("The server paints with a different setup. Please download the latest client.",
                         "Server maluje s jiným nastavením. Stáhněte si prosím nový program."))
         where = self.places.describe(job["frame_id"])
+        self.now(tr(f"making a correction to {job['frame_id']} ({where})", f"dělám opravu {job['frame_id']} ({where})"))
         device = str(prompt_embeds.device).split(":")[0]
         task = self.progress.add_task(tr(f"Making a correction · [place]{where}[/]", f"Dělám opravu · [place]{where}[/]"),
                                       total=None, stage=tr("reading the correction", "čtu opravu"))
@@ -2174,9 +2412,10 @@ class Session:
                         "Server maluje s jiným nastavením. Stáhněte si prosím nový program."))
         check, correction = job.get("kind") == "check", job.get("kind") == "correction"
         where = self.places.describe(job["frame_id"])
-        what = (tr("Repainting a finished frame as a check", "Kontrolně přemalovávám hotové políčko") if check else
-                tr("Painting a correction", "Maluji opravu") if correction else tr("Painting", "Maluji")) \
-            + f" · [place]{where}[/]"
+        kind = (tr("Repainting a finished frame as a check", "Kontrolně přemalovávám hotové políčko") if check else
+                tr("Painting a correction", "Maluji opravu") if correction else tr("Painting", "Maluji"))
+        what = f"{kind} · [place]{where}[/]"
+        self.now(f"{kind[0].lower()}{kind[1:]} {job['frame_id']} ({where})")
         task = self.progress.add_task(what, total=p["steps"] + 2, stage=tr("fetching the 3D render", "stahuji 3D render"))
         self.busy = True
 
@@ -2293,6 +2532,14 @@ class Session:
 if __name__ == "__main__":
     try:
         main()
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            RUN.write_log(e.code)
+        raise
+    except Exception:
+        import traceback
+        RUN.write_log(traceback.format_exc())
+        raise
     except KeyboardInterrupt:
         log(tr("Stopped. Any frame in progress goes back to the pool after a while.",
                "Zastaveno. Rozdělané políčko se za chvíli vrátí ostatním."))

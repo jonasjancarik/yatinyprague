@@ -61,12 +61,15 @@ class WindowsSetup(unittest.TestCase):
                 mock.patch.object(pc, "offer_newsletter"), \
                 mock.patch.object(pc, "choose_edition", return_value="flux"), \
                 mock.patch.object(pc, "paint_shortfall", return_value="CUDA unavailable"), \
+                tempfile.TemporaryDirectory() as run_dir, \
+                mock.patch.object(pc, "RUN", pc.RunControl(Path(run_dir))), \
                 mock.patch.object(pc, "download_blender") as blender, \
                 mock.patch.object(pc, "load_pipeline") as model:
             with self.assertRaisesRegex(SystemExit, "CUDA unavailable"):
                 pc.main()
             blender.assert_not_called()
             model.assert_not_called()
+            pc.RUN.release()
 
 
 class DownloadLogs(unittest.TestCase):

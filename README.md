@@ -173,7 +173,16 @@ The first start downloads about 7.5 GB of model weights. After that, each frame 
 40–90 s on an M5 MacBook with nothing else heavy running (up to about 2 minutes when it's busy),
 and less on a recent NVIDIA card. Stop it any time with Ctrl+C.
 
-On Windows, install a CUDA build of PyTorch first; the default one from PyPI is CPU-only there.
+Only one painter runs on a computer at a time: a second copy says that one is already running,
+instead of competing with it for the GPU. From another window (or an AI assistant running it in
+the background), `--status` says what the painter is doing, how many frames it has painted and
+where its log is, and `--stop` asks it to stop once the frame it's on is done, which also works on
+Windows, where there's no Ctrl+C to send to a background process. A request made while it's still
+starting up (signing up, downloading or loading the model) takes effect when painting begins.
+Everything it writes also goes to `~/.cache/yatinyprague/painter.log` (kept to about 5 MB, with
+the previous one in `painter.log.1`), next to `painter.json` with its status and `painter.lock`,
+which the operating system releases even if the painter crashes. `--max-frames` still stops it
+after a set number of frames.
 
 ### Making 3D renders
 
