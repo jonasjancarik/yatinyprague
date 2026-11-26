@@ -136,8 +136,10 @@ asks for the name to show on the leaderboard (press Enter for a random one, such
 nothing. Scripts and AI assistants, which can't answer the question, pass `--name "…"` instead;
 without a terminal and without `--name` you get a random name. The website also has a ready-made
 prompt for setting it up with Claude Code, Codex or a similar assistant. To paint under one
-name on several computers, get a key on the website, or copy the one printed at sign-up, and pass
-`--token <key>` everywhere.
+name on several computers, get a key on the website, or run the client with `--show-key` on a
+computer that's already signed up, and give it to the others as `--token <key>` or in
+`YATINYPRAGUE_TOKEN`. The client doesn't print the key at sign-up, so it stays out of logs that
+people share when asking for help.
 
 To change your name later, start the client once with `--rename "New name"`. Your frames and
 place on the leaderboard stay yours, because they belong to your key, not your name. Painters with

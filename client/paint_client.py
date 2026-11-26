@@ -34,7 +34,8 @@ shows a live status line and a summary every 10 frames; piped into a log, it wri
 
 The first run signs you up under --name (or a random name) and keeps your key in
 ~/.config/yatinyprague/keys.json, so later runs need no options. To paint under
-the same name on several computers, pass the same --token everywhere. --rename "New name"
+the same name on several computers, --show-key prints your key to pass as --token (or
+YATINYPRAGUE_TOKEN) on the others. --rename "New name"
 changes your name later; your frames and place on the leaderboard stay yours.
 Once, it also offers occasional email updates (press Enter to skip, or pass
 --newsletter you@example.com).
@@ -358,9 +359,24 @@ def get_token(server: str, a) -> str:
     save_key(server, d["name"], d["token"])
     log(tr(f"signed up as {d['name']}; your key is saved in {KEYS}",
            f"zaregistrováno jako {d['name']}; váš klíč je uložen v {KEYS}"))
-    log(tr(f"to paint under the same name on another computer, run it there with --token {d['token']}",
-           f"chcete-li malovat pod stejným jménem na jiném počítači, spusťte to tam s --token {d['token']}"))
+    log(tr("to paint under the same name on another computer, start the painter here once with --show-key",
+           "chcete-li malovat pod stejným jménem na jiném počítači, spusťte tu malování jednou s --show-key"))
     return d["token"]
+
+
+def show_key(server: str) -> None:
+    """Print the saved key for painting under the same name on another computer: only when asked for,
+    so it never ends up in an ordinary log someone shares."""
+    token = (load_keys().get(server) or {}).get("token")
+    if not token:
+        sys.exit(tr(f"This computer has no saved key for {server} yet. Start the painter once to sign up.",
+                    f"Tento počítač zatím nemá uložený klíč pro {server}. Spusťte malování jednou a zaregistrujte se."))
+    print(tr(f"Your key: {token}\n\nOn the other computer, set the environment variable YATINYPRAGUE_TOKEN to this key "
+             "before starting the painter, or pass --token with it. Keep it to yourself: anyone with the key paints "
+             "under your name.",
+             f"Váš klíč: {token}\n\nNa druhém počítači nastavte před spuštěním malování proměnnou prostředí "
+             "YATINYPRAGUE_TOKEN na tento klíč, nebo ho předejte přes --token. Nikomu ho nedávejte: kdo ho má, "
+             "maluje pod vaším jménem."))
 
 
 def offer_newsletter(srv: Server, server: str, email: str | None) -> None:
@@ -1511,6 +1527,8 @@ def main() -> None:
     ap.add_argument("--rename", metavar="NAME", help="change the name you paint under; your frames and place on "
                          "the leaderboard stay yours")
     ap.add_argument("--forget-key", action="store_true", help="sign up again instead of using the saved key")
+    ap.add_argument("--show-key", action="store_true", help="print this computer's saved key, for painting under "
+                    "the same name on another computer, and stop")
     ap.add_argument("--max-frames", type=int, default=0, help="stop after this many frames (0 = keep going)")
     ap.add_argument("--exit-when-done", action="store_true", help="stop when there is no work left instead of waiting")
     ap.add_argument("--render", choices=["auto", "only", "never"], default="auto",
@@ -1566,6 +1584,8 @@ def main() -> None:
     if not a.server:
         ap.error("--server is required (or download the client from the map's website, which fills it in)")
     server = a.server.rstrip("/")
+    if a.show_key:
+        return show_key(server)
 
     if a.rename and not a.token and not a.forget_key and not (load_keys().get(server) or {}).get("token"):
         a.name = a.rename  # not signed up yet: just sign up under that name
