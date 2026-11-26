@@ -17,7 +17,8 @@ class PaintRequirements(unittest.TestCase):
     def mac(self, gib):
         page = 16384
         return (mock.patch("torch.backends.mps.is_available", return_value=True),
-                mock.patch.object(pc.os, "sysconf", side_effect=lambda k: page if k == "SC_PAGE_SIZE" else int(gib * 2**30 / page)),
+                mock.patch.object(pc.os, "sysconf", create=True,
+                                  side_effect=lambda k: page if k == "SC_PAGE_SIZE" else int(gib * 2**30 / page)),
                 mock.patch.object(pc, "model_downloaded", return_value=True))
 
     def test_a_16_gb_mac_is_told_why_before_downloading(self):

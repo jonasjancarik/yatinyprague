@@ -124,6 +124,12 @@ GPT version or making 3D renders instead. Every painting reports the peak GPU me
 uv run https://yatinyprague.j11k.eu/paint_client.py
 ```
 
+On Windows x64 the script's uv metadata selects CUDA-enabled PyTorch from the official
+PyTorch CUDA 12.8 index; other packages still come from PyPI, and Mac/Linux keep their usual
+PyTorch source. Install a current NVIDIA driver. The client distinguishes a CPU-only PyTorch
+installation from an unavailable GPU or driver, and runs a small CUDA calculation before
+downloading Blender or the painting model.
+
 The coordinator serves the client with its own address already filled in. On the first run it
 asks for the name to show on the leaderboard (press Enter for a random one, such as "Zlatý Vodník
 47"), signs you up and saves your key in `~/.config/yatinyprague/keys.json`, so later runs ask
@@ -148,6 +154,11 @@ whether they passed. Every 10 frames, and when you stop, it sums up the session,
 place on the leaderboard, and the city's progress. Ctrl+C is answered at once: it stops after the
 current painting step (a step already running on the GPU can't be cut short), and a second Ctrl+C
 quits right away. With its output going to a file instead, it writes one plain line per event.
+During model downloads it also writes a line every 20 seconds: received network bytes,
+reconstructed file bytes and their total, recent transfer speed, elapsed time, and time since
+the last data arrived. Network and file bytes can differ because downloads use compression
+and deduplication; the total file size is refined as the Hub discovers files. A stalled transfer
+keeps reporting, at 0 MB/s, rather than leaving a static count of completed files.
 `--demo` shows what this looks like without signing up, downloading the model or using the GPU:
 it paints three pretend frames at real places, using the server's public numbers.
 The painter talks Czech on a computer set to Czech (or with `--lang cs`, which the Czech website's
