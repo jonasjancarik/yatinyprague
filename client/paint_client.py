@@ -1280,6 +1280,16 @@ class Renderer:
                 pass
             self.job = None
 
+    def fetch_script(self) -> None:
+        """Download the Blender script for each job, so a painter left running picks up a changed camera."""
+        r = self.srv.request("GET", "/api/asset/blender_render.py")
+        r.raise_for_status()
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.script = self.dir / "blender_render.py"
+        part = self.script.with_suffix(".part")
+        part.write_bytes(r.content)
+        os.replace(part, self.script)
+
     def run(self, job: dict, progress, describe, on_done) -> None:
         """Make every render in `job`; on_done(frame, seconds, check) after each upload."""
         import subprocess
@@ -1314,12 +1324,7 @@ class Renderer:
                     else tr(f"downloaded sheet {s['name']}", f"stažen list {s['name']}"))
             for s in sheets:  # recently used: kept longest when the cache is full
                 os.utime(self.sheets_dir / s["name"] / "tiles.json")
-            if self.script is None:
-                r = self.srv.request("GET", "/api/asset/blender_render.py")
-                r.raise_for_status()
-                self.script = self.dir / "blender_render.py"
-                self.dir.mkdir(parents=True, exist_ok=True)
-                self.script.write_bytes(r.content)
+            self.fetch_script()
 
             by_view = defaultdict(list)
             for f in job["frames"]:
