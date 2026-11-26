@@ -1,11 +1,9 @@
 """Zoomable map tiles: the stitched map, cut into a pyramid the website can pan and zoom.
 
 Each frame owns a block of the stitched map: its middle, blended with its neighbours over their
-overlap exactly like export_map.py. On the main map a block is 768 px and the most detailed level
-(`top`) has one 768 px tile per frame: tile (x, y) belongs to frame (i0 + x, j0 + y), where i0/j0
-are the smallest frame indices the coordinator knows. The GPT version's paintings are twice as
-large (scale 2), so its blocks are 1536 px, cut into 2 x 2 tiles of 768 px, and its map has one
-more level. Each level above halves the scale, so level 0 is the whole city in one tile. Edge tiles at smaller levels are cut to the map's size (not padded), which
+overlap exactly like export_map.py. Both editions use 2048 px paintings (scale 2): each block
+is 1536 px, cut into 2 x 2 tiles of 768 px. The geographic grid remains 1024/768 base pixels.
+Each level above halves the scale, so level 0 is the whole city in one tile. Edge tiles at smaller levels are cut to the map's size (not padded), which
 is what OpenSeadragon expects. Tiles at the most detailed level are lossless WebP (about 0.9 MB each);
 the smaller levels are lossy, quality 88.
 

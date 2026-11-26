@@ -89,7 +89,8 @@ from rich.theme import Theme  # noqa: E402
 # Everyone must paint with exactly this setup, or neighbouring frames won't match.
 # "+hints": some frames come with their own prompt embeddings, made from the prompt plus a few words
 # about a landmark in them (for example a fountain's stone spire the model would otherwise paint as a tree)
-PIPELINE = "flux2-klein-4b-distilled+fastcello-flux2-klein-4b@4e747aa+hints"
+EMBEDS_PIPELINE = "flux2-klein-4b-distilled+fastcello-flux2-klein-4b@4e747aa+hints"  # resolution does not change the prompt embeddings
+PIPELINE = EMBEDS_PIPELINE + "+2048-fullref"
 MODEL = ("black-forest-labs/FLUX.2-klein-4B", "e7b7dc27f91deacad38e78976d1f2b499d76a294")
 MODEL_FILES = ["model_index.json", "scheduler/scheduler_config.json", "text_encoder/config.json",
                "transformer/config.json", "transformer/diffusion_pytorch_model.safetensors",
@@ -107,7 +108,7 @@ OPENAI_KEY_FILE = Path.home() / ".config" / "yatinyprague" / "openai_key"
 OPENAI_EDITS = "https://api.openai.com/v1/images/edits"
 KEYS = Path.home() / ".config" / "yatinyprague" / "keys.json"
 CACHE = Path.home() / ".cache" / "yatinyprague"
-FRAME_PX = 1024
+FRAME_PX = 2048  # painting/reference pixels; the geographic grid stays in project.json
 
 
 # the map's own colours: terracotta roofs, ochre plaster, the green of Petřín (readable on dark and light terminals)
@@ -759,6 +760,23 @@ def download_model(repo: tuple[str, str], patterns: list[str] | None, label: str
         snapshot_download(repo[0], **options, **({"tqdm_class": QuietTqdm} if quiet else {}))
 
 
+def configure_reference_resolution(pipe):
+    """Lift Diffusers' 1-Mpx reference cap on this instance, matching the 2048 output.
+
+    The model weights, scheduler, prompt and LoRA stay unchanged. Retain an area
+    limit for oversized input rather than changing the library globally.
+    """
+    resize = pipe.image_processor._resize_to_target_area
+
+    def resize_reference(image, target_area):
+        if image.width * image.height <= FRAME_PX * FRAME_PX:
+            return image
+        return resize(image, FRAME_PX * FRAME_PX)
+
+    pipe.image_processor._resize_to_target_area = resize_reference
+    return pipe
+
+
 def load_pipeline(device: str):
     import torch
     from diffusers import Flux2KleinPipeline
@@ -768,6 +786,7 @@ def load_pipeline(device: str):
                                                   dtype=torch.bfloat16, local_files_only=True)
         pipe.load_lora_weights(LORA[0], revision=LORA[1], weight_name="pytorch_lora_weights.safetensors",
                                local_files_only=True)
+        configure_reference_resolution(pipe)
         pipe.to(device)
         pipe.set_progress_bar_config(disable=True)
         return pipe
@@ -855,7 +874,7 @@ def encode_prompts(prompts: list[str], device: str):
 
 def embeds_bytes(pe, prompt: str) -> bytes:
     from safetensors.torch import save
-    return save({"prompt_embeds": pe.contiguous()}, metadata={"prompt": prompt, "pipeline": PIPELINE})
+    return save({"prompt_embeds": pe.contiguous()}, metadata={"prompt": prompt, "pipeline": EMBEDS_PIPELINE})
 
 
 def embeds_pipeline(path: Path) -> str | None:
@@ -869,13 +888,13 @@ def plain_embeds(srv) -> Path:
     """The plain prompt's embeddings: downloaded once, and again whenever the painting setup changes
     (a new LoRA comes with a new prompt), so a kept copy from an older setup is never used."""
     path = CACHE / EMBEDS
-    if path.exists() and embeds_pipeline(path) == PIPELINE:
+    if path.exists() and embeds_pipeline(path) in (EMBEDS_PIPELINE, PIPELINE):
         return path
     r = srv.request("GET", f"/api/asset/{EMBEDS}")
     r.raise_for_status()
     part = path.with_suffix(".part")
     part.write_bytes(r.content)
-    if embeds_pipeline(part) != PIPELINE:
+    if embeds_pipeline(part) not in (EMBEDS_PIPELINE, PIPELINE):
         part.unlink()
         raise SystemExit(tr("The server's prompt embeddings are for a different painting setup than this client. "
                             "Please try again later, or tell the organiser.",
@@ -891,7 +910,7 @@ def export_prompt_embeds(out: str, hint: str | None = None) -> None:
     device, _ = pick_device()
     prompt = prompt_with(hint)
     pe = encode_prompts([prompt], device)[0]
-    save_file({"prompt_embeds": pe}, out, metadata={"prompt": prompt, "pipeline": PIPELINE})
+    save_file({"prompt_embeds": pe}, out, metadata={"prompt": prompt, "pipeline": EMBEDS_PIPELINE})
     print(f"wrote {out} {tuple(pe.shape)}")
 
 
@@ -1519,13 +1538,12 @@ def get_openai_key(a) -> str:
     return key
 
 
-# What painting the main map needs. Measured on an M5 Mac: a frame peaks at about 16 GB of GPU memory (the
-# model alone is 7.4 GB), and macOS lets the GPU use only about two thirds of a Mac's memory, so a "24 GB" Mac
-# is the smallest that paints. Not yet measured on NVIDIA: 16 GB is the safe figure, and 12 GB cards (the model
-# plus the tensors of one 1024 px frame) get to try with a warning. Every upload reports its peak (x-gpu-peak-gb).
+# Minimum eligibility checks below predate the 2048 switch; they are not a promise that a frame fits.
+# The full-reference 2048 experiment on an RTX 5060 Ti reported about 17 GiB of CUDA allocations,
+# beyond its physical 16 GB VRAM. Every upload reports its peak (x-gpu-peak-gb).
 PAINT_MIN_RAM = 23.5 * 2**30
 PAINT_MIN_VRAM = 11.5 * 2**30
-PAINT_SAFE_VRAM = 15.5 * 2**30
+PAINT_SAFE_VRAM = 23.5 * 2**30  # warn below 24 GB; 16 GB completed with allocations beyond physical VRAM
 PAINT_MIN_DISK = 10 * 2**30
 
 
@@ -1543,9 +1561,9 @@ def paint_shortfall() -> str | None:
     elif torch.cuda.is_available():
         vram = torch.cuda.get_device_properties(0).total_memory
         if vram < PAINT_MIN_VRAM:
-            return tr(f"it needs an NVIDIA graphics card with at least 12 GB of memory, and 16 GB to be safe "
+            return tr(f"it needs an NVIDIA graphics card with at least 12 GB of memory; 2048 px painting can exceed 16 GB "
                       f"(this one has {gb(vram)})",
-                      f"potřebuje grafickou kartu NVIDIA s alespoň 12 GB paměti, s jistotou 16 GB (tato má {gb(vram)})")
+                      f"potřebuje grafickou kartu NVIDIA s alespoň 12 GB paměti; malování ve 2048 px může překročit 16 GB (tato má {gb(vram)})")
     else:
         if sys.platform == "win32":
             if torch.version.cuda is None:
@@ -1887,9 +1905,9 @@ def main() -> None:
 
     if device == "cuda" and torch.cuda.get_device_properties(0).total_memory < PAINT_SAFE_VRAM:
         mem = gb(torch.cuda.get_device_properties(0).total_memory)
-        log(tr(f"[warn]![/] This card has {mem} of memory. Nobody has painted on a card with less than 16 GB yet, so it "
+        log(tr(f"[warn]![/] This card has {mem} of memory. 2048 px painting can exceed even 16 GB of dedicated GPU memory, so it "
                "may run out of memory; if it does, the painter stops and says so. Thanks for trying it!",
-               f"[warn]![/] Tato karta má {mem} paměti. Na kartě s méně než 16 GB zatím nikdo nemaloval, takže jí může "
+               f"[warn]![/] Tato karta má {mem} paměti. Malování ve 2048 px může překročit i 16 GB vyhrazené paměti, takže jí může "
                "paměť dojít; pokud ano, program se zastaví a řekne to. Díky, že to zkoušíte!"))
     session = Session(srv, server, me.json(), device_name, places, renderer, blender_missing=a.render == "auto" and not blender)
     session.setup_corrections(not a.no_corrections, device)

@@ -119,9 +119,9 @@ async function claimFlux(env: Env, v: Volunteer, leaseId: string, until: number,
   if (Math.random() < +env.CHECK_RATE) {
     const f = await env.DB.prepare(
       `SELECT f.id, f.i, f.j, f.hint, f.embeds FROM frames f JOIN results r ON r.id = f.accepted_result
-       WHERE f.status = 'accepted' AND r.volunteer_id != ?1
+       WHERE f.status = 'accepted' AND r.volunteer_id != ?1 AND r.pipeline = ?2
          AND NOT EXISTS (SELECT 1 FROM results c WHERE c.frame_id = f.id AND c.kind = 'check')
-       ORDER BY RANDOM() LIMIT 1`).bind(v.id).first<{ id: string; i: number; j: number } & Hint>();
+       ORDER BY RANDOM() LIMIT 1`).bind(v.id, env.PIPELINE).first<{ id: string; i: number; j: number } & Hint>();
     if (f) {
       await env.DB.prepare("INSERT INTO leases (id, frame_id, volunteer_id, kind, created, expires) VALUES (?, ?, ?, 'check', ?, ?)")
         .bind(leaseId, f.id, v.id, t, until).run();
@@ -345,9 +345,9 @@ async function clientScript(req: Request, env: Env, edition: Edition = "flux"): 
 
 // ----------------------------------------------------------------- zoomable map
 
-const TILE_PX = 768; // one tile per frame at full detail: the 768 px block a frame owns (project.json step_px)
-// the GPT version's paintings are twice as large, so each frame's block is 2 x 2 tiles (pipeline/tiles.py)
-const TILE_SCALE: Record<Edition, number> = { flux: 1, gpt: GPT_PX / 1024 };
+const TILE_PX = 768; // base grid step (project.json step_px), also the served tile size
+// Both editions paint at twice the grid resolution: each frame owns 2 x 2 tiles (pipeline/tiles.py).
+const TILE_SCALE: Record<Edition, number> = { flux: 2, gpt: GPT_PX / 1024 };
 // shown where no tile exists yet (nothing painted there)
 const EMPTY_PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
 

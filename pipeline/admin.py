@@ -152,8 +152,8 @@ def upload_thumb(frame_id: str, painting: Image.Image, edition: str = "flux") ->
     call("PUT", f"/admin/thumb/{ed(edition)}{frame_id}", data=buf.getvalue(), headers={"content-type": "image/webp"})
 
 
-# GPT paintings are 2048 px, twice the main map's frames, so its map gets one more zoom level
-TILE_SCALE = {"flux": 1, "gpt": 2}
+# Both editions paint at 2048 px, twice the base geographic grid resolution.
+TILE_SCALE = {"flux": 2, "gpt": 2}
 # neighbours cross over within this many px in the middle of their overlap (tiles.seam_weight)
 SEAM_FADE = json.loads((ROOT / "project.json").read_text()).get("seam_fade_px")
 
