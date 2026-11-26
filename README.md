@@ -114,8 +114,8 @@ export_map.py   stitch accepted frames
 The main painting pipeline now produces **2048 × 2048** paintings from the full **2048 × 2048**
 render reference. It raises Diffusers' internal 1-Mpx reference cap on the painter's own instance;
 the model, LoRA, prompt, seed and four steps stay the same. The geographic grid remains 1024/768
-in `project.json`; painting pixels are twice that scale. Existing 1024 paintings are retained and
-resized by the tile builder, so nothing needs deleting.
+in `project.json`; painting pixels are twice that scale. Frames painted at 1024 are sent back to be
+painted again at 2048 (`admin.py repaint`, below); their old paintings stay stored in R2.
 
 Memory requirements are higher than the earlier 1024 estimates below. A full-reference 2048 run
 completed on an RTX 5060 Ti with 16 GB VRAM and 32 GB RAM in 137 s, but PyTorch reported about
@@ -222,13 +222,16 @@ see [docs/distributed-rendering.md](docs/distributed-rendering.md).
 ### Switching an existing installation from 1024 to 2048
 
 Deploy the updated coordinator (`PIPELINE` ends in `+2048-fullref`), publish
-`client/paint_client.py` with `admin.py asset`, update the reviewer's code and rebuild the main
-map once with `uv run pipeline/admin.py tiles`. The main map now has the same 2× tile scale as
-GPT, so the rebuild must finish before treating its new zoom level as ready. Restart painters
-with the usual command; old clients are refused by the pipeline identifier. Prompt embeddings
-from the unchanged model/LoRA/prompt recipe remain compatible and need no regeneration.
-Spot checks only compare paintings from this same pipeline, so old 1024 paintings are not used
-to judge new 2048 painters. No frames or original paintings are deleted or requeued.
+`client/paint_client.py` with `admin.py asset` and update the reviewer's code. Then, with the
+reviewer stopped, run `uv run pipeline/admin.py repaint` to count the frames painted with an older
+pipeline, and `repaint --confirm` to requeue them: each goes back to `pending`, its old result is
+marked `superseded` (the painting stays in R2), its painter loses the credit for it, and the main
+map's tiles are deleted on the server and in the reviewer's cache and rebuilt from the frames still
+accepted (the main map now has the same 2× tile scale as GPT, so the old tiles don't fit anyway).
+Run it where the reviewer's cache lives. Restart painters with the usual command; old clients are
+refused by the pipeline identifier. Prompt embeddings from the unchanged model/LoRA/prompt recipe
+remain compatible and need no regeneration. Spot checks only compare paintings from this same
+pipeline. Thumbnails of requeued frames are replaced when they're repainted.
 
 ## Running the project (organiser)
 

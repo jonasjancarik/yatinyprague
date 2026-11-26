@@ -12,6 +12,8 @@ uv run pipeline/admin.py mirror [--next]                    how much of the 3D m
                                                             --next copies one more sheet from IPR now
 uv run pipeline/admin.py thumbs [--edition gpt]             (re)make map thumbnails for accepted frames
 uv run pipeline/admin.py tiles [--edition gpt]              (re)make every zoomable map tile of every view
+uv run pipeline/admin.py repaint [--confirm]                 count the main map's frames painted with an older pipeline;
+                                                            --confirm requeues them and clears and rebuilds the map's tiles
 uv run pipeline/admin.py gpt-test FRAME... [--out DIR]      paint frames with OpenAI (OPENAI_API_KEY) exactly like
                                                             the GPT edition's clients, and score them like the reviewer
 uv run pipeline/admin.py hint FRAME                         list the landmarks in a frame (OpenStreetMap) and mark them
@@ -40,6 +42,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -264,6 +267,35 @@ def cmd_tiles(a):
     print(f"made {n} map tiles")
 
 
+def cmd_repaint(a):
+    """Send frames painted with an older pipeline (the 1024 px paintings) back to be painted again,
+    then clear the main map's tiles and rebuild them from what's left. Without --confirm it only counts."""
+    plan = call("GET", "/admin/repaint").json()
+    for p in plan["painters"]:
+        print(f"  {p['frames']:5}  {p['name']}  ({p['pipeline']})")
+    print(f"{plan['frames']} frames on the main map were painted with an older pipeline than {plan['pipeline']}")
+    if not a.confirm:
+        print("nothing changed; run again with --confirm to requeue them and rebuild the map")
+        return
+    if plan["frames"]:
+        n = call("POST", "/admin/repaint", json={"confirm": True}).json()["requeued"]
+        print(f"requeued {n} frames; their old paintings stay stored, and their painters lose the credit")
+    # The tiles were cut for the old painting size, so the whole pyramid goes, here and on the server.
+    cache = ROOT / "data" / "map" / SERVER / "tiles"
+    for view in views():
+        deleted, cursor = 0, None
+        while True:
+            r = call("POST", "/admin/clear-tiles", json={"view": view, "cursor": cursor}).json()
+            deleted += r["deleted"]
+            if not (cursor := r["cursor"]):
+                break
+        shutil.rmtree(cache / view, ignore_errors=True)
+        print(f"{view}: removed {deleted} map tiles", flush=True)
+    n = sum(map_tiles(view).update() for view in views())
+    call("PUT", "/admin/tile-version")
+    print(f"made {n} map tiles from the frames still on the map")
+
+
 def cmd_gpt_test(a):
     """Paint a few frames with OpenAI on the organiser's key, exactly as the GPT edition's clients would
     (same request, prompt and options), and score them with the reviewer's checks. For trying prompts
@@ -466,6 +498,7 @@ if __name__ == "__main__":
     p = sub.add_parser("thumbs"); p.add_argument("--edition", default="flux", choices=["flux", "gpt"]); p.set_defaults(fn=cmd_thumbs)
     p = sub.add_parser("mirror"); p.add_argument("--next", action="store_true"); p.set_defaults(fn=cmd_mirror)
     p = sub.add_parser("tiles"); p.add_argument("--edition", default="flux", choices=["flux", "gpt"]); p.set_defaults(fn=cmd_tiles)
+    p = sub.add_parser("repaint"); p.add_argument("--confirm", action="store_true"); p.set_defaults(fn=cmd_repaint)
     p = sub.add_parser("gpt-test"); p.add_argument("frames", nargs="+"); p.add_argument("--out", default=str(ROOT / "out" / "gpt"))
     p.add_argument("--params", help="a JSON file of claim params to try instead of the server's (model, options, prompt, ...)")
     p.set_defaults(fn=cmd_gpt_test)

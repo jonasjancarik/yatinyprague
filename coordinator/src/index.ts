@@ -6,6 +6,7 @@ import MAP_PAGE from "./map.html";
 import { adminVerdict, pendingPublications, acknowledgePublications } from "./review";
 import { cleanName, isRandomName, lang, MESSAGES, randomName, type Lang } from "./names";
 import { renameVolunteer } from "./rename";
+import { adminRepaint, clearTiles } from "./repaint";
 import { claimGpt, editionFrames, GPT_PX, gptMe, gptOverview, gptParams, isEdition, type Edition, type GptEnv } from "./gpt";
 import { adminHint, frameHint, type Hint } from "./hints";
 import {
@@ -484,6 +485,8 @@ export default {
         await env.BUCKET.put(`thumbs/${ed(mm[1])}${mm[2]}.webp`, await req.arrayBuffer(), { httpMetadata: { contentType: "image/webp" } });
         return json({ ok: true });
       }
+      if (p === "/admin/repaint" && (m === "GET" || m === "POST")) return adminRepaint(req, env);
+      if (m === "POST" && p === "/admin/clear-tiles") return clearTiles(req, env);
       if (m === "GET" && p === "/admin/publications") return pendingPublications(env);
       if (m === "POST" && p === "/admin/publications/ack") return acknowledgePublications(req, env);
       if (m === "GET" && p === "/admin/submitted") {
