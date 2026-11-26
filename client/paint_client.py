@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
-#   "torch",
+#   "torch>=2.7",
 #   "diffusers>=0.37",
 #   "transformers",
 #   "accelerate",
@@ -9,11 +9,19 @@
 #   "safetensors",
 #   "pillow",
 #   "requests",
-#   "huggingface_hub",
+#   "huggingface_hub>=2.4",
 #   "rich>=13",
 #   "numpy",
 #   "shapely",
 # ]
+#
+# [tool.uv.sources]
+# torch = [{ index = "pytorch-cu128", marker = "sys_platform == 'win32' and platform_machine == 'AMD64'" }]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cu128"
+# url = "https://download.pytorch.org/whl/cu128"
+# explicit = true
 # ///
 """Yet Another Tiny Prague painting client: paints map frames for the shared Prague map.
 
@@ -80,6 +88,9 @@ from rich.theme import Theme  # noqa: E402
 # about a landmark in them (for example a fountain's stone spire the model would otherwise paint as a tree)
 PIPELINE = "flux2-klein-4b-distilled+fastcello-flux2-klein-4b@4e747aa+hints"
 MODEL = ("black-forest-labs/FLUX.2-klein-4B", "e7b7dc27f91deacad38e78976d1f2b499d76a294")
+MODEL_FILES = ["model_index.json", "scheduler/scheduler_config.json", "text_encoder/config.json",
+               "transformer/config.json", "transformer/diffusion_pytorch_model.safetensors",
+               "vae/config.json", "vae/diffusion_pytorch_model.safetensors"]
 LORA = ("handful/fastcello-flux2-klein-4b", "4e747aa0b3b0ed7e26eb45d966441050bc9e89db")
 TEXT_MODEL = ("black-forest-labs/FLUX.2-klein-base-4B", "a3b4f4849157f664bdbc776fd7453c2783562f4d")
 PROMPT = ("Repaint this 3D map render as mgwarm warm pixel-art map, "
@@ -405,6 +416,14 @@ def pick_device():
             chip = ""
         return "mps", f"{chip} Mac" if chip.startswith("Apple") else platform.machine() + " Mac"
     if torch.cuda.is_available():
+        # Detect incompatible drivers/kernels before downloading any model weights.
+        try:
+            probe = torch.ones(1, device="cuda") + 1
+            torch.cuda.synchronize()
+            del probe
+        except (RuntimeError, AssertionError) as e:
+            sys.exit(tr(f"CUDA could not run a small test: {e}. Update the NVIDIA driver and use a CUDA-enabled PyTorch build.",
+                        f"CUDA nezvládla krátký test: {e}. Aktualizujte ovladač NVIDIA a použijte PyTorch s podporou CUDA."))
         return "cuda", torch.cuda.get_device_name(0)
     sys.exit(tr("No supported GPU found. This needs an Apple Silicon Mac or an NVIDIA GPU; "
                 "a CPU would take hours per frame. This computer can still make the 3D renders frames are painted "
@@ -417,13 +436,109 @@ def pick_device():
 def model_downloaded() -> bool:
     from huggingface_hub import snapshot_download
     try:
-        # only the parts this client loads; the text encoder is never downloaded
-        snapshot_download(MODEL[0], revision=MODEL[1], local_files_only=True,
-                          allow_patterns=["model_index.json", "transformer/*", "vae/*", "scheduler/*"])
-        snapshot_download(LORA[0], revision=LORA[1], local_files_only=True)
-        return True
+        # An existing snapshot directory can still be an interrupted download.
+        model = Path(snapshot_download(MODEL[0], revision=MODEL[1], local_files_only=True))
+        lora = Path(snapshot_download(LORA[0], revision=LORA[1], local_files_only=True))
+        return (all((model / name).is_file() for name in MODEL_FILES)
+                and (lora / "pytorch_lora_weights.safetensors").is_file())
     except Exception:  # anything missing means the first start's download is still to come
         return False
+
+
+class ModelDownloadProgress:
+    """Periodic plain lines from Hub's byte counters, including Xet network transfers.
+
+    Network bytes and reconstructed file bytes differ with compression/deduplication;
+    report both, rather than pretending the number of finished files is a percentage.
+    """
+
+    def __init__(self, label: str, interval: float = 20):
+        from tqdm.auto import tqdm
+
+        self.label, self.interval = label, interval
+        self.started = self.last_data = time.monotonic()
+        self.previous_time, self.previous_bytes = self.started, 0
+        self.bars = []
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.thread = None
+        owner = self
+
+        class PlainTqdm(tqdm):
+            def __init__(self, *args, **kwargs):
+                # Keep byte counters working even without a terminal or when HF bars
+                # are globally disabled. display() suppresses all terminal control codes.
+                kwargs["disable"] = False
+                kwargs["file"] = io.StringIO()  # tqdm.close() also writes a newline
+                super().__init__(*args, **kwargs)
+                if self.unit == "B":
+                    with owner.lock:
+                        owner.bars.append(self)
+
+            def display(self, *args, **kwargs):
+                pass
+
+            def update(self, n=1):
+                result = super().update(n)
+                if n and self.unit == "B" and self.desc == "Downloading bytes":
+                    with owner.lock:
+                        owner.last_data = time.monotonic()
+                return result
+
+        self.tqdm_class = PlainTqdm
+
+    def report(self) -> None:
+        now = time.monotonic()
+        with self.lock:
+            transfer = sum(b.n for b in self.bars if b.desc in ("Downloading bytes", "Download complete"))
+            files = [b for b in self.bars if b.desc not in ("Downloading bytes", "Download complete")]
+            completed = sum(b.n for b in files)
+            total = sum(b.total or 0 for b in files)
+            last_data = self.last_data
+        speed = max(0, transfer - self.previous_bytes) / max(0.001, now - self.previous_time)
+        self.previous_time, self.previous_bytes = now, transfer
+        size = f"{dec(completed / 2**30, 2)}/{dec(total / 2**30, 2)} GB"
+        files_status = tr(f"files {size}", f"soubory {size}") if total else tr("finding file sizes", "zjišťuji velikosti souborů")
+        log(tr(f"Downloading {self.label}: received {dec(transfer / 2**30, 2)} GB; {files_status}; "
+               f"{dec(speed / 2**20)} MB/s; elapsed {duration(now - self.started)}; last data {duration(now - last_data)} ago",
+               f"Stahuji {self.label}: přijato {dec(transfer / 2**30, 2)} GB; {files_status}; "
+               f"{dec(speed / 2**20)} MB/s; uplynulo {duration(now - self.started)}; poslední data před {duration(now - last_data)}"))
+
+    def __enter__(self):
+        self.report()
+
+        def watch():
+            while not self.stop.wait(self.interval):
+                self.report()
+
+        self.thread = threading.Thread(target=watch, daemon=True, name="model-download-progress")
+        self.thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.stop.set()
+        self.thread.join()
+        self.report()
+        if exc_type is None:
+            log(tr(f"Download of {self.label} complete.", f"Staženo: {self.label}."))
+
+
+def download_model(repo: tuple[str, str], patterns: list[str] | None, label: str, quiet: bool = False) -> None:
+    from huggingface_hub import snapshot_download
+
+    options = dict(revision=repo[1], allow_patterns=patterns)
+    if PLAIN or not CONSOLE.is_terminal:
+        with ModelDownloadProgress(label) as progress:
+            snapshot_download(repo[0], **options, tqdm_class=progress.tqdm_class)
+    else:
+        # Keep the Hub's live byte bars in an interactive terminal.
+        from tqdm.auto import tqdm
+
+        class QuietTqdm(tqdm):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **{**kwargs, "disable": True})
+
+        snapshot_download(repo[0], **options, **({"tqdm_class": QuietTqdm} if quiet else {}))
 
 
 def load_pipeline(device: str):
@@ -432,17 +547,18 @@ def load_pipeline(device: str):
 
     def load():
         pipe = Flux2KleinPipeline.from_pretrained(MODEL[0], revision=MODEL[1], text_encoder=None, tokenizer=None,
-                                                  dtype=torch.bfloat16)
-        pipe.load_lora_weights(LORA[0], revision=LORA[1], weight_name="pytorch_lora_weights.safetensors")
+                                                  dtype=torch.bfloat16, local_files_only=True)
+        pipe.load_lora_weights(LORA[0], revision=LORA[1], weight_name="pytorch_lora_weights.safetensors",
+                               local_files_only=True)
         pipe.to(device)
         pipe.set_progress_bar_config(disable=True)
         return pipe
 
     if not model_downloaded():
-        # the download shows its own progress bars
         log(tr("Downloading the painting model, about 7.5 GB. This happens only on the first start.",
                "Stahuji malovací model, asi 7,5 GB. To se děje jen při prvním spuštění."))
-        return load()
+        download_model(MODEL, MODEL_FILES, tr("painting model", "malovací model"))
+        download_model(LORA, ["pytorch_lora_weights.safetensors"], tr("illustration style", "ilustrační styl"))
     if not CONSOLE.is_terminal:
         log(tr("loading the painting model…", "načítám malovací model…"))
         return load()
@@ -474,11 +590,7 @@ def encoder_downloaded() -> bool:
 
 
 def download_encoder(quiet: bool = False) -> None:
-    from huggingface_hub import snapshot_download
-    if quiet:
-        from huggingface_hub.utils import disable_progress_bars
-        disable_progress_bars()
-    snapshot_download(TEXT_MODEL[0], revision=TEXT_MODEL[1], allow_patterns=ENCODER_FILES)
+    download_model(TEXT_MODEL, ENCODER_FILES, tr("correction model", "model pro opravy"), quiet=quiet)
 
 
 def can_correct(device: str) -> str | None:
@@ -1212,6 +1324,16 @@ def paint_shortfall() -> str | None:
                       f"(this one has {gb(vram)})",
                       f"potřebuje grafickou kartu NVIDIA s alespoň 12 GB paměti, s jistotou 16 GB (tato má {gb(vram)})")
     else:
+        if sys.platform == "win32":
+            if torch.version.cuda is None:
+                return tr("this PyTorch installation has no CUDA support. Start the painter with uv run, which selects "
+                          "the CUDA build on Windows x64, or install CUDA-enabled PyTorch from pytorch.org",
+                          "tato instalace PyTorch nemá podporu CUDA. Spusťte malování přes uv run, které na Windows x64 "
+                          "vybere CUDA verzi, nebo nainstalujte PyTorch s podporou CUDA z pytorch.org")
+            return tr("PyTorch has CUDA support, but cannot use an NVIDIA GPU. Check the card and update its NVIDIA driver "
+                      "(the Windows build uses CUDA 12.8)",
+                      "PyTorch má podporu CUDA, ale grafickou kartu NVIDIA nemůže použít. Ověřte kartu a aktualizujte "
+                      "její ovladač NVIDIA (verze pro Windows používá CUDA 12.8)")
         return tr("it needs an Apple Silicon Mac or an NVIDIA graphics card",
                   "potřebuje Mac s čipem Apple Silicon nebo grafickou kartu NVIDIA")
     if not model_downloaded():
@@ -1441,21 +1563,6 @@ def main() -> None:
         log(tr(f"Deleted {gb(n)} of 3D model data from {a.cache_dir}.", f"Smazáno {gb(n)} dat 3D modelu z {a.cache_dir}.")
             if n else tr(f"Nothing to delete in {a.cache_dir}.", f"V {a.cache_dir} není co mazat."))
         return
-    if a.blender == "download":
-        save_keys({k: v for k, v in load_keys().items() if k != "blender_declined"})
-        a.blender = None
-        if not portable_build():
-            sys.exit(tr(f"There's no Blender {PORTABLE_BLENDER} download for this computer; install Blender from {BLENDER_PAGE}",
-                        f"Pro tento počítač není Blender {PORTABLE_BLENDER} ke stažení; nainstalujte Blender z {BLENDER_PAGE}"))
-        if not portable_exe():
-            download_blender()
-    blender = None if a.render == "never" else find_blender(a.blender)
-    need_blender = tr(f"--render only needs Blender {'.'.join(map(str, BLENDER_MIN))} or newer: install it from "
-                      f"{BLENDER_PAGE} or pass --blender PATH",
-                      f"--render only potřebuje Blender {'.'.join(map(str, BLENDER_MIN))} nebo novější: nainstalujte ho "
-                      f"z {BLENDER_PAGE}, nebo zadejte --blender CESTA")
-    if a.render == "only" and not blender and not portable_build():
-        sys.exit(need_blender)
     if not a.server:
         ap.error("--server is required (or download the client from the map's website, which fills it in)")
     server = a.server.rstrip("/")
@@ -1473,6 +1580,28 @@ def main() -> None:
         me = srv.request("GET", "/api/me")
     offer_newsletter(srv, server, a.newsletter)
     edition = "flux" if a.render == "only" else choose_edition(a, srv, server)
+    if edition != "gpt" and a.render != "only":
+        if why := paint_shortfall():
+            sys.exit(tr(f"This computer can't paint the main map: {why}. It can still make the 3D renders frames are "
+                        "painted from (start again with --render only), or paint the GPT version with OpenAI (--edition gpt).",
+                        f"Tento počítač nezvládne malovat hlavní mapu: {why}. Pořád ale může dělat 3D rendery, ze kterých "
+                        "se maluje (spusťte znovu s --render only), nebo malovat verzi GPT přes OpenAI (--edition gpt)."))
+        device, device_name = pick_device()
+    if a.blender == "download":
+        save_keys({k: v for k, v in load_keys().items() if k != "blender_declined"})
+        a.blender = None
+        if not portable_build():
+            sys.exit(tr(f"There's no Blender {PORTABLE_BLENDER} download for this computer; install Blender from {BLENDER_PAGE}",
+                        f"Pro tento počítač není Blender {PORTABLE_BLENDER} ke stažení; nainstalujte Blender z {BLENDER_PAGE}"))
+        if not portable_exe():
+            download_blender()
+    blender = None if a.render == "never" else find_blender(a.blender)
+    need_blender = tr(f"--render only needs Blender {'.'.join(map(str, BLENDER_MIN))} or newer: install it from "
+                      f"{BLENDER_PAGE} or pass --blender PATH",
+                      f"--render only potřebuje Blender {'.'.join(map(str, BLENDER_MIN))} nebo novější: nainstalujte ho "
+                      f"z {BLENDER_PAGE}, nebo zadejte --blender CESTA")
+    if a.render == "only" and not blender and not portable_build():
+        sys.exit(need_blender)
     if not blender and a.render != "never" and not a.blender:
         blender = offer_blender(a.render)
         if a.render == "only" and not blender:
@@ -1508,11 +1637,6 @@ def main() -> None:
             session.summary(final=True)
         return session.offer_cleanup()
 
-    if why := paint_shortfall():
-        sys.exit(tr(f"This computer can't paint the main map: {why}. It can still make the 3D renders frames are "
-                    "painted from (start again with --render only), or paint the GPT version with OpenAI (--edition gpt).",
-                    f"Tento počítač nezvládne malovat hlavní mapu: {why}. Pořád ale může dělat 3D rendery, ze kterých "
-                    "se maluje (spusťte znovu s --render only), nebo malovat verzi GPT přes OpenAI (--edition gpt)."))
     from diffusers.utils import logging as dlog
     dlog.set_verbosity_error()
     dlog.disable_progress_bar()
@@ -1520,7 +1644,6 @@ def main() -> None:
     from PIL import Image
     from safetensors.torch import load_file
 
-    device, device_name = pick_device()
     if device == "cuda" and torch.cuda.get_device_properties(0).total_memory < PAINT_SAFE_VRAM:
         mem = gb(torch.cuda.get_device_properties(0).total_memory)
         log(tr(f"[warn]![/] This card has {mem} of memory. Nobody has painted on a card with less than 16 GB yet, so it "

@@ -1,6 +1,7 @@
 """The client's own Blender download: checksum, unpacking, and remembering a "no". No network needed."""
 import hashlib
 import io
+import os
 import sys
 import tarfile
 import tempfile
@@ -51,7 +52,8 @@ class PortableBlenderTests(unittest.TestCase):
                 patch.object(pc.requests, "get", return_value=response(self.body)):
             exe = pc.download_blender()
         self.assertEqual(exe, pc.portable_dir() / "blender-5.2.4-linux-x64/blender")
-        self.assertTrue(exe.stat().st_mode & 0o100, "the program must stay executable")
+        if os.name != "nt":  # Windows does not expose POSIX executable permission bits
+            self.assertTrue(exe.stat().st_mode & 0o100, "the program must stay executable")
         self.assertEqual(pc.portable_exe(), exe)
         self.assertFalse((pc.portable_dir() / self.build[0]).exists(), "the archive is deleted after unpacking")
 
