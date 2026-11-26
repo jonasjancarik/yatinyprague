@@ -50,7 +50,8 @@ export async function clearTiles(req: Request, env: { BUCKET: R2Bucket }): Promi
   if (!view || !/^h\d+$/.test(view)) return json({ error: "view must be like h0" }, 400);
   if (edition && edition !== "flux" && edition !== "gpt") return json({ error: "Unknown edition" }, 400);
   const prefix = `tiles/${edition && edition !== "flux" ? edition + "/" : ""}${view}/`;
-  const page = await env.BUCKET.list({ prefix, cursor, limit: 1000 });
+  // R2 refuses a null cursor, which is what the first request sends
+  const page = await env.BUCKET.list({ prefix, cursor: cursor || undefined, limit: 1000 });
   if (page.objects.length) await env.BUCKET.delete(page.objects.map((o) => o.key));
   return json({ deleted: page.objects.length, cursor: page.truncated ? page.cursor : null });
 }
