@@ -23,7 +23,8 @@
     480.0
   ],
   "paint": {
-    "pipeline": "flux2-klein-4b-distilled+fastcello-flux2-klein-4b@4e747aa+hints",
+    "size": 2048,
+    "pipeline": "flux2-klein-4b-distilled+fastcello-flux2-klein-4b@4e747aa+hints+2048-fullref",
     "steps": 4,
     "guidance": 1.0,
     "seed": 0

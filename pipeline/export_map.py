@@ -2,7 +2,7 @@
 
 uv run pipeline/export_map.py out/map.png [--view h0] [--max-px 16000] [--fade 64|none] [--as-painted]
 
-Frames sit on a fixed grid with a 768 px step, so neighbours overlap by 256 px;
+2048 paintings sit on the fixed geographic grid with a 1536 px step and 512 px overlap;
 like on the map, neighbours cross over within project.json's seam_fade_px in the middle of
 their overlap (tiles.seam_weight; --fade sets another width, --fade none blends across all of it). Water is evened out to one colour per painter first,
 like on the map (water.py; --as-painted leaves it). Missing frames stay transparent.
@@ -43,7 +43,8 @@ def main() -> None:
     a = ap.parse_args()
     water = {} if a.as_painted else colours()
     cam = Camera.load()
-    F, S = cam.frame_px, cam.step_px
+    scale = json.loads((ROOT / "project.json").read_text())["paint"]["size"] // cam.frame_px
+    F, S = cam.frame_px * scale, cam.step_px * scale
     ov = F - S
 
     frames = [f for f in requests.get(URL + "/api/frames", params={"view": a.view}, timeout=60).json()
@@ -57,7 +58,7 @@ def main() -> None:
     if max(W, H) > a.max_px:
         sys.exit(f"map would be {W}x{H} px; raise --max-px or export in parts")
 
-    w = seam_weight(F, ov, a.fade)
+    w = seam_weight(F, ov, None if a.fade is None else a.fade * scale)
 
     acc = np.zeros((H, W, 3), np.float32)
     wsum = np.zeros((H, W, 1), np.float32)

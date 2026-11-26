@@ -8,7 +8,7 @@ databases and storage bucket keep the older name `pixel-praha`, because the live
 
 The method follows Marcelo Eduardo's [pixel LoRA experiments](https://marceloeduardo.com/pixel-lora-training.html):
 render the real 3D city from one fixed game-style camera, then have an image model repaint every
-1024 px frame as an illustration. Two things differ:
+2048 px frame as an illustration. Two things differ:
 
 - **The 3D city is IPR Praha's open photorealistic mesh**, not Google's 3D tiles, so the renders
   can be shared freely (credit "© IPR Praha").
@@ -75,10 +75,10 @@ export_map.py   stitch accepted frames
   (OpenSeadragon), drawn over a faint grid of the city's frames. The ↺ ↻ buttons switch to the
   next view and keep the same spot on the ground in the middle of the screen; a compass shows
   where north is. `/map?view=h270` opens a view and `/map?f=h90_f1_0` one frame (`f1_0` opens it in
-  the first view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: one 768 px tile per frame at full detail
+  the first view). Each view has its own tile pyramid, built by `pipeline/tiles.py`: four 768 px tiles per frame at full detail
   (the block that frame owns, blended with its neighbours like `export_map.py`: each painting stays
-  whole up to the middle of their 256 px overlap and crosses over within `seam_fade_px` there, 64 px; the GPT version's
-  2048 px paintings give 2 × 2 tiles per frame and one more level), then levels at half scale each, up to the whole city in one tile.
+  whole up to the middle of their 512 px overlap and crosses over within `seam_fade_px` there, 128 painting pixels (64 base-grid pixels); both editions use
+  2048 px paintings and 2 × 2 tiles per frame), then levels at half scale each, up to the whole city in one tile.
   The full-detail tiles are lossless WebP (up to about 1 MB each) and the smaller levels lossy, quality 88; the map zooms in
   to at most twice the painting's own size, since beyond that there's no more detail. Only tiles near newly accepted frames are
   rebuilt; the page picks them up within a minute. Before blending, each painting's water is
@@ -111,14 +111,23 @@ export_map.py   stitch accepted frames
 
 ## Painting frames (volunteers)
 
-You need an Apple Silicon Mac with 24 GB of memory or more, or an NVIDIA GPU with 16 GB or more,
-plus [uv](https://docs.astral.sh/uv/) and about 10 GB of free disk. On an M5 Mac each frame needs
-about 16 GB of GPU memory at its peak (the model alone is 7.4 GB), more than macOS lets the GPU use on
-a 16 GB Mac (about 10.7 GB), so 16 GB Macs run out of memory. Nobody has painted on an NVIDIA card yet:
-12 GB cards may well be enough, because NVIDIA's attention uses less memory than the Mac's, so the
-client lets them try with a warning. It checks all this before it downloads the model and suggests the
-GPT version or making 3D renders instead. Every painting reports the peak GPU memory it used
-(`results.gpu_peak_gb`), so the first NVIDIA volunteers will settle the real figure.
+The main painting pipeline now produces **2048 × 2048** paintings from the full **2048 × 2048**
+render reference. It raises Diffusers' internal 1-Mpx reference cap on the painter's own instance;
+the model, LoRA, prompt, seed and four steps stay the same. The geographic grid remains 1024/768
+in `project.json`; painting pixels are twice that scale. Existing 1024 paintings are retained and
+resized by the tile builder, so nothing needs deleting.
+
+Memory requirements are higher than the earlier 1024 estimates below. A full-reference 2048 run
+completed on an RTX 5060 Ti with 16 GB VRAM and 32 GB RAM in 137 s, but PyTorch reported about
+17 GiB of CUDA allocations (more than physical VRAM). That is not a guarantee of a fit in 16 GB;
+Apple Silicon requirements at this resolution have not been measured.
+
+You need an Apple Silicon Mac or an NVIDIA GPU, [uv](https://docs.astral.sh/uv/) and about
+10 GB of free disk for the model. The client's minimum eligibility checks remain 24 GB of RAM
+on Apple Silicon and 12 GB of NVIDIA VRAM, but these thresholds came from the older 1024 pipeline
+and do not guarantee that 2048 will fit. NVIDIA cards below 24 GB get a memory warning. If memory
+runs out, the client stops and suggests the GPT edition or 3D rendering instead. Uploads report
+peak CUDA/Metal memory (`results.gpu_peak_gb`) to support future requirement measurements.
 
 ```bash
 uv run https://yatinyprague.j11k.eu/paint_client.py
@@ -208,6 +217,18 @@ somewhere else). The client keeps at most `--cache-gb` of them (default 20), del
 recently used, and reuses what it has for the next job. When it stops, it offers to delete them;
 `--clean` deletes them right away. The reviewer checks every render before anyone paints from it;
 see [docs/distributed-rendering.md](docs/distributed-rendering.md).
+
+
+### Switching an existing installation from 1024 to 2048
+
+Deploy the updated coordinator (`PIPELINE` ends in `+2048-fullref`), publish
+`client/paint_client.py` with `admin.py asset`, update the reviewer's code and rebuild the main
+map once with `uv run pipeline/admin.py tiles`. The main map now has the same 2× tile scale as
+GPT, so the rebuild must finish before treating its new zoom level as ready. Restart painters
+with the usual command; old clients are refused by the pipeline identifier. Prompt embeddings
+from the unchanged model/LoRA/prompt recipe remain compatible and need no regeneration.
+Spot checks only compare paintings from this same pipeline, so old 1024 paintings are not used
+to judge new 2048 painters. No frames or original paintings are deleted or requeued.
 
 ## Running the project (organiser)
 

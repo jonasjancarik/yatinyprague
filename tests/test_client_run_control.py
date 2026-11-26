@@ -77,6 +77,7 @@ class RunControlTests(unittest.TestCase):
         self.assertIn("Stopping, as asked with --stop.", log)
         other.acquire()  # and the next run can start
         self.assertFalse(other.stop_requested(), "an old stop request doesn't stop the next run")
+        other.release()  # Windows cannot remove the test directory while its lock file is open
 
     def test_the_lock_goes_even_when_the_painter_is_killed(self):
         child = self.start_holder()
